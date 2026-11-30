@@ -108,6 +108,23 @@ Validation locale de ce lot : 520 tests applicatifs réussis (dont 29 nouveaux),
 
 Sources : [confirmation Checkout](https://docs.stripe.com/checkout/fulfillment), [gestion et signatures des événements](https://docs.stripe.com/events/manage-webhook-endpoints), [portée Connect v1 même pour un compte v2](https://docs.stripe.com/connect/webhooks?accounts-namespace=v1), [SDK officiel Stripe](https://github.com/stripe/stripe-node), [objet PaymentIntent](https://docs.stripe.com/api/payment_intents/object), [encaissement et remboursements](https://docs.stripe.com/api/charges/object).
 
+### Préparation de l'expiration avant retrait (30 novembre 2026)
+
+`supabase/functions/_shared/sitting-checkout-expiry.ts` prépare l'arrêt d'une session Checkout de test non payée. **Module isolé, non appelé par une route ou une interface.** Aucune modification de garde, écriture en base, migration, activation ou opération Stripe réelle dans ce lot.
+
+- L'appelant futur devra authentifier la personne, vérifier son droit de retrait/refus, verrouiller et conserver la demande d'annulation en base, puis fournir la tentative et l'identifiant de session déjà enregistrés. Aucune recherche par les seules métadonnées, aucune création de session et aucune donnée sensible fournie par le client. Une session inconnue exige un rapprochement.
+- Avant toute mutation : ouverture explicite du module, clé de test, plateforme Furrix DEV, compte connecté, identifiant de session, références, métadonnées, devise, montant et éventuel PaymentIntent cohérents avec le tarif et la commission figés. Les sessions récupérables et les moyens autres que la carte sont laissés au rapprochement, sans expiration automatique.
+- Un paiement reçu ou une autorisation capturable retourne `payment_detected`, sans mutation. Un paiement en traitement, en authentification ou en confirmation retourne `in_progress`. Une charge non développée ou dont l'absence d'encaissement est incertaine impose `reconciliation_required`. Aucun appel de remboursement ou d'annulation directe de PaymentIntent.
+- Seule une session ouverte non payée, sans PaymentIntent ou avec un PaymentIntent attendant un moyen de paiement, peut recevoir `POST /v1/checkout/sessions/{id}/expire`. La requête vise le compte du gardien, avec une clé d'idempotence stable par tentative/session. Cette expiration Stripe n'est pas un changement de statut de la garde.
+- Même après un succès HTTP ou une réponse perdue, le serveur relit la session et son paiement avant de conclure. `expired` exige une session expirée non payée et aucun PaymentIntent, ou un PaymentIntent annulé sans fonds reçus/capturables ni charge encaissée. Une session déjà expirée est relue sans nouvelle mutation. Si l'état reste ouvert ou devient incertain après le POST, aucun succès d'annulation n'est annoncé.
+- Le résultat ne contient ni URL, ni clé, ni données personnelles. Aucun journal brut ; les erreurs de transport sont remplacées par un code neutre. Le contrat est testé avec des réponses simulées, pas avec un vrai compte Stripe.
+
+**Raccordement restant :** enregistrer l'intention de retrait/refus sous verrou, empêcher une nouvelle ouverture Checkout pendant son traitement, coordonner expiration, événements et statut métier, reprendre après coupure et traiter les paiements déjà engagés. Les règles de remboursement, commission et délais commerciaux restent à décider. Le verrou d'ouverture de Checkout et les garde-fous existants restent inchangés ; aucune annulation payée n'est ouverte par ce module.
+
+Validation locale : 555 tests applicatifs réussis, dont 35 nouveaux scénarios d'expiration ; contrôle TypeScript, compilation web, contrôle et lint Deno réussis. Le SQL, les routes déployables et les projets natifs ne changent pas ; leurs recettes n'ont pas été relancées. Aucun appel Stripe réel.
+
+Références : [expiration d'une session](https://docs.stripe.com/api/checkout/sessions/expire), [conditions d'annulation du PaymentIntent associé](https://docs.stripe.com/api/payment_intents/cancel), [états et récupération d'une session](https://docs.stripe.com/api/checkout/sessions/object).
+
 Références : [paiements directs avec Checkout](https://docs.stripe.com/connect/direct-charges?platform=web&ui=stripe-hosted), [création de session](https://docs.stripe.com/api/checkout/sessions/create), [idempotence Stripe](https://docs.stripe.com/api/idempotent_requests).
 
 1. Créer et relier les comptes gardiens via Accounts v2, avec responsabilités et capacités vérifiées ; reprendre l'inscription interrompue sans créer de doublon. Vérifier les exigences de Stripe pour les gardiens particuliers avant les paiements réels.
