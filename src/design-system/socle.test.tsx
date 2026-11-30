@@ -151,7 +151,8 @@ describe('contrôles de formulaire', () => {
   it('relie une liste de choix à son étiquette et à son erreur', () => {
     render(<Field label="Espèce *" error="Choisis une espèce"><Select defaultValue=""><option value="">Choisir</option><option value="chien">Chien</option></Select></Field>);
     const select = screen.getByLabelText('Espèce *');
-    expect(select.tagName).toBe('SELECT');
+    expect(select.getAttribute('role')).toBe('combobox');
+    expect(select.textContent).toBe('Choisir');
     expect(select.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(select.getAttribute('aria-describedby')!)?.textContent).toContain('Choisis une espèce');
   });

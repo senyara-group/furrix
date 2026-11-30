@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Alert,
   Button,
+  DateField,
   Field,
   FurrixScope,
+  halfHours,
   Input,
   Loading,
   StatusBadge,
@@ -234,16 +236,16 @@ function NewAlert({
               />
             </Field>
             <Field label="Vu pour la dernière fois">
-              <Input
-                type="datetime-local"
+              <DateField
+                label="Vu pour la dernière fois"
                 value={values.seenAt}
                 max={localTime()}
-                onChange={(e) => change("seenAt", e.target.value)}
-                required
+                times={halfHours()}
+                onChange={(v) => change("seenAt", v)}
               />
             </Field>
             <Field label="Rayon de diffusion">
-              <select
+              <Select
                 value={values.radius}
                 onChange={(e) => change("radius", e.target.value)}
               >
@@ -252,7 +254,7 @@ function NewAlert({
                     {n} km
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <div className="app-lost-wide">
               <Button
@@ -777,12 +779,12 @@ function AlertDetail({
               Aucun match n’est nécessaire.
             </p>
             <Field label="Date de l’observation">
-              <Input
-                type="datetime-local"
+              <DateField
+                label="Date de l’observation"
                 value={seen}
                 max={localTime()}
-                onChange={(e) => setSeen(e.target.value)}
-                required
+                times={halfHours()}
+                onChange={setSeen}
               />
             </Field>
             <Field label="Lieu ou secteur">

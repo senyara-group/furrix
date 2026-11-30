@@ -33,7 +33,9 @@
 }
 textarea.fx-input {
   min-height: 110px;
-  resize: vertical;
+  max-height: 60vh;
+  resize: none;
+  overflow-y: auto;
 }
 .fx-input[disabled] {
   background: var(--fx-color-surface-sand);

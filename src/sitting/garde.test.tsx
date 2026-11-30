@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { optionsOf } from '../test/pickers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeSupabase, fakeSession } from '../test/fakeSupabase';
 import type { PetRow } from '../types/database';
@@ -98,9 +99,8 @@ describe('garde', () => {
     open('#/garde?vue=demander&gardien=s1');
     await screen.findByRole('heading', { name: 'Demander une garde à Sam' });
     expect(screen.getByText('Aucun paiement maintenant')).toBeTruthy();
-    const animal = screen.getByLabelText('Animal') as HTMLSelectElement;
-    expect([...animal.options].map((o) => o.text)).toEqual(['Pépite']);
-    expect([...(screen.getByLabelText('Formule') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['chez_gardien', 'visite']);
+    expect(optionsOf('Animal')).toEqual(['Pépite']);
+    expect(optionsOf('Formule', 'value')).toEqual(['chez_gardien', 'visite']);
     expect(screen.getByText('Début de la garde')).toBeTruthy();
     expect(screen.getByText('Fin de la garde')).toBeTruthy();
     expect(screen.getAllByText(/^40,00\s€$/).length).toBeGreaterThan(0);

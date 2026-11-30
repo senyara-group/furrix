@@ -1,0 +1,214 @@
+/* Liste de choix et calendrier dessinés par Furrix (jamais le menu ou le sélecteur de date du système). */
+
+/* ───────── Liste de choix ───────── */
+.fx-selectbox {
+  position: relative;
+  width: 100%;
+}
+.fx-select {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-select__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-select__value--empty {
+  color: var(--fx-color-ink-placeholder);
+}
+.fx-selectbox--open .fx-select {
+  border-color: var(--fx-color-ink);
+}
+.fx-select__list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--fx-space-2));
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: var(--fx-space-1);
+  list-style: none;
+  max-height: calc(var(--fx-size-touch) * 6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--fx-color-surface-white);
+  border-radius: var(--fx-radius-md);
+  box-shadow: var(--fx-shadow-ring-strong), var(--fx-shadow-toast);
+}
+.fx-select__list--up {
+  top: auto;
+  bottom: calc(100% + var(--fx-space-2));
+}
+.fx-select__list[hidden] {
+  display: none;
+}
+.fx-select__opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-3);
+  min-height: var(--fx-size-touch);
+  padding: var(--fx-space-2) var(--fx-space-3);
+  border-radius: var(--fx-radius-xs);
+  font: 500 15.5px/1.35 var(--fx-font-body);
+  color: var(--fx-color-ink);
+  cursor: pointer;
+}
+.fx-select__opt > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fx-select__opt > svg {
+  flex: none;
+}
+.fx-select__opt[aria-selected="true"] {
+  font-weight: 700;
+}
+.fx-select__opt--active {
+  background: var(--fx-color-surface-row-hover);
+}
+.fx-select__opt[aria-disabled="true"] {
+  color: var(--fx-color-ink-muted);
+  cursor: not-allowed;
+}
+
+/* ───────── Calendrier ───────── */
+.fx-datefield {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.fx-datefield__btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-datefield__btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-datefield__placeholder {
+  color: var(--fx-color-ink-muted);
+}
+.fx-cal {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--fx-space-2));
+  left: 0;
+  /* Largeur du champ, sans descendre sous 320 px ni dépasser l'écran (marges de 16 px). */
+  width: 100%;
+  min-width: min(320px, calc(100vw - 32px));
+  max-width: 360px;
+  padding: var(--fx-space-4);
+  border-radius: var(--fx-radius-2xl);
+  background: var(--fx-color-surface-white);
+  box-shadow: var(--fx-shadow-ring-strong), var(--fx-shadow-toast);
+}
+.fx-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.fx-cal__nav {
+  width: var(--fx-size-touch);
+  height: var(--fx-size-touch);
+  border: 0;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-color-surface-sand);
+  color: var(--fx-color-ink);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fx-cal__nav[disabled] {
+  opacity: .35;
+  cursor: not-allowed;
+}
+.fx-cal__spacer {
+  width: var(--fx-size-touch);
+}
+.fx-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.fx-cal__wd {
+  padding-bottom: 4px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fx-color-ink-muted);
+}
+.fx-cal__day,
+.fx-cal__hour {
+  border: 0;
+  border-radius: var(--fx-radius-sm);
+  background: transparent;
+  color: var(--fx-color-ink);
+  font: inherit;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.fx-cal__day {
+  height: 40px;
+}
+.fx-cal__day[data-today] {
+  box-shadow: inset 0 0 0 1.5px var(--fx-color-line-strong);
+}
+.fx-cal__day:hover:not([disabled]),
+.fx-cal__hour:hover:not([disabled]) {
+  background: var(--fx-color-surface-sand);
+}
+.fx-cal__day[aria-pressed="true"],
+.fx-cal__hour[aria-pressed="true"] {
+  background: var(--fx-color-ink);
+  color: var(--fx-color-surface-white);
+}
+.fx-cal__day[disabled],
+.fx-cal__hour[disabled] {
+  color: var(--fx-color-ink-muted);
+  opacity: .45;
+  cursor: not-allowed;
+}
+.fx-cal__label {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fx-color-ink-muted);
+}
+.fx-cal__hours {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-height: calc(var(--fx-size-touch) * 6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.fx-cal__hour {
+  height: 40px;
+  box-shadow: inset 0 0 0 1.5px var(--fx-color-line-strong);
+}
+.fx-cal__clear {
+  display: block;
+  min-height: var(--fx-size-touch);
+  margin: var(--fx-space-3) 0 0 auto;
+  padding: 0 var(--fx-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--fx-color-ink);
+  font: 600 14px var(--fx-font-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

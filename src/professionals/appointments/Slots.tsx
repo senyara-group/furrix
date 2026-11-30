@@ -3,11 +3,20 @@ import {
   Alert,
   Button,
   Card,
+  DateField,
+  dayKey,
   EmptyState,
   Field,
+  halfHours,
   Input,
   Stack,
 } from "../../design-system";
+
+/** Maintenant, à l’heure locale (« AAAA-MM-JJTHH:MM ») : borne basse du calendrier. */
+const localNow = () => {
+  const d = new Date();
+  return `${dayKey(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
 import type { FurrixClient } from "../../services/supabaseClient";
 import { ownProfessional } from "../service";
 import { closeSlot, listSlots, publishSlot } from "./service";
@@ -181,12 +190,13 @@ export function SlotManager({
         >
           <Stack gap={3}>
             <Field label="Début du créneau">
-              <Input
-                type="datetime-local"
-                required
+              <DateField
+                label="Début du créneau"
                 value={start}
+                min={localNow()}
+                times={halfHours(7, 21)}
                 disabled={busy}
-                onChange={(e) => setStart(e.target.value)}
+                onChange={setStart}
               />
             </Field>
             <Field label="Durée en minutes">

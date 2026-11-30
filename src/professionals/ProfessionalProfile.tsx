@@ -10,6 +10,7 @@ import {
   OptionGroup,
   PageHeader,
   Segmented,
+  Select,
   Stack,
   Textarea,
 } from "../design-system";
@@ -263,7 +264,7 @@ export default function ProfessionalProfile({
                     />
                   </Field>
                   <Field label="Catégorie">
-                    <select
+                    <Select
                       value={form.category}
                       onChange={(e) =>
                         change({ category: e.target.value as Category })
@@ -274,7 +275,7 @@ export default function ProfessionalProfile({
                           {label}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </Field>
                   <Field label="Présentation">
                     <Textarea

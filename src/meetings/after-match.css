@@ -75,3 +75,8 @@
 .am-inbox__ctx { color: var(--fx-color-ink); }
 .am-inbox__last b { font-weight: 600; }
 .am-inbox__tags { display: flex; flex-wrap: wrap; gap: var(--fx-space-1); max-width: 100%; }
+
+/* Bouton « Ajouter un créneau » de la proposition. */
+.am-addslot {
+  align-self: flex-start;
+}
