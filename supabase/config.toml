@@ -101,3 +101,8 @@ verify_jwt = true
 # Checkout de test : verrouillé dans le code tant que le cycle complet n'est pas raccordé.
 [functions.sitting-checkout]
 verify_jwt = true
+
+# Stripe ne fournit pas de JWT Supabase : signature Stripe obligatoire sur le corps brut.
+# Fonction nouvelle, fermée par défaut ; aucun autre webhook n'est modifié.
+[functions.sitting-payment-events]
+verify_jwt = false

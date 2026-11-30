@@ -257,6 +257,35 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
       return {g,d,sid,r,args:[r.id,d.u,sid,1000,3600]};
     };
     const checkoutSQL='select prepare_sitting_checkout($1,$2,$3,$4,$5) result';
+    const paymentFixture=async()=>{
+      const f=await checkoutFixture();
+      const a=(await admin.query(checkoutSQL,f.args)).rows[0].result.saved,amount=a.request.units*a.request.unit_price_cents;
+      await admin.query('select attach_sitting_checkout($1,$2)',[a.id,'cs_test_'+a.id.replaceAll('-','')]);
+      return {...f,a,receipt:{event:'evt_'+uuid().replaceAll('-',''),type:'checkout.session.completed',account:a.stripe_account,created:a.prepared_at,
+       attempt:a.id,reference:a.id,session:'cs_test_'+a.id.replaceAll('-',''),livemode:false,mode:'payment',currency:'eur',amount,expires:a.expires_at,
+       session_status:'complete',payment_status:'paid',paid_event:true,charge_ok:true,intent:'pi_'+a.id.replaceAll('-',''),intent_status:'succeeded',intent_livemode:false,
+       intent_currency:'eur',intent_amount:amount,received:amount,fee:Math.floor((amount*1000+5000)/10000),intent_attempt:a.id}};
+    };
+    const recordPayment='select record_sitting_payment($1) result';
+    await t.test('paiement : deux livraisons du même événement confirment une seule fois',async()=>{
+      const f=await paymentFixture(),args=[JSON.stringify(f.receipt)];
+      const out=await race(f.d.u,recordPayment,args,recordPayment,args,f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'paid');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'duplicate');
+      assert.equal((await admin.query('select count(*)::int n from sitting_payment_events where attempt_id=$1',[f.a.id])).rows[0].n,1);
+      assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'confirmed');
+    });
+    await t.test('paiement : deux événements du même paiement ne refont pas la confirmation',async()=>{
+      const f=await paymentFixture(),next={...f.receipt,event:'evt_'+uuid().replaceAll('-','')};
+      const out=await race(f.d.u,recordPayment,[JSON.stringify(f.receipt)],recordPayment,[JSON.stringify(next)],f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'paid');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'duplicate');
+      assert.equal((await admin.query('select count(*)::int n from sitting_payment_events where attempt_id=$1',[f.a.id])).rows[0].n,2);
+    });
+    await t.test('paiement : un événement ancien ou incohérent ne dégrade pas une confirmation concurrente',async()=>{
+      const f=await paymentFixture(),next={...f.receipt,event:'evt_'+uuid().replaceAll('-',''),amount:1};
+      const out=await race(f.d.u,recordPayment,[JSON.stringify(f.receipt)],recordPayment,[JSON.stringify(next)],f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'paid');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'review');
+      assert.equal((await admin.query('select payment_state from sitting_payment_attempts where id=$1',[f.a.id])).rows[0].payment_state,'paid');
+    });
     await t.test('paiement : deux préparations concurrentes ne créent qu’une tentative et un bail',async()=>{
       const f=await checkoutFixture();
       const out=await race(f.d.u,checkoutSQL,f.args,checkoutSQL,f.args,f.d.u,'advisory','service_role','service_role');
