@@ -267,6 +267,47 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
        intent_currency:'eur',intent_amount:amount,received:amount,fee:Math.floor((amount*1000+5000)/10000),intent_attempt:a.id}};
     };
     const recordPayment='select record_sitting_payment($1) result';
+    const cancellationFixture=async()=>{
+      const f=await paymentFixture();
+      await admin.query('update sitting_payment_attempts set claim=null,lease_until=null where id=$1',[f.a.id]);
+      return {...f,cancelArgs:[f.r.id,f.d.u,f.sid,'withdraw']};
+    };
+    const cancelSQL='select prepare_sitting_checkout_cancellation($1,$2,$3,$4) result';
+    await t.test('retrait coordonné : deux réservations concurrentes ne prennent qu’un bail',async()=>{
+      const f=await cancellationFixture();
+      const out=await race(f.d.u,cancelSQL,f.cancelArgs,cancelSQL,f.cancelArgs,f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result.status,'prepared');assert.deepEqual(out.next,{ok:false,code:'55P03'});
+      assert.equal((await admin.query('select count(*)::int n from sitting_checkout_cancellations where attempt_id=$1',[f.a.id])).rows[0].n,1);
+    });
+    await t.test('retrait coordonné : une nouvelle ouverture Checkout attend puis est refusée',async()=>{
+      const f=await cancellationFixture();
+      const out=await race(f.d.u,cancelSQL,f.cancelArgs,checkoutSQL,f.args,f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result.status,'prepared');assert.deepEqual(out.next,{ok:false,code:'55000'});
+    });
+    await t.test('retrait coordonné : un ancien appel Checkout ne remet pas de lien après réservation du retrait',async()=>{
+      const f=await cancellationFixture();
+      const out=await race(f.d.u,cancelSQL,f.cancelArgs,'select attach_sitting_checkout($1,$2)',[f.a.id,f.receipt.session],f.d.u,'transactionid','service_role','service_role');
+      assert.deepEqual(out.next,{ok:false,code:'55000'});
+    });
+    await t.test('retrait coordonné : un paiement arrivé pendant le retrait est mis en vérification',async()=>{
+      const f=await cancellationFixture();
+      const out=await race(f.d.u,cancelSQL,f.cancelArgs,recordPayment,[JSON.stringify(f.receipt)],f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'review');
+      assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'accepted');
+    });
+    await t.test('retrait coordonné : un paiement confirmé pendant l’attente empêche le retrait non payé',async()=>{
+      const f=await cancellationFixture();
+      const out=await race(f.d.u,recordPayment,[JSON.stringify(f.receipt)],cancelSQL,f.cancelArgs,f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'paid');assert.deepEqual(out.next,{ok:false,code:'55000'});
+      assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'confirmed');
+    });
+    await t.test('retrait coordonné : deux fins de traitement ne modifient la garde qu’une fois',async()=>{
+      const f=await cancellationFixture(),c=(await admin.query(cancelSQL,f.cancelArgs)).rows[0].result;
+      const sql='select finish_sitting_checkout_cancellation($1,$2,$3) result',args=[f.a.id,c.claim,'expired'];
+      const out=await race(f.d.u,sql,args,sql,args,f.d.u,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'done');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'done');
+      assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'withdrawn');
+    });
     await t.test('paiement : deux livraisons du même événement confirment une seule fois',async()=>{
       const f=await paymentFixture(),args=[JSON.stringify(f.receipt)];
       const out=await race(f.d.u,recordPayment,args,recordPayment,args,f.d.u,'advisory','service_role','service_role');
