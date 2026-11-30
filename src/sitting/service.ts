@@ -1,5 +1,6 @@
 import type { FurrixClient } from '../services/supabaseClient';
 import { AppError, toDataError, toStorageError } from '../services/errors';
+import { coordinateSittingCancellation, SittingCancellationError } from './cancellations';
 import { PET_PHOTO_BUCKET, PET_PHOTO_TYPES, validatePhotoFile, type PetPhotoMime } from '../services/petPhotos';
 import type {
   MySitting, SitterAbsence, SitterAvailability, SitterProfile, SitterProfileDraft, SitterResult, SitterSearch, SittingMessage, SittingReport, SittingReportCategory,
@@ -57,8 +58,16 @@ export async function createSittingRequest(client: FurrixClient, input: { sitter
   });
   if (error) throw requestError(error); return data;
 }
-export async function updateSittingRequest(client: FurrixClient, id: string, action: 'withdraw' | 'accept' | 'decline' | 'cancel', note?: string): Promise<SittingRequest> {
+export async function updateSittingRequest(client: FurrixClient, id: string, action: 'withdraw' | 'accept' | 'decline' | 'cancel', note?: string): Promise<SittingRequest | MySitting> {
   const { data, error } = await client.rpc('update_sitting_request', { p_id: id, p_action: action, ...(note?.trim() ? { p_note: note.trim() } : {}) });
+  if(error?.code==='P7101'&&(action==='withdraw'||action==='decline')){
+    await coordinateSittingCancellation(client,id,action);
+    let current: MySitting | undefined;
+    try { current=(await listMySittings(client,id)).find(s=>s.id===id); }
+    catch { throw new SittingCancellationError('unconfirmed'); }
+    if(!current||![(action==='withdraw'?'withdrawn':'declined'),'expired'].includes(current.status))throw new SittingCancellationError('unconfirmed');
+    return current;
+  }
   if (error) throw toDataError(error); return data;
 }
 export async function listMySittings(client: FurrixClient, id?: string): Promise<MySitting[]> {

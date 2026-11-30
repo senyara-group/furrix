@@ -41,6 +41,9 @@ export type MySitting = {
   service: SittingService; starts_at: string; ends_at: string; units: number; unit_price_cents: number; message: string | null; status: SittingStatus;
   cancelled_by: string | null; cancel_note: string | null; responded_at: string | null; paid_at: string | null; created_at: string; updated_at: string;
   report_id: number | null; report_status: 'open' | 'reviewing' | 'closed' | null; report_at: string | null; sitter_photo: string | null;
+  /** Absents sur un serveur ancien ; aucun identifiant ou lien Stripe dans cette projection. */
+  cancellation_status?: 'pending' | 'expired' | 'review' | null;
+  cancellation_action?: 'withdraw' | 'decline' | null;
 };
 export type SittingThread = {
   owner_id: string; sitter_id: string; role: 'owner' | 'sitter'; other_name: string | null; last_text: string | null; last_at: string | null;

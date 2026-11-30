@@ -343,7 +343,7 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
     await t.test('paiement : une préparation validée pendant l’attente interdit le retrait non coordonné',async()=>{
       const f=await checkoutFixture();
       const out=await race(f.d.u,checkoutSQL,f.args,"select update_sitting_request($1,'withdraw')",[f.r.id],f.d.u,'advisory','service_role','authenticated');
-      assert.deepEqual(out.next,{ok:false,code:'55000'});
+      assert.deepEqual(out.next,{ok:false,code:'P7101'});
       assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'accepted');
     });
     await t.test('compte : une demande reçue après acceptation attend puis échoue',async()=>{

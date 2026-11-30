@@ -127,7 +127,7 @@ Références : [expiration d'une session](https://docs.stripe.com/api/checkout/s
 
 ### Coordination en base du retrait/refus non payé (30 novembre 2026)
 
-Migration préparée : `20261130140800_sitting_checkout_cancellations.sql`. **Non appliquée à DEV.** Elle prépare le registre et les fonctions de coordination, désormais raccordés au serveur d'annulation décrit ci-dessous. Aucune interface ne les appelle ; les paiements restent verrouillés.
+Migration préparée : `20261130140800_sitting_checkout_cancellations.sql`. **Non appliquée à DEV.** Elle prépare le registre et les fonctions de coordination, désormais raccordés au serveur d'annulation décrit ci-dessous. Le raccordement client est décrit plus bas ; les paiements restent verrouillés.
 
 - Le propriétaire peut préparer `withdraw`, le gardien `decline`, uniquement sur une demande acceptée ayant une tentative non payée. L'identité et le `session_id` doivent venir d'un jeton vérifié par la future fonction Edge ; la base vérifie aussi la session courante, son titulaire, son accès et son compte ouvert. Les fonctions sont réservées au rôle serveur. Une garde déjà payée ne passe pas par ce parcours.
 - `prepare_sitting_checkout_cancellation` conserve une intention unique par tentative : auteur, action, résultat, date et jeton de bail. Les verrous de paire, calendrier, profils, demande et tentative coordonnent création Checkout, retrait et événements Stripe. Un Checkout encore sous bail doit terminer ou laisser son bail expirer avant la réservation du retrait. Le bail de coordination est technique (deux minutes), pas une règle commerciale.
@@ -144,7 +144,7 @@ Validation locale : 221 tests SQL réussis (dont 14 nouveaux avec le parent), 38
 
 ### Serveur de retrait/refus avec tentative de paiement (30 novembre 2026)
 
-`sitting-checkout-cancellation` raccorde la coordination SQL au module d'expiration. **Fonction non déployée, aucun changement de base dans ce lot.** Les actions habituelles sans tentative de paiement restent sur leur parcours existant ; les boutons ne sont pas encore reliés à cette nouvelle fonction.
+`sitting-checkout-cancellation` raccorde la coordination SQL au module d'expiration. **Fonction non déployée, aucun changement de base dans ce lot.** Les actions habituelles sans tentative de paiement restent sur leur parcours existant ; les boutons sont désormais raccordés dans le code client décrit ci-dessous.
 
 - Contrat client strict : `POST {"request_id":"UUID de la demande","action":"withdraw"}` ou `decline`, avec un jeton Bearer. Corps borné à 1 024 octets pendant la lecture. Aucun auteur, jeton de bail, identifiant Stripe ou résultat d'expiration accepté du client.
 - JWT vérifié auprès de Supabase Auth avant toute extraction de ses déclarations. L'extraction stricte du sujet, du rôle et du `session_id` est partagée avec Checkout dans `_shared/verified-session.ts`, sans changer ses règles. La base conserve la vérification de la session courante et du droit d'action. Le serveur contrôle aussi que la tentative renvoyée correspond au propriétaire ou au gardien suivant l'action.
@@ -152,7 +152,7 @@ Validation locale : 221 tests SQL réussis (dont 14 nouveaux avec le parent), 38
 - Une intention déjà `done` ou `review` ne rappelle pas Stripe. En cas d'erreur réseau, le serveur n'efface ni l'intention ni la tentative ; il libère seulement le jeton qu'il a reçu. Si la fin a été enregistrée mais sa réponse perdue, un nouvel essai retrouve `done`. Un ancien jeton renvoie `retry_required`, sans succès local supposé.
 - États : `done` (200), `review` ou `retry_required` (409), refus contrôlés `forbidden` (403), `busy` et `request_unavailable` (409), `unauthorized` (401), `invalid` (400), `unavailable` (503). Toutes les réponses ont `Cache-Control: no-store` et ne contiennent qu'un statut, sans URL ni détails Stripe/base. Aucune erreur brute journalisée.
 - La passerelle garde `verify_jwt=true`. L'interrupteur dédié `FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED` est indépendant de celui des nouvelles créations : fermer Checkout ne doit pas empêcher d'arrêter une ancienne session. Il reste soumis au verrou de code `PAYMENT_LIFECYCLE_READY=false`, au projet DEV et à la clé de test. Aucune variable ne suffit actuellement à ouvrir ce parcours.
-- Aucun remboursement, annulation de garde payée, délai commercial ou commission par défaut ajouté. Il reste à raccorder les boutons, traiter les demandes sans tentative de paiement de façon coordonnée avec l'ouverture Checkout, exposer le suivi et les cas manuels, puis faire la recette Stripe réelle. Les migrations précédentes restent à appliquer séparément après accord ; jamais `db push`.
+- Aucun remboursement, annulation de garde payée, délai commercial ou commission par défaut ajouté. Le raccordement des boutons et le suivi client sont décrits ci-dessous. Il reste à traiter les cas manuels, puis faire la recette Stripe réelle. Les migrations précédentes restent à appliquer séparément après accord ; jamais `db push`.
 
 Validation locale du raccordement : 589 tests applicatifs réussis, dont 34 nouveaux tests de ce serveur et les tests existants de Checkout avec la vérification de session partagée. Contrôle TypeScript, compilation web, `deno check` des deux points d'entrée et lint des fichiers modifiés réussis. Le SQL est inchangé, ses suites n'ont pas été relancées pour ce lot. Aucun appel Stripe réel ni essai sur appareil.
 
@@ -257,6 +257,19 @@ Fenêtre ouverte sur `https://furrix.fr` avec un gardien de test aux données fi
 Ce changement d'architecture serait à décider séparément.
 
 **Délai** : la réservation date du 25/11 à 14:32 UTC. Sans compte relié avant le **26/11 vers 13:32 UTC**, elle passe en rapprochement manuel et ne déclenche aucune nouvelle création automatique.
+
+### Retrait et refus dans l’application (30 novembre 2026)
+
+Le client conserve la RPC habituelle quand aucune tentative de paiement n’existe. La migration `20261130145121_sitting_cancellation_signal.sql` ajoute le code SQL explicite `P7101` : seul ce code, pour retirer ou refuser, déclenche `sitting-checkout-cancellation`. Aucun diagnostic à partir du texte d’une erreur. L’annulation d’une garde payée reste hors de ce parcours.
+
+- Le client transmet uniquement la demande et l’action. Après `done`, il relit le suivi et exige le statut fermé attendu avant d’annoncer une réussite. Une réponse perdue ou une lecture incertaine affiche une invitation à actualiser, sans fermeture supposée.
+- `list_my_sittings` expose seulement le résultat et l’action de coordination aux deux participants. Le registre reste privé ; aucun identifiant Stripe, lien, jeton de bail ou montant supplémentaire n’est exposé. Les restrictions d’accès et la projection des photos restent inchangées.
+- Les états en cours et à vérifier persistent après rechargement et remplacent les actions normales. Actualiser ne fait qu’une lecture. Seul l’auteur du retrait/refus peut relancer un traitement réessayable ; un cas `review` n’offre pas de relance. Les textes n’affirment plus qu’aucun paiement n’a été engagé.
+- Double clic bloqué, erreurs de connexion et d’accès distinguées, aucun stockage local de réponse Stripe. Les colonnes facultatives gardent la compatibilité avec le serveur précédent.
+
+Validation locale : 621 tests applicatifs (dont 32 nouveaux), 221 tests SQL, 38 tests de concurrence PostgreSQL, contrôle TypeScript et compilation web réussis.
+
+**Non appliqué et non déployé.** Aucun appel Stripe réel ni essai sur appareil dans ce lot. Les interrupteurs et le verrou de cycle de paiement restent fermés. Appliquer les migrations séparément après accord, jamais `db push`. Commission, durée commerciale et remboursements restent à définir.
 
 ### Deuxième essai du 25 novembre : compte créé, lien refusé
 
