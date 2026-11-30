@@ -17,9 +17,10 @@ import type { FurrixClient } from "../../services/supabaseClient";
 import { listAppointments, updateAppointment } from "./service";
 import { mutationError, useRemote } from "./shared";
 import {
-  appointmentChatHref,
+  agendaHref,
   canWrite,
-  receivedDetailHref,
+  chatHref,
+  detailHref,
   receivedHref,
   slotLabel,
   slotsHref,
@@ -31,7 +32,7 @@ export type ReceivedTab = "a-traiter" | "a-venir" | "passees";
 /** Statut vu par l'établissement : ce qu'il doit faire, ou ce qui s'est passé. */
 const proStatus: Record<Appointment["status"], { status: Status; label: string }> = {
   pending: { status: "todo", label: "À traiter" },
-  countered: { status: "wait", label: "Autre créneau proposé : en attente de réponse" },
+  countered: { status: "wait", label: "En attente du propriétaire" },
   confirmed: { status: "ok", label: "Rendez-vous confirmé" },
   declined: { status: "stop", label: "Demande refusée" },
   withdrawn: { status: "stop", label: "Retirée par le propriétaire" },
@@ -43,23 +44,38 @@ const at = (iso: string) => new Date(iso).getTime();
 
 /**
  * Répartition des demandes reçues :
- * à traiter (ouvertes, créneau pas encore commencé), à venir (confirmées, pas terminées), passées (le reste).
+ * - à traiter : demandes en attente de ta réponse (`pending`), créneau pas encore commencé ;
+ * - en attente : tu as proposé un autre créneau (`countered`), la réponse appartient au propriétaire ;
+ * - à venir : rendez-vous confirmés pas terminés ; passées : tout le reste.
+ * L'onglet « À traiter » montre les deux premières, mais son compteur ne compte que la première.
  */
 export function sortReceived(items: Appointment[], now = Date.now()) {
   const mine = items.filter((a) => a.role === "professional");
-  const todo = mine.filter((a) => open(a) && at(a.starts_at) > now);
+  const live = (a: Appointment) => at(a.starts_at) > now;
+  const todo = mine.filter((a) => a.status === "pending" && live(a));
+  const waiting = mine.filter((a) => a.status === "countered" && live(a));
   const coming = mine.filter((a) => a.status === "confirmed" && at(a.ends_at) > now);
-  const past = mine.filter((a) => !todo.includes(a) && !coming.includes(a));
+  const past = mine.filter((a) => !todo.includes(a) && !waiting.includes(a) && !coming.includes(a));
   const soonest = (x: Appointment, y: Appointment) => at(x.starts_at) - at(y.starts_at);
   return {
     "a-traiter": todo.sort(soonest),
+    attente: waiting.sort(soonest),
     "a-venir": coming.sort(soonest),
     passees: past.sort((x, y) => -soonest(x, y)),
-  } satisfies Record<ReceivedTab, Appointment[]>;
+  };
+}
+/** Résumé partagé par l'onglet et le raccourci de « Mon activité » (mêmes chiffres partout). */
+export function receivedSummary(groups: ReturnType<typeof sortReceived>) {
+  const n = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+  return [
+    groups["a-traiter"].length && n(groups["a-traiter"].length, "demande à traiter", "demandes à traiter"),
+    groups.attente.length && n(groups.attente.length, "en attente du propriétaire", "en attente du propriétaire"),
+    groups["a-venir"].length && n(groups["a-venir"].length, "rendez-vous à venir", "rendez-vous à venir"),
+  ].filter(Boolean).join(" · ");
 }
 
 const empty: Record<ReceivedTab, string> = {
-  "a-traiter": "Aucune demande à traiter. Les nouvelles demandes s’afficheront ici.",
+  "a-traiter": "Aucune demande à traiter : rien n’attend ta réponse. Les nouvelles demandes s’afficheront ici.",
   "a-venir": "Aucun rendez-vous confirmé à venir.",
   passees: "Aucune demande passée pour le moment.",
 };
@@ -128,6 +144,9 @@ function RequestCard({
           {open(item) && !actionable && <StatusBadge status="draft">Créneau dépassé</StatusBadge>}
         </div>
         <h2 className="app-req__title">{item.service_name}</h2>
+        {item.status === "countered" && actionable && (
+          <p className="app-req__muted">Tu as proposé ce créneau. Le propriétaire doit l’accepter ; tu peux encore refuser ou en proposer un autre.</p>
+        )}
         <dl className="app-req__facts">
           <div>
             <dt>Date</dt>
@@ -196,11 +215,11 @@ function RequestCard({
                 Annuler le rendez-vous
               </Button>
             )}
-            <Button as="a" href={appointmentChatHref(item.id) + "&depuis=demandes"} variant="quiet" icon="message">
+            <Button as="a" href={chatHref(item.id, { from: "demandes", tab })} variant="quiet" icon="message">
               {canWrite(item) ? "Ouvrir la conversation" : "Voir la conversation"}
             </Button>
-            <Button as="a" href={receivedDetailHref(item.id, tab)} variant="quiet">
-              {actionable ? "Proposer un autre créneau" : "Voir le détail"}
+            <Button as="a" href={detailHref(item.id, { from: "demandes", tab })} variant="quiet">
+              {actionable ? (item.status === "pending" ? "Proposer un autre créneau" : "Changer de créneau") : "Voir le détail"}
             </Button>
           </div>
         )}
@@ -222,13 +241,23 @@ export function ReceivedRequests({
   const remote = useRemote(() => listAppointments(client), [client]);
   const [done, setDone] = useState("");
   const groups = remote.data ? sortReceived(remote.data) : null;
-  const total = groups ? groups["a-traiter"].length + groups["a-venir"].length + groups.passees.length : 0;
+  const total = groups ? Object.values(groups).reduce((sum, g) => sum + g.length, 0) : 0;
   const list = groups?.[tab] ?? [];
+  const waiting = tab === "a-traiter" ? groups?.attente ?? [] : [];
+  const card = (item: Appointment) => (
+    <RequestCard
+      key={item.id + ":" + item.status}
+      client={client}
+      item={item}
+      tab={tab}
+      onDone={(text) => { setDone(text); remote.reload(); }}
+    />
+  );
   return (
     <Stack gap={4}>
       <div className="app-pro-actions">
-        <Button as="a" href={slotsHref} variant="out" icon="calendar">
-          Mes créneaux
+        <Button as="a" href={agendaHref()} variant="out" icon="calendar">
+          Agenda
         </Button>
         <Button variant="quiet" icon="retry" disabled={!remote.data && !remote.error} onClick={() => { setDone(""); remote.reload(); }}>
           Actualiser
@@ -272,20 +301,19 @@ export function ReceivedRequests({
               { value: "passees", label: "Passées" },
             ]}
           />
+          {groups && <p className="app-req__summary">{receivedSummary(groups) || "Rien à traiter ni à venir."}</p>}
           {list.length ? (
             <Stack gap={4} as="section" aria-label={tab === "a-traiter" ? "À traiter" : tab === "a-venir" ? "À venir" : "Passées"}>
-              {list.map((item) => (
-                <RequestCard
-                  key={item.id + ":" + item.status}
-                  client={client}
-                  item={item}
-                  tab={tab}
-                  onDone={(text) => { setDone(text); remote.reload(); }}
-                />
-              ))}
+              {list.map(card)}
             </Stack>
           ) : (
             <p className="app-req__empty" role="status">{empty[tab]}</p>
+          )}
+          {waiting.length > 0 && (
+            <Stack gap={4} as="section" aria-label="En attente du propriétaire">
+              <h2 className="app-req__section">En attente du propriétaire ({waiting.length})</h2>
+              {waiting.map(card)}
+            </Stack>
           )}
           {remote.data?.length === 100 && <Note>Les 100 demandes les plus récentes sont affichées.</Note>}
         </>
@@ -298,8 +326,7 @@ export function ReceivedRequests({
 export function ReceivedShortcut({ client }: { client: FurrixClient }) {
   const remote = useRemote(() => listAppointments(client), [client]);
   const groups = remote.data ? sortReceived(remote.data) : null;
-  const todo = groups?.["a-traiter"].filter((a) => a.status === "pending").length ?? 0;
-  const coming = groups?.["a-venir"].length ?? 0;
+  const todo = groups?.["a-traiter"].length ?? 0;
   return (
     <Card className="app-req-shortcut" aria-label="Demandes reçues">
       <Stack gap={3}>
@@ -309,16 +336,14 @@ export function ReceivedShortcut({ client }: { client: FurrixClient }) {
             ? "Le nombre de demandes n’a pas pu être chargé."
             : !groups
               ? "Chargement des demandes…"
-              : todo || coming
-                ? [todo && `${todo} demande${todo > 1 ? "s" : ""} à traiter`, coming && `${coming} rendez-vous à venir`].filter(Boolean).join(" · ")
-                : "Aucune demande à traiter pour le moment."}
+              : receivedSummary(groups) || "Aucune demande à traiter pour le moment."}
         </p>
         <div className="app-req__actions">
           <Button as="a" href={receivedHref()} variant={todo ? "main" : "out"} icon="calendar">
             Voir les demandes reçues
           </Button>
-          <Button as="a" href={slotsHref} variant="quiet">
-            Gérer mes créneaux
+          <Button as="a" href={agendaHref()} variant="quiet">
+            Agenda et créneaux
           </Button>
         </div>
       </Stack>

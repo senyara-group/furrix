@@ -60,7 +60,8 @@ it("répartit les demandes reçues : à traiter, à venir, passées, sans les de
     make({ id: "declined", status: "declined" }),
     make({ id: "mine", role: "owner" }),
   ], NOW);
-  expect(groups["a-traiter"].map((a) => a.id)).toEqual(["soon", "later"]);
+  expect(groups["a-traiter"].map((a) => a.id)).toEqual(["later"]);
+  expect(groups.attente.map((a) => a.id)).toEqual(["soon"]);
   expect(groups["a-venir"].map((a) => a.id)).toEqual(["confirmed"]);
   expect(groups.passees.map((a) => a.id)).toEqual(["declined", "missed", "done"]);
 });
@@ -78,6 +79,8 @@ it("affiche prestation, personne, animal, date et message, puis accepte la deman
   expect(screen.queryByText("Toilettage")).toBeNull();
   expect(within(card).getByRole("link", { name: "Ouvrir la conversation" }).getAttribute("href"))
     .toBe("#/services?vue=conversation&rendezvous=a1&depuis=demandes");
+  expect(within(card).getByRole("link", { name: "Proposer un autre créneau" }).getAttribute("href"))
+    .toBe("#/services?vue=rendez-vous&rendezvous=a1&depuis=demandes");
   fireEvent.click(within(card).getByRole("button", { name: "Accepter" }));
   await waitFor(() => expect(update).toHaveBeenCalledWith(client, { p_id: "a1", p_action: "confirm", p_slot: "slot-1", p_note: "" }));
   expect(await screen.findByText("Rendez-vous confirmé avec Camille.")).toBeTruthy();
@@ -112,11 +115,15 @@ it("annule un rendez-vous à venir après confirmation, et garde l'erreur du ser
   expect(await within(card).findByText("Le créneau ou la demande a changé.")).toBeTruthy();
 });
 
-it("une contre-proposition attend la réponse : refus possible, pas d'acceptation", async () => {
-  vi.spyOn(service, "listAppointments").mockResolvedValue([make({ status: "countered" })]);
+it("une contre-proposition est à part : comptée en attente du propriétaire, pas à traiter", async () => {
+  vi.spyOn(service, "listAppointments").mockResolvedValue([make({ status: "countered" }), make({ id: "b", status: "confirmed" })]);
   render(<Harness />);
-  const card = await screen.findByRole("article");
-  expect(within(card).getByText("Autre créneau proposé : en attente de réponse")).toBeTruthy();
+  const section = await screen.findByRole("region", { name: "En attente du propriétaire" });
+  const card = within(section).getByRole("article");
+  expect(screen.getByRole("button", { name: "À traiter (0)" })).toBeTruthy();
+  expect(screen.getByText("1 en attente du propriétaire · 1 rendez-vous à venir")).toBeTruthy();
+  expect(screen.getByText(/rien n’attend ta réponse/)).toBeTruthy();
+  expect(within(card).getByText("En attente du propriétaire")).toBeTruthy();
   expect(within(card).queryByRole("button", { name: "Accepter" })).toBeNull();
   expect(within(card).getByRole("button", { name: "Refuser" })).toBeTruthy();
 });
@@ -126,13 +133,15 @@ it("les demandes passées n'ont plus d'action, seulement le suivi", async () => 
     make({ id: "x", status: "cancelled", cancelled_by: "owner", cancel_note: "Imprévu" }),
   ]);
   render(<Harness />);
-  expect(await screen.findByText("Aucune demande à traiter. Les nouvelles demandes s’afficheront ici.")).toBeTruthy();
+  expect(await screen.findByText(/Aucune demande à traiter : rien n’attend ta réponse/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Passées" }));
   const card = await screen.findByRole("article");
   expect(within(card).getByText("Annulé par le propriétaire : Imprévu")).toBeTruthy();
   expect(within(card).queryByRole("button")).toBeNull();
   expect(within(card).getByRole("link", { name: "Voir le détail" }).getAttribute("href"))
     .toBe("#/services?vue=rendez-vous&rendezvous=x&depuis=demandes&onglet=passees");
+  expect(within(card).getByRole("link", { name: "Voir la conversation" }).getAttribute("href"))
+    .toBe("#/services?vue=conversation&rendezvous=x&depuis=demandes&onglet=passees");
 });
 
 it("prévoit chargement, erreur avec reprise, et aucune demande reçue", async () => {
@@ -153,6 +162,6 @@ it("le raccourci de « Mon activité » compte les demandes à traiter", async (
     base, make({ id: "b" }), make({ id: "c", status: "confirmed" }), make({ id: "d", status: "countered" }),
   ]);
   render(<ReceivedShortcut client={client} />);
-  expect(await screen.findByText("2 demandes à traiter · 1 rendez-vous à venir")).toBeTruthy();
+  expect(await screen.findByText("2 demandes à traiter · 1 en attente du propriétaire · 1 rendez-vous à venir")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Voir les demandes reçues" }).getAttribute("href")).toBe("#/services?vue=demandes");
 });
