@@ -59,7 +59,14 @@ test('retrait avant paiement : autorisation, reprise et coordination Stripe',asy
    const before=await state(f);assert.equal(before.status,'accepted');assert.equal(before.result,'pending');
    await assert.rejects(server('select prepare_sitting_checkout($1,$2,$3,1250,3600)',[f.r.id,f.o,f.os]),/Annulation en cours/);
    await assert.rejects(server('select attach_sitting_checkout($1,$2)',[f.a.saved.id,f.session]),/Annulation en cours/);
-   await assert.rejects(as('authenticated',f.o,"select update_sitting_request($1,'withdraw')",[f.r.id]),/Paiement à rapprocher/);
+   await assert.rejects(as('authenticated',f.o,"select update_sitting_request($1,'withdraw')",[f.r.id]),e=>e.code==='P7101'&&/Paiement à rapprocher/.test(e.message));
+   for(const user of [f.o,f.s]){
+    const rows=await as('authenticated',user,'select * from list_my_sittings($1)',[f.r.id]);
+    assert.equal(rows[0].cancellation_status,'pending');assert.equal(rows[0].cancellation_action,'withdraw');
+    assert.equal('stripe_session_id' in rows[0],false);assert.equal('claim' in rows[0],false);
+   }
+   const outsider=await fixture();
+   assert.equal((await as('authenticated',outsider.o,'select * from list_my_sittings($1)',[f.r.id])).length,0);
   });
   await t.test('reprise du même retrait et protection contre un ancien jeton de bail',async()=>{
    const f=await fixture(),first=await prepare(f);

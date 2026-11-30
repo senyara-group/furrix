@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActionBar, Alert, Button, Card, CheckList, Icon, ChatThread, DetailLayout, Field, Log, LogItem, MessageBubble, Note, OptionGroup, PageHeader,
   Recap, RecapRow, Row, Separator, Stack, StatusBadge, Steps, SystemMessage, Text, Textarea, Who, type StepState,
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
-import { addSittingUpdate, blockSittingContact, listSittingUpdates, reportSitting, updateSittingRequest } from './service';
+import { addSittingUpdate, blockSittingContact, listMySittings, listSittingUpdates, reportSitting, updateSittingRequest } from './service';
+import { cancellationMessages, SittingCancellationError, type CancellationProblem } from './cancellations';
 import { money, nameOf, period, phaseOf, price, serviceLabel, speciesLabel, stamp, statusOf, stepsOf, units, when, type Phase } from './format';
 import { SummaryCard } from './Sitter';
 import { chatHref, gardeHref } from './links';
@@ -80,18 +81,39 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState<'withdraw' | 'decline' | null>(null);
+  const [cancellation, setCancellation] = useState<{action:'withdraw'|'decline';problem:CancellationProblem}|null>(null);
+  const storedCancellation = (s.cancellation_status==='pending'||s.cancellation_status==='review') ? {
+    action:s.cancellation_action??(owner?'withdraw':'decline'),problem:s.cancellation_status==='review'?'review' as const:'busy' as const,
+  } : null;
+  const shownCancellation = storedCancellation??cancellation;
+  const operation = useRef(false), alive = useRef(true);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[s.id]);
   const run = async (action: 'withdraw' | 'accept' | 'decline') => {
+    if(operation.current)return;
+    operation.current=true;
     setBusy(action); setError('');
-    try { const saved = await updateSittingRequest(client, s.id, action); setConfirming(null); onChange({ ...s, ...saved }); }
-    catch { setError(action === 'accept' ? 'L’accord n’a pas été enregistré : tu n’as peut-être plus de place sur ces dates (voir ta capacité d’accueil), ou la demande a changé.' : 'L’action n’a pas été confirmée. Réessaie.'); }
-    finally { setBusy(null); }
+    try { const saved = await updateSittingRequest(client, s.id, action); if(alive.current){setCancellation(null);setConfirming(null);onChange({ ...s, ...saved });} }
+    catch(e) { if(alive.current){
+      if(e instanceof SittingCancellationError && action!=='accept'){setConfirming(null);setCancellation({action,problem:e.problem});}
+      else setError(action === 'accept' ? 'L’accord n’a pas été enregistré : tu n’as peut-être plus de place sur ces dates (voir ta capacité d’accueil), ou la demande a changé.' : 'L’action n’a pas été confirmée. Réessaie.');
+    } }
+    finally { operation.current=false;if(alive.current)setBusy(null); }
+  };
+  const refreshCancellation = async()=>{
+    if(operation.current)return;operation.current=true;setBusy('refresh');setError('');
+    try {
+      const current=(await listMySittings(client,s.id)).find(item=>item.id===s.id);
+      if(!current)throw Error('missing');
+      if(alive.current){if(current.status!==s.status){setCancellation(null);setConfirming(null);}onChange(current);}
+    }catch{if(alive.current)setError('Le suivi n’a pas pu être actualisé. Vérifie ta connexion puis réessaie.');}
+    finally{operation.current=false;if(alive.current)setBusy(null);}
   };
   /** Retirer ou refuser : une confirmation, pour éviter une erreur de doigt sur téléphone. */
   const afterAccept = s.status === 'accepted';
   const confirmText: Record<'withdraw' | 'decline', { ask: string; detail: string; yes: string }> = {
-    withdraw: { ask: afterAccept ? 'Ne pas donner suite ?' : 'Retirer ta demande ?', detail: `Nous prévenons ${name} et la demande est close. Tu pourras en envoyer une autre.`, yes: afterAccept ? 'Oui, ne pas donner suite' : 'Oui, retirer' },
+    withdraw: { ask: afterAccept ? 'Ne pas donner suite ?' : 'Retirer ta demande ?', detail: afterAccept ? 'Nous vérifions la situation de la demande avant de la clore et de prévenir le gardien.' : `Nous prévenons ${name} et la demande est close. Tu pourras en envoyer une autre.`, yes: afterAccept ? 'Oui, ne pas donner suite' : 'Oui, retirer' },
     decline: afterAccept
-      ? { ask: 'Revenir sur ton accord ?', detail: `Rien n’a été payé. Nous prévenons ${name} que tu ne peux plus garder ${s.pet_name}.`, yes: 'Oui, annuler mon accord' }
+      ? { ask: 'Revenir sur ton accord ?', detail: `Nous vérifions la situation de la demande avant de prévenir ${name} que tu ne peux plus garder ${s.pet_name}.`, yes: 'Oui, annuler mon accord' }
       : { ask: 'Refuser cette demande ?', detail: `Nous prévenons ${name}. Tu n’as pas à te justifier.`, yes: 'Oui, refuser' },
   };
   const ask = (action: 'withdraw' | 'decline', label: string, variant: 'danger' | 'quiet' = 'danger') =>
@@ -132,12 +154,12 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
     </ActionBar>;
   } else if (phase === 'withdrawn') {
     title = 'Demande retirée';
-    body = <><StepsCard phase={phase} /><Alert tone="info" title={owner ? 'Ta demande est retirée' : `${name} a retiré sa demande`}>{owner ? `Nous avons prévenu ${name}. Rien n’avait été payé.` : 'Rien n’avait été payé.'}</Alert></>;
+    body = <><StepsCard phase={phase} /><Alert tone="info" title={owner ? 'Ta demande est retirée' : `${name} a retiré sa demande`}>{owner ? `Nous avons prévenu ${name}. La demande est close.` : 'La demande est close.'}</Alert></>;
     actions = <ActionBar>{owner ? search() : <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out">Mes gardes</Button>}</ActionBar>;
   } else if (phase === 'declined') {
     title = owner ? `${name} ne peut pas garder ${s.pet_name}` : 'Demande refusée';
     body = <><StepsCard phase={phase} /><Card><Stack><Text variant="h2">{owner ? `${name} n’est pas disponible pour cette garde` : 'Tu as refusé cette demande'}</Text>
-      <Text variant="body">{owner ? 'Ce sont des choses qui arrivent : un gardien n’a pas à justifier un refus. Rien n’a été payé.' : `Nous avons prévenu ${name}. Rien n’avait été payé.`}</Text></Stack></Card></>;
+      <Text variant="body">{owner ? 'Ce sont des choses qui arrivent : un gardien n’a pas à justifier un refus. La demande est close.' : `Nous avons prévenu ${name}. La demande est close.`}</Text></Stack></Card></>;
     actions = <ActionBar>{owner ? search('Voir tous les gardiens') : <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out">Mes gardes</Button>}</ActionBar>;
   } else if (phase === 'expired' || phase === 'lapsed') {
     title = 'Demande expirée';
@@ -185,11 +207,16 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
       {byMe ? `Nous avons prévenu ${name}.` : s.cancel_note ? `« ${s.cancel_note} »` : ''} Le remboursement suit des conditions encore à définir ; son montant et sa date s’afficheront ici.</Alert>{report}</>;
     actions = <ActionBar>{owner ? search() : <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out">Mes gardes</Button>}</ActionBar>;
   }
-  return <section aria-label={title}>
-    <PageHeader back={{ label: 'Mes gardes', onClick: () => go(gardeHref({ vue: 'mes-gardes' })) }} title={title} status={<StatusBadge status={badge.status}>{badge.label}</StatusBadge>} showTitleOnPhone />
-    <DetailLayout aside={<Side client={client} s={s} />} actions={confirmBar ?? actions}>
+  return <section aria-label={shownCancellation?'Suivi de la demande':title}>
+    <PageHeader back={{ label: 'Mes gardes', onClick: () => go(gardeHref({ vue: 'mes-gardes' })) }} title={shownCancellation?'Suivi de la demande':title} status={<StatusBadge status={shownCancellation?'wait':badge.status}>{shownCancellation?(shownCancellation.problem==='review'?'Paiement à vérifier':'Action non confirmée'):badge.label}</StatusBadge>} showTitleOnPhone />
+    <DetailLayout aside={<Side client={client} s={s} />} actions={shownCancellation ? <ActionBar>
+      <Button variant="main" icon="retry" loading={busy==='refresh'} disabled={!!busy&&busy!=='refresh'} onClick={()=>{void refreshCancellation();}}>Actualiser le suivi</Button>
+      {((owner&&shownCancellation.action==='withdraw')||(!owner&&shownCancellation.action==='decline'))&&['network','unavailable','busy','retry_required','unconfirmed'].includes(shownCancellation.problem) && <Button variant="out" loading={busy===shownCancellation.action} disabled={!!busy&&busy!==shownCancellation.action} onClick={()=>{void run(shownCancellation.action);}}>{shownCancellation.action==='withdraw'?'Réessayer le retrait':'Réessayer le refus'}</Button>}
+      {write}
+    </ActionBar> : confirmBar ?? actions}>
       {error ? <Alert tone="err" title={error} /> : null}
-      {body}
+      {shownCancellation ? <Alert tone="warn" title={cancellationMessages[shownCancellation.problem].title}>{cancellationMessages[shownCancellation.problem].detail}</Alert> : null}
+      {!shownCancellation && body}
     </DetailLayout>
   </section>;
 }
