@@ -51,9 +51,55 @@ export const appointmentHref = (id?: string) =>
   "#/services?vue=rendez-vous" +
   (id ? "&rendezvous=" + encodeURIComponent(id) : "");
 export const slotsHref = "#/services?vue=creneaux";
+/** Demandes reçues par l'établissement, sur un onglet (« à traiter » par défaut). */
+export const receivedHref = (tab?: string) =>
+  "#/services?vue=demandes" + (tab && tab !== "a-traiter" ? "&onglet=" + encodeURIComponent(tab) : "");
+export type AgendaPeriod = "jour" | "semaine";
+/** Agenda professionnel sur une période ; `date` en AAAA-MM-JJ (aujourd'hui par défaut). */
+export const agendaHref = (period: AgendaPeriod = "jour", date?: string) =>
+  "#/services?vue=agenda" + (period !== "jour" ? "&periode=semaine" : "") + (date ? "&date=" + date : "");
+/**
+ * Écran d'où l'on vient, gardé dans l'adresse du détail et de la conversation :
+ * le retour ramène au même onglet des demandes reçues, ou à la même période de l'agenda.
+ */
+export type Origin =
+  | { from: "demandes"; tab: string }
+  | { from: "agenda"; period: AgendaPeriod; date: string }
+  | { from: "messages" };
+const TABS = ["a-traiter", "a-venir", "passees"];
+export const isDay = (v: string | null): v is string =>
+  !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(v + "T12:00:00").getTime());
+export function readOrigin(params: URLSearchParams): Origin | null {
+  const from = params.get("depuis");
+  if (from === "messages") return { from };
+  if (from === "demandes") {
+    const tab = params.get("onglet") ?? "";
+    return { from, tab: TABS.includes(tab) ? tab : "a-traiter" };
+  }
+  if (from === "agenda") {
+    const date = params.get("date");
+    return { from, period: params.get("periode") === "semaine" ? "semaine" : "jour", date: isDay(date) ? date : "" };
+  }
+  return null;
+}
+export const originQuery = (o?: Origin | null) =>
+  !o ? ""
+  : o.from === "demandes" ? "&depuis=demandes" + (o.tab !== "a-traiter" ? "&onglet=" + o.tab : "")
+  : o.from === "agenda" ? "&depuis=agenda" + (o.period === "semaine" ? "&periode=semaine" : "") + (o.date ? "&date=" + o.date : "")
+  : "&depuis=messages";
+/** Où ramène le bouton retour pour cette origine. */
+export const originBack = (o: Origin) =>
+  o.from === "demandes" ? { label: "Demandes reçues", href: receivedHref(o.tab) }
+  : o.from === "agenda" ? { label: "Agenda", href: agendaHref(o.period, o.date || undefined) }
+  : { label: "Messages", href: "#/messages" };
+/** Détail d'une demande, en gardant l'écran d'origine pour le retour. */
+export const detailHref = (id: string, origin?: Origin | null) => appointmentHref(id) + originQuery(origin);
 /** Conversation rattachée à une demande de rendez-vous (participants seulement). */
 export const appointmentChatHref = (id: string, fromMessages = false) =>
   "#/services?vue=conversation&rendezvous=" + encodeURIComponent(id) + (fromMessages ? "&depuis=messages" : "");
+/** Conversation ouverte depuis une liste (`viaDetail` : depuis le détail, où le retour ramène). */
+export const chatHref = (id: string, origin?: Origin | null, viaDetail = false) =>
+  appointmentChatHref(id) + originQuery(origin) + (viaDetail ? "&etape=detail" : "");
 export type ProMessage = {
   id: number;
   appointment_id: string;

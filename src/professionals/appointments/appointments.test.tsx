@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createFakeSupabase } from "../../test/fakeSupabase";
+import { chooseValue } from "../../test/pickers";
 import type { PetRow } from "../../types/database";
 import * as professionals from "../service";
 import * as service from "./service";
@@ -91,12 +92,9 @@ it("conserve la demande après une réponse perdue, rejoue le même identifiant 
       pets={[pet]}
     />,
   );
-  fireEvent.change(await screen.findByLabelText("Ton animal"), {
-    target: { value: "pet" },
-  });
-  fireEvent.change(screen.getByLabelText("Prestation"), {
-    target: { value: "Consultation" },
-  });
+  await screen.findByRole("combobox", { name: "Ton animal" });
+  chooseValue("Ton animal", "pet");
+  chooseValue("Prestation", "Consultation");
   const share = screen.getByRole("checkbox") as HTMLInputElement;
   expect(share.checked).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Envoyer la demande" }));

@@ -17,6 +17,7 @@ import './styles/native.css';
 import './components/Button.css';
 import './components/Selection.css';
 import './components/Form.css';
+import './components/Pickers.css';
 import './components/Feedback.css';
 import './components/Layout.css';
 import './components/Data.css';

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { chooseValue } from '../test/pickers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeSupabase, fakeSession } from '../test/fakeSupabase';
 import PetsWorkspace from './PetsWorkspace';
@@ -14,7 +15,8 @@ const path = `${ownerId}/${id}/portrait.jpg`;
 const pet: PetRow = { id, owner_id: ownerId, name: 'Luna', species: 'chien', breed: 'Croisée', age: '3 ans', gender: '♀', purpose: 'balade', city: 'Lille', bio: null, photos: [], verified: false, created_at: '' };
 const input: PetInput = { name: pet.name, species: 'chien', breed: 'Croisée', age: pet.age, gender: '♀', purpose: 'balade', city: 'Lille', bio: null, meeting_goals: [], size: null, temperament: null, good_with: null, usual_outings: null, behaviour_traits: [] };
 const fill = () => {
-  for (const [label, value] of [['Son nom *', 'Luna'], ['Espèce *', 'chien'], ['Race ou type *', 'Croisée'], ['Sexe *', '♀'], ['Ville *', 'Lille'], ['Objectif *', 'balade']] as const) fireEvent.change(screen.getByLabelText((text) => text.startsWith(label)), { target: { value } });
+  for (const [label, value] of [['Son nom *', 'Luna'], ['Race ou type *', 'Croisée'], ['Ville *', 'Lille']] as const) fireEvent.change(screen.getByLabelText((text) => text.startsWith(label)), { target: { value } });
+  for (const [label, value] of [['Espèce *', 'chien'], ['Sexe *', '♀'], ['Objectif *', 'balade']] as const) chooseValue(label, value);
 };
 beforeEach(() => { Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:portrait') }); Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });

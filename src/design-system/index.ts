@@ -17,6 +17,7 @@ export * from './components/Text';
 export * from './components/Button';
 export * from './components/Selection';
 export * from './components/Form';
+export * from './components/Pickers';
 export * from './components/Feedback';
 export * from './components/Layout';
 export * from './components/Data';

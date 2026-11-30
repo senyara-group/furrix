@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { pickDate } from '../test/pickers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeSupabase, fakeSession } from '../test/fakeSupabase';
 import type { PetRow } from '../types/database';
@@ -73,12 +74,14 @@ describe('disponibilités : profil du gardien', () => {
     fireEvent.change(screen.getByLabelText(/Capacité d’accueil/), { target: { value: '3a' } });
     expect((screen.getByLabelText(/Capacité d’accueil/) as HTMLInputElement).value).toBe('3');
     const from = local(10, 12).slice(0, 10), to = local(12, 12).slice(0, 10);
-    fireEvent.change(screen.getByLabelText('Du'), { target: { value: to } });
-    fireEvent.change(screen.getByLabelText(/^Au/), { target: { value: from } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ajouter la période' }));
-    expect(await screen.findByText('La fin de l’absence doit venir après son début.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Du'), { target: { value: from } });
-    fireEvent.change(screen.getByLabelText(/^Au/), { target: { value: to } });
+    // Le calendrier de fin ne propose rien avant le début choisi.
+    pickDate('Du', to);
+    fireEvent.click(screen.getByRole('button', { name: /^Au/ }));
+    const before = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${from}T00:00`));
+    expect((screen.getByRole('button', { name: before }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    pickDate('Du', from);
+    pickDate(/^Au/, to);
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter la période' }));
     expect(await screen.findByRole('button', { name: /Retirer la période/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));

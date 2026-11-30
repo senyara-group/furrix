@@ -6,6 +6,43 @@ Depuis Services, « Mes rendez-vous » regroupe les demandes envoyées et reçue
 « Gérer mes créneaux professionnels » ouvre le calendrier du titulaire d’une activité.
 Créer l’activité reste possible depuis le formulaire existant, sans nouveau compte ni rôle administrateur.
 
+### Demandes reçues (côté professionnel)
+
+« Mon activité professionnelle » affiche, dès que l’activité existe, un encart **Demandes reçues** : nombre de demandes à traiter et de rendez-vous à venir, lien vers la liste et vers les créneaux. « Mes rendez-vous » propose aussi ce lien quand le compte a reçu au moins une demande. Adresse : `#/services?vue=demandes` (`&onglet=a-venir` ou `&onglet=passees`).
+
+La page répartit les demandes reçues en trois onglets :
+
+- **À traiter** : demandes `pending` dont le créneau n’a pas commencé, du plus proche au plus lointain. Le compteur de l’onglet ne compte qu’elles. Sous elles, une section à part, **En attente du propriétaire**, liste les demandes `countered` (autre créneau proposé par l’établissement, la réponse appartient au propriétaire) ;
+- **À venir** : rendez-vous confirmés pas encore terminés ;
+- **Passées** : refusées, retirées, annulées, terminées, ou demandes restées ouvertes après le début du créneau (« Créneau dépassé », sans action).
+
+Un même résumé (« 1 demande à traiter · 1 en attente du propriétaire · 1 rendez-vous à venir ») s’affiche sur la page et dans l’encart de « Mon activité » : les chiffres sont identiques partout.
+
+Chaque demande montre la prestation, la personne (prénom, sinon « Un membre bêta »), l’animal (seulement s’il est partagé), la date et le message. Actions selon le statut, toutes via `update_professional_appointment` :
+
+- `pending` : **Accepter** (confirme le créneau demandé) ou **Refuser** ;
+- `countered` : **Refuser** ou changer de créneau depuis le détail (l’acceptation appartient au propriétaire) ;
+- confirmé à venir : **Annuler le rendez-vous** ;
+- toujours : ouvrir la conversation et voir le détail. Le détail sert aussi à proposer un autre créneau.
+
+Refuser et annuler demandent une confirmation, avec un mot facultatif pour le propriétaire. Une erreur du serveur reste affichée sur la demande concernée. Après chaque action, la liste est rechargée. Chargement, erreur avec « Réessayer », aucune demande reçue et onglet vide ont chacun leur écran.
+
+### Retour à l’écran d’origine
+
+L’adresse du détail et de la conversation garde l’écran d’origine : `depuis=demandes&onglet=…` ou `depuis=agenda&periode=…&date=…`. Le retour ramène au même onglet ou à la même période. Une conversation ouverte depuis le détail porte en plus `etape=detail` : son retour ramène au détail, puis le retour du détail à l’onglet ou à la période. Sans origine, le comportement reste celui d’avant (détail → « Mes rendez-vous »).
+
+### Agenda (côté professionnel)
+
+`#/services?vue=agenda` (`&periode=semaine`, `&date=AAAA-MM-JJ`), accessible depuis « Mon activité », les demandes reçues et « Mes créneaux ».
+
+- **Jour** ou **Semaine** (lundi → dimanche, une carte par jour, empilées pour le téléphone). Toucher un jour de la semaine l’ouvre en vue jour. Période précédente ou suivante, et **Aujourd’hui** (désactivé quand la période contient déjà aujourd’hui).
+- Trois statuts écrits et distincts : **Créneau libre** (bord en pointillés), **Demande à traiter** ou **En attente du propriétaire** (créneau avec demandes ouvertes), **Rendez-vous confirmé**.
+- Chaque rendez-vous ou demande ouvre son détail ou sa conversation ; le retour ramène au même jour ou à la même semaine.
+- Publier et fermer réutilisent le formulaire et la fermeture de « Mes créneaux » (`PublishSlotForm`, `useCloseSlot`), avec les mêmes contrôles. En vue jour, le formulaire est prérempli à 9 h du jour affiché s’il est futur. Un créneau qui a des demandes ouvertes n’affiche pas « Fermer » : l’écran demande de traiter d’abord ses demandes, et le serveur refuse de toute façon.
+- Heures dans le fuseau de l’appareil, affiché avec son écart à UTC ; si l’heure change pendant la période, les deux écarts sont indiqués. Les jours sont bornés à minuit local, ce qui garde des journées de 23 ou 25 heures justes. Ce qui traverse minuit apparaît les deux jours (« 23:30 → 00:30 (lendemain) », puis « 23:30 (veille) → 00:30 »).
+- Une seule lecture (activité, créneaux, rendez-vous) : changer de période ne recharge rien. États chargement, erreur avec « Réessayer », et période vide.
+- Limites des fonctions existantes, sans migration : 100 prochains créneaux actifs à venir, 100 demandes les plus récemment modifiées. Les créneaux passés ou fermés ne sont plus listés ; les rendez-vous confirmés passés restent visibles.
+
 Le professionnel publie des créneaux réels, avec un début et une durée. Un calendrier unique représente l’activité entière : plusieurs salariés ou ressources ne sont pas gérés dans ce lot. Les heures sont saisies et affichées dans le fuseau de l’appareil ; le serveur stocke des instants avec fuseau. Un créneau peut durer au plus 24 heures. Aucun horaire fictif n’est ajouté.
 
 Le propriétaire choisit un créneau sur la fiche, son animal et une prestation. Le prix indicatif et son unité sont copiés au moment de la demande. Une modification ultérieure de l’annuaire ne modifie pas cette copie. Les prestations portant exactement le même nom dans une activité ne sont pas réservables tant que le titulaire ne les distingue pas.
@@ -53,3 +90,11 @@ Le retour arrière est `supabase/operations/rollback_professional_appointments.s
 Restent la recette des vraies API Supabase avec plusieurs comptes, la réception et le suivi des demandes sur DEV, puis les essais Android/iOS. Les contrôles techniques d’application ne prouvent pas ces parcours complets. Aucun rendez-vous réel, notification, message ou e-mail n’a été créé pendant l’activation.
 
 Les listes sont limitées aux 100 demandes les plus récemment mises à jour et aux 100 premiers créneaux actifs à venir. Pas d’archivage paginé ni de recherche d’historique complet dans ce lot. Le partage porte sur les valeurs courantes de l’animal : ce n’est pas une copie de son profil au moment de la demande.
+
+### Créneaux occupés et intégration des champs (30 novembre 2026)
+
+L’agenda respecte `available=false` même lorsque le rendez-vous confirmé ne figure pas dans les 100 demandes chargées. Il affiche alors « Créneau occupé », explique l’absence du détail et ne propose pas de fermer ce créneau. Il ne présente jamais cette absence de détail comme une disponibilité.
+
+Les branches des demandes/agendas et des champs maison sont réunies : le calendrier est branché dans le formulaire partagé de publication, sans réintroduire un second formulaire. Les horaires professionnels restent libres à la minute sur toute la journée ; aucune limite de 7 h à 21 h 30 n’est appliquée.
+
+Aucune modification de base ou de serveur, aucun changement des paiements. La validation sur appareil Android/iOS reste à faire après intégration.

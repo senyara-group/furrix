@@ -3,15 +3,24 @@ import {
   Alert,
   Button,
   Card,
+  DateField,
+  dayKey,
   EmptyState,
   Field,
+  halfHours,
   Input,
   Stack,
 } from "../../design-system";
+
+/** Maintenant, à l’heure locale (« AAAA-MM-JJTHH:MM ») : borne basse du calendrier. */
+const localNow = () => {
+  const d = new Date();
+  return `${dayKey(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
 import type { FurrixClient } from "../../services/supabaseClient";
 import { ownProfessional } from "../service";
 import { closeSlot, listSlots, publishSlot } from "./service";
-import { slotLabel, slotsHref, timezone } from "./types";
+import { agendaHref, slotLabel, slotsHref, timezone } from "./types";
 import { mutationError, RemoteState, useRemote } from "./shared";
 /** Créneaux publiés par l’établissement, sans horaires fictifs. */
 export function AvailableSlots({
@@ -69,22 +78,21 @@ export function AvailableSlots({
     </Card>
   );
 }
-/** Un calendrier par activité ; la publication et la fermeture sont contrôlées sur le serveur. */
-export function SlotManager({
+/**
+ * Publication d'un créneau (formulaire partagé par « Mes créneaux » et l'agenda).
+ * Date future, 1 à 1 440 minutes ; l'identifiant est conservé pour rejouer la même publication après une réponse perdue.
+ */
+export function PublishSlotForm({
   client,
-  owner,
+  initialStart = "",
+  onPublished,
 }: {
   client: FurrixClient;
-  owner: string;
+  /** Valeur de départ du champ (AAAA-MM-JJTHH:MM, heure locale). */
+  initialStart?: string;
+  onPublished: () => void;
 }) {
-  const remote = useRemote(
-    async () => ({
-      profile: await ownProfessional(client, owner),
-      slots: await listSlots(client, owner),
-    }),
-    [client, owner],
-  );
-  const [start, setStart] = useState(""),
+  const [start, setStart] = useState(initialStart),
     [duration, setDuration] = useState("30"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -122,7 +130,7 @@ export function SlotManager({
       });
       pending.current = undefined;
       setStart("");
-      remote.reload();
+      onPublished();
     } catch (e) {
       setError(mutationError(e));
     } finally {
@@ -130,6 +138,54 @@ export function SlotManager({
       setBusy(false);
     }
   };
+  return (
+    <Card>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void publish();
+        }}
+      >
+        <Stack gap={3}>
+          {error && <Alert tone="err" title={error} />}
+          <Field label="Début du créneau">
+            <DateField
+              label="Début du créneau"
+              min={localNow()}
+              times={halfHours()}
+              allowCustomTime
+              value={start}
+              disabled={busy}
+              onChange={setStart}
+            />
+          </Field>
+          <Field label="Durée en minutes">
+            <Input
+              type="number"
+              required
+              min={1}
+              max={1440}
+              step={1}
+              value={duration}
+              disabled={busy}
+              onChange={(e) => setDuration(e.target.value)}
+            />
+          </Field>
+          <Button variant="main" type="submit" loading={busy}>
+            Publier le créneau
+          </Button>
+        </Stack>
+      </form>
+    </Card>
+  );
+}
+/**
+ * Fermeture d'un créneau : refusée par le serveur tant qu'une demande ouverte ou un rendez-vous confirmé y est rattaché.
+ */
+export function useCloseSlot(client: FurrixClient, onClosed: () => void) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const lock = useRef(false);
   const close = async (id: string) => {
     if (lock.current) return;
     lock.current = true;
@@ -137,7 +193,7 @@ export function SlotManager({
     setError("");
     try {
       await closeSlot(client, id);
-      remote.reload();
+      onClosed();
     } catch {
       setError(
         "Le créneau n’a pas pu être fermé. Traite ses demandes et rendez-vous en cours, puis réessaie.",
@@ -147,6 +203,24 @@ export function SlotManager({
       setBusy(false);
     }
   };
+  return { close, busy, error };
+}
+/** Un calendrier par activité ; la publication et la fermeture sont contrôlées sur le serveur. */
+export function SlotManager({
+  client,
+  owner,
+}: {
+  client: FurrixClient;
+  owner: string;
+}) {
+  const remote = useRemote(
+    async () => ({
+      profile: await ownProfessional(client, owner),
+      slots: await listSlots(client, owner),
+    }),
+    [client, owner],
+  );
+  const closing = useCloseSlot(client, remote.reload);
   if (!remote.data) return <RemoteState {...remote} />;
   if (!remote.data.profile)
     return (
@@ -166,47 +240,17 @@ export function SlotManager({
         Un calendrier commun à ton activité. Horaires dans ton fuseau :{" "}
         {timezone}. Les créneaux ne doivent pas se chevaucher.
       </p>
+      <Button as="a" href={agendaHref()} variant="out" icon="calendar">
+        Voir l’agenda
+      </Button>
       {!remote.data.profile.active && (
         <Alert tone="info" title="Ton activité est en pause">
           Les créneaux seront visibles quand tu republieras ton activité.
         </Alert>
       )}
-      {error && <Alert tone="err" title={error} />}
-      <Card>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void publish();
-          }}
-        >
-          <Stack gap={3}>
-            <Field label="Début du créneau">
-              <Input
-                type="datetime-local"
-                required
-                value={start}
-                disabled={busy}
-                onChange={(e) => setStart(e.target.value)}
-              />
-            </Field>
-            <Field label="Durée en minutes">
-              <Input
-                type="number"
-                required
-                min={1}
-                max={1440}
-                step={1}
-                value={duration}
-                disabled={busy}
-                onChange={(e) => setDuration(e.target.value)}
-              />
-            </Field>
-            <Button variant="main" type="submit" loading={busy}>
-              Publier le créneau
-            </Button>
-          </Stack>
-        </form>
-      </Card>
+      {closing.error && <Alert tone="err" title={closing.error} />}
+      <PublishSlotForm client={client} onPublished={remote.reload} />
+
       <h2>Mes créneaux à venir</h2>
       {remote.data.slots.length ? (
         remote.data.slots.map((slot) => (
@@ -218,8 +262,8 @@ export function SlotManager({
               </p>
               <Button
                 variant="out"
-                disabled={busy || !slot.available}
-                onClick={() => void close(slot.id)}
+                disabled={closing.busy || !slot.available}
+                onClick={() => void closing.close(slot.id)}
               >
                 Fermer ce créneau
               </Button>

@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, fakeSession } from "../test/fakeSupabase";
+import { pickDate } from "../test/pickers";
 import type { PetRow } from "../types/database";
 import type { LostAlert, LostForm, LocalNotification } from "./types";
 import LostPetsArea from "./LostPetsArea";
@@ -130,9 +131,7 @@ describe("animaux perdus : validation et publication", () => {
       ["Description et signes distinctifs", "Collier bleu"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    fireEvent.change(screen.getByLabelText("Vu pour la dernière fois"), {
-      target: { value: "2026-11-17T10:00" },
-    });
+    pickDate("Vu pour la dernière fois", "2026-11-17", "10:00");
     fireEvent.click(
       screen.getByRole("button", { name: "Publier l’alerte locale" }),
     );
