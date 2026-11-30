@@ -191,3 +191,120 @@
     flex: 1 1 100%;
   }
 }
+.app-req__summary {
+  margin: 0;
+  color: var(--fx-color-ink-muted);
+}
+.app-req__section {
+  margin: var(--fx-space-4) 0 0;
+}
+/* Agenda professionnel */
+.app-agenda__bar,
+.app-agenda__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-3);
+  flex-wrap: wrap;
+}
+.app-agenda__nav {
+  flex-wrap: nowrap;
+}
+.app-agenda__period {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  font-size: 1.125rem;
+}
+.app-agenda__next svg {
+  transform: scaleX(-1);
+}
+.app-agenda__muted {
+  color: var(--fx-color-ink-muted);
+  margin: 0;
+  font-size: 0.875rem;
+}
+.app-agenda__week {
+  display: grid;
+  gap: var(--fx-space-3);
+}
+.app-agenda__weekday {
+  padding: var(--fx-space-3);
+}
+.app-agenda__dayhead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-agenda__dayhead > .app-agenda__muted {
+  margin-left: auto;
+  font-weight: 400;
+}
+.app-agenda__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--fx-space-2);
+}
+.app-agenda__item {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-3);
+  border-radius: var(--fx-radius-sm);
+  border: 1px solid var(--fx-color-line-subtle);
+  border-left-width: 4px;
+  background: var(--fx-color-surface-white);
+}
+.app-agenda__item--libre {
+  border-left-color: var(--fx-color-line-strong);
+  border-left-style: dashed;
+}
+.app-agenda__item--demande {
+  border-left-color: var(--fx-color-status-todo-fg);
+}
+.app-agenda__item--confirme {
+  border-left-color: var(--fx-color-status-ok-fg);
+}
+.app-agenda__time {
+  display: grid;
+  gap: var(--fx-space-1);
+  align-content: start;
+}
+.app-agenda__body {
+  display: grid;
+  gap: var(--fx-space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.app-agenda__what {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.app-agenda__request + .app-agenda__request {
+  border-top: 1px solid var(--fx-color-line-subtle);
+  padding-top: var(--fx-space-2);
+}
+.app-agenda__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-1);
+}
+@media (max-width: 599px) {
+  .app-agenda__item {
+    grid-template-columns: 1fr;
+    gap: var(--fx-space-2);
+  }
+}

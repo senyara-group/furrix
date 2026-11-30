@@ -19,10 +19,17 @@ import AppointmentRequest from "./Request";
 import { AppointmentChat } from "./Chat";
 import { SlotManager } from "./Slots";
 import { ReceivedRequests, type ReceivedTab } from "./Received";
+import { Agenda } from "./Agenda";
 import { listAppointments, listSlots, updateAppointment } from "./service";
 import {
-  appointmentChatHref,
+  agendaHref,
   appointmentHref,
+  chatHref,
+  isDay,
+  originBack,
+  originQuery,
+  readOrigin,
+  type Origin,
   canWrite,
   labels,
   receivedHref,
@@ -56,9 +63,12 @@ function Badge({ item }: { item: Appointment }) {
 export function AppointmentDetail({
   client,
   id,
+  origin = null,
 }: {
   client: FurrixClient;
   id: string;
+  /** Écran d'origine (demandes reçues, agenda) : la conversation y ramène en passant par ce détail. */
+  origin?: Origin | null;
 }) {
   const remote = useRemote(() => listAppointments(client, id), [client, id]);
   const [busy, setBusy] = useState(false),
@@ -174,7 +184,7 @@ export function AppointmentDetail({
               .{item.cancel_note ? " " + item.cancel_note : ""}
             </p>
           )}
-          <Button as="a" href={appointmentChatHref(item.id)} variant="out" icon="message">
+          <Button as="a" href={chatHref(item.id, origin, !!origin)} variant="out" icon="message">
             {canWrite(item)
               ? pro
                 ? "Écrire au propriétaire"
@@ -376,25 +386,28 @@ export default function AppointmentsArea({
     id = params.get("rendezvous"),
     professional = params.get("professionnel") ?? "",
     slot = params.get("creneau") ?? "",
-    from = params.get("depuis"),
-    fromMessages = from === "messages",
-    fromReceived = from === "demandes",
+    origin = readOrigin(params),
     tabParam = params.get("onglet"),
-    tab: ReceivedTab = tabParam === "a-venir" || tabParam === "passees" ? tabParam : "a-traiter";
+    tab: ReceivedTab = tabParam === "a-venir" || tabParam === "passees" ? tabParam : "a-traiter",
+    period = params.get("periode") === "semaine" ? "semaine" : "jour",
+    dateParam = params.get("date"),
+    date = isDay(dateParam) ? dateParam : null;
+  // Conversation : retour au détail si on y est passé, sinon à l'écran d'origine, sinon au détail.
+  // Détail : retour à l'écran d'origine (même onglet, même période), sinon à « Mes rendez-vous ».
   const backTo =
     view === "conversation" && id
-      ? fromMessages
-        ? { label: "Messages", href: "#/messages" }
-        : fromReceived
-          ? { label: "Demandes reçues", href: receivedHref() }
-          : { label: "Retour à la demande", href: appointmentHref(id) }
+      ? params.get("etape") === "detail" || !origin
+        ? { label: "Retour à la demande", href: appointmentHref(id) + (origin ? originQuery(origin) : "") }
+        : originBack(origin)
       : view === "rendez-vous" && id
-        ? fromReceived
-          ? { label: "Demandes reçues", href: receivedHref(tab) }
+        ? origin && origin.from !== "messages"
+          ? originBack(origin)
           : { label: "Mes rendez-vous", href: appointmentHref() }
-        : view === "demandes"
+        : view === "demandes" || view === "agenda"
           ? { label: "Mon activité", href: "#/services?vue=profil" }
-          : { label: "Services", href: "#/services" };
+          : view === "creneaux" && params.get("depuis") === "agenda"
+            ? { label: "Agenda", href: agendaHref() }
+            : { label: "Services", href: "#/services" };
   return (
     <>
       <PageHeader
@@ -407,9 +420,17 @@ export default function AppointmentsArea({
                 ? "Conversation"
                 : view === "demandes"
                   ? "Demandes reçues"
-                  : "Mes rendez-vous"
+                  : view === "agenda"
+                    ? "Agenda"
+                    : "Mes rendez-vous"
         }
-        subtitle={view === "demandes" ? "Les rendez-vous que les propriétaires te demandent." : undefined}
+        subtitle={
+          view === "demandes"
+            ? "Les rendez-vous que les propriétaires te demandent."
+            : view === "agenda"
+              ? "Tes créneaux libres, les demandes en attente et les rendez-vous confirmés."
+              : undefined
+        }
         showTitleOnPhone
         back={{
           label: backTo.label,
@@ -428,6 +449,16 @@ export default function AppointmentsArea({
             window.location.hash = receivedHref(next);
           }}
         />
+      ) : view === "agenda" ? (
+        <Agenda
+          client={client}
+          owner={owner}
+          period={period}
+          date={date}
+          onPeriod={(nextPeriod, nextDate) => {
+            window.location.hash = agendaHref(nextPeriod, nextDate);
+          }}
+        />
       ) : view === "demander" ? (
         <AppointmentRequest
           key={professional + ":" + slot}
@@ -439,7 +470,7 @@ export default function AppointmentsArea({
       ) : view === "conversation" && id ? (
         <AppointmentChat key={id} client={client} me={owner} id={id} />
       ) : id ? (
-        <AppointmentDetail key={id} client={client} id={id} />
+        <AppointmentDetail key={id} client={client} id={id} origin={origin} />
       ) : (
         <AppointmentList client={client} />
       )}
