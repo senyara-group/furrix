@@ -12,7 +12,7 @@ export type CheckoutExpiryResult =
   | "reconciliation_required";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
- * Adaptateur de test non raccordé : le futur appelant doit autoriser la personne et réserver l'annulation en base.
+ * Adaptateur de test : le point d'entrée d'annulation reste verrouillé et doit autoriser la personne puis réserver l'annulation en base.
  * Ne change aucune garde et ne rembourse rien. « expired » exige une relecture Stripe sans paiement engagé.
  */
 export function sittingCheckoutExpiry(
