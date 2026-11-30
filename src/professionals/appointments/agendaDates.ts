@@ -60,7 +60,7 @@ export function zoneLabel(period: AgendaPeriod, day: string, zone: string) {
     : `Heures affichées dans ton fuseau : ${zone}. Changement d’heure sur cette période : ${first} puis ${last}.`;
 }
 
-export type AgendaKind = "libre" | "demande" | "confirme";
+export type AgendaKind = "libre" | "demande" | "confirme" | "occupe";
 export type AgendaEntry = {
   key: string;
   kind: AgendaKind;
@@ -85,10 +85,11 @@ export function buildEntries(slots: Slot[], appointments: Appointment[]): Agenda
   const confirmed = received.filter((a) => a.status === "confirmed");
   const entries: AgendaEntry[] = slots.map((slot) => {
     const appointment = confirmed.find((a) => a.slot_id === slot.id) ?? null;
-    const requests = appointment ? [] : received.filter((a) => isOpen(a) && a.slot_id === slot.id);
+    const occupied = !slot.available;
+    const requests = appointment || occupied ? [] : received.filter((a) => isOpen(a) && a.slot_id === slot.id);
     return {
       key: "slot:" + slot.id,
-      kind: appointment ? "confirme" : requests.length ? "demande" : "libre",
+      kind: appointment ? "confirme" : occupied ? "occupe" : requests.length ? "demande" : "libre",
       starts_at: appointment?.starts_at ?? slot.starts_at,
       ends_at: appointment?.ends_at ?? slot.ends_at,
       slotId: slot.id,

@@ -26,3 +26,6 @@ supabase/checks/results/
 /android/app/google-services.json
 /ios/App/App/GoogleService-Info.plist
 **/*firebase-adminsdk*.json
+
+# Cache local du compilateur TypeScript
+*.tsbuildinfo

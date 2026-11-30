@@ -38,6 +38,7 @@ const summary = (a: Appointment) => [a.service_name, who(a), a.pet_name].filter(
 function badge(e: DayEntry): { status: Status; label: string } {
   if (e.kind === "confirme") return { status: "ok", label: "Rendez-vous confirmé" };
   if (e.kind === "libre") return { status: "draft", label: "Créneau libre" };
+  if (e.kind === "occupe") return { status: "wait", label: "Créneau occupé" };
   const todo = e.requests.filter((r) => r.status === "pending").length;
   return todo
     ? { status: "todo", label: todo > 1 ? `${todo} demandes à traiter` : "Demande à traiter" }
@@ -75,6 +76,7 @@ function Entry({
       </div>
       <div className="app-agenda__body">
         <StatusBadge status={b.status}>{b.label}</StatusBadge>
+        {entry.kind === "occupe" && <p className="app-agenda__muted">Ce créneau est réservé. Son rendez-vous ne figure pas dans les demandes chargées.</p>}
         {entry.appointment && (
           <>
             <p className="app-agenda__what">{summary(entry.appointment)}</p>
@@ -90,7 +92,7 @@ function Entry({
             {links(r)}
           </div>
         ))}
-        {!compact && entry.slotId && !ended && entry.kind !== "confirme" && (
+        {!compact && entry.slotId && !ended && (entry.kind === "libre" || entry.kind === "demande") && (
           entry.kind === "libre" ? (
             <Button size="sm" variant="out" disabled={closing.busy} onClick={() => void closing.close(entry.slotId!)}>
               Fermer ce créneau

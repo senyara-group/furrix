@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActionBar, Alert, Button, Card, DetailLayout, EmptyState, Field, Icon, Input, ListHeader, Loading, Note, OptionGroup, PageHeader, ResultList, ResultRow,
+  ActionBar, Alert, Button, Card, DateField, DetailLayout, EmptyState, Field, Icon, Input, ListHeader, Loading, Note, OptionGroup, PageHeader, ResultList, ResultRow,
   Row, Segmented, Stack, StatusBadge, Text, Textarea,
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -97,8 +97,8 @@ function AvailabilityFields({ form, set, error }: { form: Form; set: (next: Part
         <Button variant="quiet" size="sm" icon="close" aria-label={`Retirer la période ${absenceLabel(a)}`} onClick={() => set({ absences: form.absences.filter((_, j) => j !== i) })}>Retirer</Button>
       </li>)}</ul> : <Text variant="body-sm">Aucune période pour l’instant.</Text>}
       <div className="gd-absence-add">
-        <Field label="Du"><Input type="date" value={draft.from} min={today()} onChange={(e) => { setProblem(''); setDraft((d) => ({ from: e.target.value, to: d.to && d.to < e.target.value ? '' : d.to })); }} /></Field>
-        <Field label="Au" optional><Input type="date" value={draft.to} min={draft.from || today()} onChange={(e) => { setProblem(''); setDraft((d) => ({ ...d, to: e.target.value })); }} /></Field>
+        <Field label="Du"><DateField mode="date" label="Du" value={draft.from} min={today()} onChange={(from) => { setProblem(''); setDraft((d) => ({ from, to: d.to && d.to < from ? '' : d.to })); }} /></Field>
+        <Field label="Au" optional><DateField mode="date" label="Au" clearable value={draft.to} min={draft.from || today()} onChange={(to) => { setProblem(''); setDraft((d) => ({ ...d, to })); }} /></Field>
         <Button variant="out" size="sm" icon="calendar" onClick={add}>Ajouter la période</Button>
       </div>
       {problem ? <p className="fx-field__error" role="alert"><Icon name="warning" size={16} />{problem}</p> : null}

@@ -188,7 +188,7 @@ describe("écran agenda", () => {
     const publish = vi.spyOn(service, "publishSlot").mockResolvedValue();
     render(<Agenda client={client} owner="pro" period="jour" date="2030-12-02" onPeriod={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "Publier un créneau" }));
-    expect((screen.getByLabelText("Début du créneau") as HTMLInputElement).value).toBe("2030-12-02T09:00");
+    expect(screen.getByRole("button", { name: "Début du créneau" }).textContent).toContain("09:00");
     fireEvent.click(screen.getByRole("button", { name: "Publier le créneau" }));
     await waitFor(() => expect(publish).toHaveBeenCalledWith(client, expect.objectContaining({
       p_starts: "2030-12-02T08:00:00.000Z", p_ends: "2030-12-02T08:30:00.000Z",
@@ -237,4 +237,36 @@ describe("retours vers l'écran d'origine", () => {
     fireEvent.click(screen.getByRole("button", { name: /Demandes reçues/ }));
     expect(window.location.hash).toBe("#/services?vue=demandes&onglet=passees");
   });
+});
+
+it('un créneau réservé hors des demandes chargées reste occupé et ne peut pas être fermé',async()=>{
+ vi.spyOn(professionals,'ownProfessional').mockResolvedValue({active:true} as never);
+ vi.spyOn(service,'listSlots').mockResolvedValue([slot('reserved','2030-12-02T08:00:00Z','2030-12-02T09:00:00Z',false)]);
+ vi.spyOn(service,'listAppointments').mockResolvedValue([]);
+ const entries=buildEntries([slot('reserved','2030-12-02T08:00:00Z','2030-12-02T09:00:00Z',false)],[]);
+ expect(entries[0]?.kind).toBe('occupe');
+ try {
+  render(<Agenda client={client} owner="pro" period="jour" date="2030-12-02" onPeriod={()=>{}}/>);
+  expect(await screen.findByText('Créneau occupé')).toBeTruthy();
+  expect(screen.queryByText('Créneau libre')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Fermer ce créneau'})).toBeNull();
+ }finally{cleanup();vi.restoreAllMocks();}
+});
+
+it.each(['09:15','22:00'])('publie depuis le calendrier à %s sans restriction aux demi-heures',async time=>{
+ const publish=vi.spyOn(service,'publishSlot').mockResolvedValue('slot' as never);
+ const done=vi.fn();
+ try {
+  const {PublishSlotForm}=await import('./Slots');
+  render(<PublishSlotForm client={client} initialStart="2030-12-02T09:00" onPublished={done}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Début du créneau'}));
+  fireEvent.click(screen.getByRole('button',{name:'lundi 2 décembre'}));
+  const [h,m]=time.split(':');
+  fireEvent.change(screen.getByLabelText('Heures'),{target:{value:h}});
+  fireEvent.change(screen.getByLabelText('Minutes'),{target:{value:m}});
+  fireEvent.click(screen.getByRole('button',{name:'Choisir cette heure'}));
+  fireEvent.click(screen.getByRole('button',{name:'Publier le créneau'}));
+  await waitFor(()=>expect(publish).toHaveBeenCalledWith(client,expect.objectContaining({p_starts:new Date(`2030-12-02T${time}`).toISOString()})));
+  expect(done).toHaveBeenCalledTimes(1);
+ }finally{cleanup();vi.restoreAllMocks();}
 });

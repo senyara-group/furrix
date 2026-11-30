@@ -1,6 +1,6 @@
 import {
-  cloneElement, forwardRef, isValidElement, useId,
-  type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
+  cloneElement, forwardRef, isValidElement, useId, useImperativeHandle, useLayoutEffect, useRef,
+  type InputHTMLAttributes, type ReactElement, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 import { Icon } from '../icons/Icon';
 import { cx } from '../utils';
@@ -11,13 +11,19 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   return <input ref={ref} className={cx('fx-input', className)} {...rest} />;
 });
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
-  return <textarea ref={ref} className={cx('fx-input', className)} {...rest} />;
-});
+/** Hauteur ajustée au texte : la zone ne se redimensionne pas à la main, elle grandit quand on écrit. */
+function fit(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+}
 
-/** Liste de choix native (52 px), même habillage que `Input`. À placer dans un `Field`. */
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...rest }, ref) {
-  return <select ref={ref} className={cx('fx-input', 'fx-select', className)} {...rest} />;
+/** Texte sur plusieurs lignes : taille fixe au départ, qui s'agrandit avec le contenu (jamais de poignée). */
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, onInput, ...rest }, ref) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => own.current!);
+  useLayoutEffect(() => fit(own.current), [rest.value]);
+  return <textarea ref={own} className={cx('fx-input', className)} onInput={(e) => { fit(e.currentTarget); onInput?.(e); }} {...rest} />;
 });
 
 type ControlProps = { id?: string; 'aria-describedby'?: string };

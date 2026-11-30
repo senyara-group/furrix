@@ -90,3 +90,11 @@ Le retour arrière est `supabase/operations/rollback_professional_appointments.s
 Restent la recette des vraies API Supabase avec plusieurs comptes, la réception et le suivi des demandes sur DEV, puis les essais Android/iOS. Les contrôles techniques d’application ne prouvent pas ces parcours complets. Aucun rendez-vous réel, notification, message ou e-mail n’a été créé pendant l’activation.
 
 Les listes sont limitées aux 100 demandes les plus récemment mises à jour et aux 100 premiers créneaux actifs à venir. Pas d’archivage paginé ni de recherche d’historique complet dans ce lot. Le partage porte sur les valeurs courantes de l’animal : ce n’est pas une copie de son profil au moment de la demande.
+
+### Créneaux occupés et intégration des champs (30 novembre 2026)
+
+L’agenda respecte `available=false` même lorsque le rendez-vous confirmé ne figure pas dans les 100 demandes chargées. Il affiche alors « Créneau occupé », explique l’absence du détail et ne propose pas de fermer ce créneau. Il ne présente jamais cette absence de détail comme une disponibilité.
+
+Les branches des demandes/agendas et des champs maison sont réunies : le calendrier est branché dans le formulaire partagé de publication, sans réintroduire un second formulaire. Les horaires professionnels restent libres à la minute sur toute la journée ; aucune limite de 7 h à 21 h 30 n’est appliquée.
+
+Aucune modification de base ou de serveur, aucun changement des paiements. La validation sur appareil Android/iOS reste à faire après intégration.
