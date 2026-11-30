@@ -106,3 +106,7 @@ verify_jwt = true
 # Fonction nouvelle, fermée par défaut ; aucun autre webhook n'est modifié.
 [functions.sitting-payment-events]
 verify_jwt = false
+
+# Retrait/refus avant paiement : JWT utilisateur vérifié, cycle toujours verrouillé dans le code.
+[functions.sitting-checkout-cancellation]
+verify_jwt = true

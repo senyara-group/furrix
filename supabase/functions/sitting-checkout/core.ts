@@ -1,7 +1,11 @@
 import { parseCommissionBasisPoints } from "../_shared/sitting-payment-quote.ts";
 import type { SavedSittingCheckout } from "../_shared/sitting-checkout.ts";
+import {
+  type VerifiedIdentity,
+  verifiedIdentity,
+} from "../_shared/verified-session.ts";
 
-export type CheckoutIdentity = { id: string; session: string };
+export type CheckoutIdentity = VerifiedIdentity;
 export type CheckoutClaim = {
   saved: SavedSittingCheckout;
   claim: string;
@@ -43,29 +47,6 @@ const headers = {
 };
 const reply = (status: number, body: object) =>
   Response.json(body, { status, headers });
-
-/** Extraction uniquement APRÈS getUser(token) : décoder un JWT ne vérifie pas sa signature. */
-function verifiedIdentity(
-  token: string,
-  verifiedUser: string,
-): CheckoutIdentity | null {
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3 || !parts[1]) return null;
-    const payload = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const value = JSON.parse(
-      atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, "=")),
-    );
-    if (
-      value.sub !== verifiedUser || value.role !== "authenticated" ||
-      typeof value.session_id !== "string" || !UUID.test(value.session_id) ||
-      !UUID.test(verifiedUser)
-    ) return null;
-    return { id: verifiedUser, session: value.session_id };
-  } catch {
-    return null;
-  }
-}
 
 /** Lecture bornée même si Content-Length est absent ou mensonger. */
 async function requestId(req: Request): Promise<string | null> {
