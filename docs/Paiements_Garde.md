@@ -393,3 +393,9 @@ Stripe : compte vérifié par le contexte du tableau de bord `acct_1UfdgzLRlPFxq
 **Pas encore activé :** le code déployé conserve `PAYMENT_LIFECYCLE_READY=false` ; un simple changement de variable ne suffit pas à ouvrir Checkout, l’annulation ou la résolution. L’écran de recette reste fermé par défaut. Après configuration, vérifier d’abord les signatures et la réception des événements, puis préparer l’ouverture contrôlée et le test complet avec les comptes de recette. Ne pas annoncer une réservation ou un paiement testé tant que ce parcours n’a pas été exécuté.
 
 Validation de l’alignement : 767 tests applicatifs, 248 tests SQL, contrôle TypeScript et compilation web réussis. Renommages Git détectés à 100 %, SQL inchangé. Les 42 tests de concurrence du lot précédent portent sur ce même SQL et ne sont pas relancés pour les seuls renommages. Aucun secret saisi ni appel de paiement Stripe effectué pendant cette installation.
+
+### Configuration du récepteur signée (1er décembre 2026)
+
+Les paramètres de recette sont enregistrés : commission fictive `1250` points de base et délai `3600` secondes. La clé de signature de la destination a été saisie manuellement dans Supabase ; sa valeur n’a pas été consultée ni ajoutée au dépôt. `FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED=true` ouvre uniquement le récepteur signé. Checkout, annulation et résolution restent désactivés dans les variables et par le verrou de code.
+
+Contrôles HTTP après configuration : POST sans signature → 400 ; POST avec signature invalide → 400. Ces résultats vérifient le refus des événements non authentifiés, pas encore la validité de la clé pour un événement Stripe réel. La base reste à zéro tentative et zéro événement. La réception d’un événement réellement signé et le parcours de paiement restent à tester.
