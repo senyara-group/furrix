@@ -429,3 +429,17 @@ Références : https://docs.stripe.com/changelog/endive/2026-09-30/remove-paymen
 Les sessions navigateur sont séparées par origine : propriétaire connecté sur l’URL Vercel du déploiement, gardien sur `furrix.fr`. Le retour Checkout est fixé à `furrix.fr` ; pour valider l’expérience complète propriétaire, prévoir sa connexion sur ce domaine ou revenir manuellement au suivi propriétaire après Stripe. Ne pas confondre ce retour avec une preuve de paiement.
 
 Validation du correctif : 790 tests applicatifs réussis, contrôle TypeScript et compilation web réussis, vérification Deno du point d’entrée Checkout réussie. Cinq nouveaux cas couvrent les réponses avec moyens de paiement absents/incompatibles et la reprise avec la même clé après refus de validation. SQL inchangé, suites SQL/concurrence non relancées. Dernier contrôle DEV : une tentative, zéro session reliée et zéro bail actif. Correctif non déployé ; Checkout reste fermé.
+
+### Déploiement du correctif Checkout Endive (1er décembre 2026)
+
+PR #81 fusionnée, source `4005b69`. `sitting-checkout` déployée en version 9, `verify_jwt=true`. Les huit fichiers renvoyés par Supabase sont identiques aux sources fusionnées, après normalisation des fins de ligne. Refus sans authentification : 401 ; avec jeton public anonyme : 503 `unavailable`, fenêtre toujours fermée. Aucun nouvel essai Stripe exécuté dans ce lot. La tentative précédente sans session reliée et son échéance restent conservées : ne pas la remplacer ni prolonger son délai automatiquement.
+
+### Vérification séparée du parcours d’arrivée d’Alexis
+
+Branche `feat/parcours-arrivee`, commit `95c7906`, non intégré à main. Contrôles sur cette branche : TypeScript, 695 tests et build réussis. Essai de fusion locale sans commit avec `4005b69` : aucun conflit, TypeScript, 799 tests et build réussis. Fusion d’essai ensuite annulée ; aucun code d’Alexis n’est intégré ni déployé.
+
+Deux défauts reproduits par des tests temporaires, retirés après exécution :
+- Avec lectures gardien/professionnel en échec (`undefined`), `journeyPlan` conclut qu’aucun rôle n’est commencé ; le guide repropose la création et peut masquer le parcours existant. Il faut distinguer inconnu et absent, afficher un état de lecture impossible et permettre de réessayer.
+- Si le profil professionnel est lu mais que `list_professional_slots` échoue, `loadJourneyRemote` rejette toute la branche et renvoie `pro=undefined`. Il faut conserver l’activité et les prestations connues, avec l’état des créneaux inconnu.
+
+Recommandation : corriger ces cas avant fusion. Les suites actuelles ne couvrent pas ces deux pannes partielles.
