@@ -6,3 +6,27 @@
 .app-first-steps { margin-top: var(--fx-space-6); }
 .app-first-steps-list { display: grid; gap: var(--fx-space-4); padding-inline-start: var(--fx-space-5); }
 @media(min-width:900px) { .app-first-steps-list { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+.app-first-steps h2, .app-first-steps h3, .app-first-steps p { margin: 0; }
+.app-first-steps .fx-card { overflow-wrap: anywhere; }
+.app-journey-next { display: grid; gap: var(--fx-space-2); justify-items: start; }
+.app-journey-choices { display: grid; gap: var(--fx-space-4); margin: 0; padding: 0; list-style: none; }
+.app-journey-choices > li { display: grid; gap: var(--fx-space-2); align-content: start; justify-items: start; padding: var(--fx-space-4); border: 1px solid var(--fx-color-line-subtle); border-radius: var(--fx-radius-md); }
+.app-journeys { display: grid; gap: var(--fx-space-5); }
+.app-journey { display: grid; gap: var(--fx-space-2); }
+.app-journey-steps, .app-journey-missing ul { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.app-journey-steps > li { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: var(--fx-space-2) var(--fx-space-3); min-height: 44px; }
+.app-journey-steps > li > .fx-status { justify-self: start; }
+.app-journey-steps > li > a { grid-column: 1 / -1; justify-self: start; }
+.app-journey-missing li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); min-height: 44px; }
+.app-journey-steps > li.is-done > span { color: var(--fx-color-ink-muted); }
+.app-journey-missing { display: grid; gap: var(--fx-space-2); }
+.app-journey-missing li > span { flex: 1 1 14rem; }
+@media(min-width:900px) {
+  .app-journey-choices { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .app-journeys { grid-template-columns: repeat(auto-fit,minmax(18rem,1fr)); }
+}
+.app-setup-steps h2, .app-setup-steps p { margin: 0; }
+.app-setup-steps ol { display: grid; gap: var(--fx-space-3); margin: 0; padding: 0; list-style: none; }
+.app-setup-steps li { display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: start; gap: var(--fx-space-3); }
+.app-setup-steps li > .fx-status { white-space: nowrap; }
+.app-setup-steps li > div { display: grid; gap: var(--fx-space-1); min-width: 0; }
