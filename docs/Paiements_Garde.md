@@ -463,3 +463,13 @@ Le titulaire termine le paiement dans Stripe, puis consulte les notifications Fu
 La confirmation est donc enregistrée en base après le parcours réel de test ; elle ne repose pas sur une URL de retour ni sur l’action de cliquer une notification. Les nouvelles créations restent fermées depuis l’ouverture de la page Stripe. La première tentative refusée reste conservée et nécessite toujours son suivi séparé. Ce résultat valide le paiement réussi sur le web et sa confirmation serveur ; il ne valide pas les remboursements, litiges, refus de carte, annulation après encaissement ou les applications natives.
 
 L’événement signé `checkout.session.completed` est enregistré avec `result=paid` à 15:53:18 UTC, soit quelques secondes après le paiement. Le récepteur signé et la confirmation atomique sont validés pour ce scénario réussi.
+
+### Annulation avant paiement validée (1er décembre 2026)
+
+Nouvelle demande fictive `9e2aa72e-dabc-4c27-9e19-75afff99948c` pour « Recette Stripe », du 15 au 17 décembre à 18 h, deux nuits à 20 €. Envoi et acceptation via les interfaces propriétaire/gardien. Ouverture temporaire de Checkout, préparation de la session puis fermeture immédiate des nouvelles créations. Aucun moyen de paiement renseigné ni paiement soumis pour cette session.
+
+Depuis le suivi propriétaire dans un autre onglet : « Ne pas donner suite », puis confirmation du retrait. Résultat affiché : « Demande retirée ». En base : `status=withdrawn`, `paid_at=null`, tentative `payment_state=expired`, annulation `result=expired`, baux Checkout et annulation libérés. Événement signé `checkout.session.expired` reçu avec `result=expired`. Le rechargement de l’ancienne page Stripe ne propose plus de paiement et indique une session terminée ou expirée ; la base précise bien une expiration impayée.
+
+Ce scénario valide l’expiration provoquée par l’annulation ; l’expiration naturelle au terme du délai n’a pas été attendue. La garde de test déjà payée reste confirmée ; la première tentative de Toutou reste conservée, sans session connue, et devra être rapprochée séparément.
+
+Fenêtre refermée : `FURRIX_STRIPE_CHECKOUT_ENABLED`, `FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED`, `FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED` et `FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED` sont à `false`. Le récepteur signé reste ouvert pour les notifications tardives. Les trois routes protégées répondent 503 `unavailable` avec le jeton public anonyme ; ce contrôle n’utilise pas une session utilisateur. Aucun changement de code ni de migration dans ce lot.
