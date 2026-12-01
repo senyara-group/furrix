@@ -1,6 +1,6 @@
 # Paiement des gardes — préparation du 25 novembre 2026
 
-> État courant au 1er décembre 2026 : les six migrations financières sont installées sur DEV et les quatre fonctions de paiement sont déployées, mais la recette reste fermée. Une destination Stripe de test est créée ; sa clé de signature doit encore être renseignée dans Supabase. Les sections antérieures relatent les états lors de chaque lot ; voir la dernière section pour le déploiement courant.
+> État courant au 1er décembre 2026 : les six migrations financières et les quatre fonctions sont installées sur DEV. Le récepteur signé est configuré et actif ; Checkout, annulation et résolution restent fermés. Le code de recette fusionné en PR #80 est déployé. Aucun parcours de paiement ni livraison Stripe signée encore validé ; voir la dernière section.
 
 ## Diagnostic serveur — lot du 27 novembre 2026
 
@@ -413,3 +413,12 @@ Fermeture : couper d’abord `FURRIX_STRIPE_CHECKOUT_ENABLED` pour empêcher les
 Ce lot ne change aucune migration, aucun montant commercial et aucune variable distante. Il prépare l’activation après revue ; aucun paiement ni événement signé n’a encore été validé de bout en bout.
 
 Validation du lot : 785 tests applicatifs réussis, contrôle TypeScript et compilation web réussis. Vérification Deno des trois points d’entrée réussie. SQL inchangé : aucune migration ni nouvelle exécution des suites SQL/concurrence. Les 18 nouveaux cas vérifient les conditions d’ouverture, le refus des autres projets/clés et la configuration du récepteur. Aucun déploiement ni changement de variable distante dans ce lot.
+
+
+### Déploiement après fusion de la PR #80 (1er décembre 2026)
+
+Source fusionnée : `3f9346e`. Les trois routes `sitting-checkout`, `sitting-checkout-cancellation` et `sitting-payment-resolution` sont déployées en version 5, avec `verify_jwt=true`. Pour chacune, les huit fichiers retournés par Supabase sont identiques aux sources de main après normalisation des fins de ligne. Aucune migration appliquée dans ce lot.
+
+Les trois routes refusent les appels sans authentification à la passerelle (401). Avec le jeton public anonyme identifié comme tel, elles répondent 503 `unavailable` : la recette reste fermée. Il ne s’agit pas d’un contrôle avec une session propriétaire. Avant déploiement, la base contient zéro tentative et zéro événement.
+
+Il reste à afficher le parcours de test dans la compilation web via `VITE_SITTING_TEST_CHECKOUT=true`, puis à redéployer le site. L’accès Vercel dans le navigateur nécessite une connexion du titulaire. Aucun réglage Vercel ni interrupteur Supabase n’a été modifié dans ce lot. Les tests de la PR #80 restent applicables : code runtime inchangé depuis leur exécution (785 tests, TypeScript, build et Deno).
