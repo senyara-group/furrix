@@ -110,3 +110,7 @@ verify_jwt = false
 # Retrait/refus avant paiement : JWT utilisateur vérifié, cycle toujours verrouillé dans le code.
 [functions.sitting-checkout-cancellation]
 verify_jwt = true
+
+# Intervention paiement : JWT vérifié, opérateur explicitement autorisé en base, test uniquement.
+[functions.sitting-payment-resolution]
+verify_jwt = true
