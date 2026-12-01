@@ -4,7 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { sittingCheckout } from "../_shared/sitting-checkout.ts";
 import { stripeOnboarding } from "../sitter-stripe-onboarding/stripe.ts";
 import { CheckoutError, checkoutHandler } from "./core.ts";
-import { checkoutEnabled } from "./readiness.ts";
+import { checkoutEnabled, paymentEventsConfigured } from "./readiness.ts";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const key = Deno.env.get("STRIPE_FURRIX_TEST_SECRET_KEY") ?? "";
@@ -12,6 +12,10 @@ const enabled = checkoutEnabled(
   Deno.env.get("FURRIX_STRIPE_CHECKOUT_ENABLED"),
   url,
   key,
+  Deno.env.get("FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED"),
+) && paymentEventsConfigured(
+  Deno.env.get("FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED"),
+  Deno.env.get("STRIPE_FURRIX_PAYMENT_EVENTS_SECRET") ?? "",
 );
 const admin = createClient(
   url,

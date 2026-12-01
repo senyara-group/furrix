@@ -399,3 +399,17 @@ Validation de l’alignement : 767 tests applicatifs, 248 tests SQL, contrôle T
 Les paramètres de recette sont enregistrés : commission fictive `1250` points de base et délai `3600` secondes. La clé de signature de la destination a été saisie manuellement dans Supabase ; sa valeur n’a pas été consultée ni ajoutée au dépôt. `FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED=true` ouvre uniquement le récepteur signé. Checkout, annulation et résolution restent désactivés dans les variables et par le verrou de code.
 
 Contrôles HTTP après configuration : POST sans signature → 400 ; POST avec signature invalide → 400. Ces résultats vérifient le refus des événements non authentifiés, pas encore la validité de la clé pour un événement Stripe réel. La base reste à zéro tentative et zéro événement. La réception d’un événement réellement signé et le parcours de paiement restent à tester.
+
+### Ouverture contrôlée de la recette des paiements (lot préparé après l’installation)
+
+Le verrou de code permanent est remplacé par `FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED=true`, absent et donc fermé par défaut. Chaque route exige aussi son propre interrupteur explicite, l’URL exacte de Furrix DEV et une clé `sk_test_`. La vérification du compte sandbox par Stripe lors de la création reste inchangée. Aucun accès aux paiements réels n’est ajouté.
+
+Checkout exige également `FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED=true` et une clé de signature configurée. Ce contrôle vérifie la configuration, pas une livraison réelle : la première livraison Stripe signée doit encore être validée pendant la recette. Les opérations d’annulation et de résolution ne dépendent pas du récepteur, afin de pouvoir terminer une clôture même si sa réception est interrompue. Leurs autorisations, preuves Stripe et contrôles métier restent obligatoires.
+
+Ordre après fusion et déploiement des trois routes : garder l’interrupteur commun absent et vérifier 503, puis ouvrir annulation/résolution et l’interrupteur commun pour la recette ; ouvrir Checkout en dernier avec le récepteur disponible. L’affichage client reste commandé séparément par `VITE_SITTING_TEST_CHECKOUT=true`, sur Furrix DEV uniquement. Aucun montant ni commission ne vient du client. Paramètres fictifs autorisés : `1250` points de base et `3600` secondes, déjà enregistrés côté serveur.
+
+Fermeture : couper d’abord `FURRIX_STRIPE_CHECKOUT_ENABLED` pour empêcher les nouvelles créations ; conserver le récepteur signé et les opérations de clôture tant que des sessions ou événements sont en cours. Après rapprochement de toutes les tentatives, couper le drapeau commun et les routes de clôture. Ne pas couper les notifications d’une session encore payable. Conserver les registres d’audit.
+
+Ce lot ne change aucune migration, aucun montant commercial et aucune variable distante. Il prépare l’activation après revue ; aucun paiement ni événement signé n’a encore été validé de bout en bout.
+
+Validation du lot : 785 tests applicatifs réussis, contrôle TypeScript et compilation web réussis. Vérification Deno des trois points d’entrée réussie. SQL inchangé : aucune migration ni nouvelle exécution des suites SQL/concurrence. Les 18 nouveaux cas vérifient les conditions d’ouverture, le refus des autres projets/clés et la configuration du récepteur. Aucun déploiement ni changement de variable distante dans ce lot.
