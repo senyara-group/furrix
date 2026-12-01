@@ -13,6 +13,7 @@ const enabled = checkoutEnabled(
   Deno.env.get("FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED"),
   project,
   key,
+  Deno.env.get("FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED"),
 );
 const admin = createClient(
   project,

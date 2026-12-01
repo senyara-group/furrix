@@ -6,11 +6,12 @@ import { checkoutEnabled } from "../sitting-checkout/readiness.ts";
 import { CancellationError, cancellationHandler } from "./core.ts";
 const project = Deno.env.get("SUPABASE_URL") ?? "";
 const key = Deno.env.get("STRIPE_FURRIX_TEST_SECRET_KEY") ?? "";
-// Interrupteur dédié, indépendant de l'ouverture des nouveaux paiements ; verrou de cycle toujours actif.
+// Interrupteur dédié, indépendant de l'ouverture des nouveaux paiements ; recette commune explicitement ouverte.
 const enabled = checkoutEnabled(
   Deno.env.get("FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED"),
   project,
   key,
+  Deno.env.get("FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED"),
 );
 const admin = createClient(
   project,
