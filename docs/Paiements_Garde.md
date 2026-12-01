@@ -422,3 +422,11 @@ Source fusionnée : `3f9346e`. Les trois routes `sitting-checkout`, `sitting-che
 Les trois routes refusent les appels sans authentification à la passerelle (401). Avec le jeton public anonyme identifié comme tel, elles répondent 503 `unavailable` : la recette reste fermée. Il ne s’agit pas d’un contrôle avec une session propriétaire. Avant déploiement, la base contient zéro tentative et zéro événement.
 
 Il reste à afficher le parcours de test dans la compilation web via `VITE_SITTING_TEST_CHECKOUT=true`, puis à redéployer le site. L’accès Vercel dans le navigateur nécessite une connexion du titulaire. Aucun réglage Vercel ni interrupteur Supabase n’a été modifié dans ce lot. Les tests de la PR #80 restent applicables : code runtime inchangé depuis leur exécution (785 tests, TypeScript, build et Deno).
+
+### Affichage web et préparation de la recette (1er décembre 2026)
+
+Dans Vercel, variable publique de configuration `VITE_SITTING_TEST_CHECKOUT=true`, environnement Production du projet Furrix. Redéploiement du commit fusionné `3f9346e`, identifiant `AjzPawLH6TNofBQ8afii6RPqDY1x`, statut Ready, domaine `furrix.fr`. Le module Garde servi contient Checkout. L’affichage effectif sur une demande éligible reste à vérifier.
+
+Dans Supabase, `FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED`, `FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED` et `FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED` sont enregistrés à `true`. `FURRIX_STRIPE_CHECKOUT_ENABLED` reste à `false` : aucune nouvelle session de paiement ne peut être créée. Le récepteur signé reste ouvert. Le rôle opérateur reste réservé au compte autorisé.
+
+Lecture préalable : deux demandes de garde au total, aucune acceptée, future et non payée. Aucune demande entre les deux comptes de recette n’existe. Le gardien de recette a bien un compte Stripe relié. Il reste à préparer une demande fictive future depuis le compte propriétaire et à la faire accepter par le gardien, puis à vérifier les capacités Stripe avant l’ouverture de Checkout. Aucun paiement créé et aucune livraison Stripe signée encore validée dans ce lot.
