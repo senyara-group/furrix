@@ -73,3 +73,22 @@ Migration appliquée sur DEV `jemikzqgbpaivlujnfgl` par `apply_migration`, sans 
 - Avant application : `search_sitters` et `discover_pets` sur DEV identiques aux dernières versions du dépôt (MD5 `dae0a184…` et `d08613c2…`, après normalisation des fins de ligne).
 - Après application : les deux fonctions renvoient aussi `latitude` et `longitude` (secteur arrondi à 0,05°) ; exécution refusée à `anon`, accordée à `authenticated`.
 - Retour arrière : `supabase/operations/rollback_map_sectors.sql`, avant celui du retrait d'animal (testé dans `supabase/tests/pet-retirement.test.mjs`).
+
+## Paiements de garde — installation DEV du 1er décembre 2026
+
+Six migrations appliquées individuellement sur `jemikzqgbpaivlujnfgl` après fusion de la PR #78 et autorisation de la recette. Aucun `db push`. Les fichiers sont renommés pour reprendre les versions réellement attribuées par le connecteur, sans modifier le SQL :
+
+- `20261127121333_sitting_payment_attempts.sql` → `20261201124622_sitting_payment_attempts.sql`.
+- `20261130125020_sitting_payment_events.sql` → `20261201124638_sitting_payment_events.sql`.
+- `20261130140800_sitting_checkout_cancellations.sql` → `20261201124644_sitting_checkout_cancellations.sql`.
+- `20261130145121_sitting_cancellation_signal.sql` → `20261201124735_sitting_cancellation_signal.sql`.
+- `20261201085611_sitting_payment_review_queue.sql` → `20261201124740_sitting_payment_review_queue.sql`.
+- `20261201092837_sitting_payment_resolution.sql` → `20261201124744_sitting_payment_resolution.sql`.
+
+Après installation : 40 migrations. RLS active sur les cinq tables privées du paiement ; aucun accès client, aucune écriture directe du rôle serveur. Les 13 fonctions de paiement contrôlées refusent `anon` et `authenticated` et conservent `search_path` vide. La fonction de liste des gardes conserve son accès utilisateur prévu.
+
+Aucune tentative, aucun événement de paiement, aucune annulation Checkout et aucune résolution enregistrés après les vérifications. Un seul opérateur actif, le compte explicitement autorisé `gcools.pro@gmail.com`, identifié par son UUID dans Auth ; aucun droit attribué aux autres comptes.
+
+Les alertes de sécurité déjà présentes avant l’installation restent inchangées ; aucune alerte spécifique aux nouveaux objets de paiement. Suivis hors périmètre : droits de la fonction déclencheur `handle_new_user`, protection contre les mots de passe compromis et `search_path` de `touch_updated_at`. Les 65 fonctions métier destinées aux utilisateurs connectés sont également signalées par le contrôle générique des fonctions privilégiées ; leurs accès ne sont pas retirés en masse.
+
+Références : [fonctions privilégiées publiques](https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable), [search_path](https://supabase.com/docs/guides/database/database-linter?lint=0011_function_search_path_mutable), [protection des mots de passe](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).

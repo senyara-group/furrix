@@ -1,5 +1,7 @@
 # Paiement des gardes — préparation du 25 novembre 2026
 
+> État courant au 1er décembre 2026 : les six migrations financières sont installées sur DEV et les quatre fonctions de paiement sont déployées, mais la recette reste fermée. Une destination Stripe de test est créée ; sa clé de signature doit encore être renseignée dans Supabase. Les sections antérieures relatent les états lors de chaque lot ; voir la dernière section pour le déploiement courant.
+
 ## Diagnostic serveur — lot du 27 novembre 2026
 
 L'adaptateur de l'inscription peut transmettre un événement `stripe_onboarding_error` au journal serveur. L'entrée de la fonction le sérialise en JSON avec `console.error`. Aucun déploiement ni appel Stripe réel n'est effectué par ce lot.
@@ -51,7 +53,7 @@ Le registre ci-dessous prépare la réservation privée sous verrou. Son raccord
 
 ### Registre privé des tentatives (27 novembre 2026)
 
-Migration préparée : `20261127121333_sitting_payment_attempts.sql`. **Non appliquée à DEV.** Elle ajoute un socle serveur, raccordé dans le code au point d'entrée ci-dessous mais sans déploiement ni activation de Checkout.
+Migration préparée : `20261201124622_sitting_payment_attempts.sql`. **Non appliquée à DEV.** Elle ajoute un socle serveur, raccordé dans le code au point d'entrée ci-dessous mais sans déploiement ni activation de Checkout.
 
 - Une seule tentative par demande, y compris après expiration ou résultat incertain. Aucun remplacement automatique : il faudra un rapprochement explicite avec Stripe avant toute nouvelle tentative. La clé d'idempotence reste dérivée de son UUID par l'adaptateur.
 - `prepare_sitting_checkout` est réservée au rôle serveur. Le futur point d'entrée doit authentifier le propriétaire, extraire son identifiant et son `session_id` du jeton vérifié, contrôler l'interrupteur, puis fournir la commission et la durée issues de la configuration serveur. Aucun de ces paramètres sensibles ne doit venir du corps client.
@@ -87,7 +89,7 @@ Référence Auth : [validation serveur par getUser](https://supabase.com/docs/re
 
 ### Événements de paiement vérifiés (30 novembre 2026)
 
-Migration préparée : `20261130125020_sitting_payment_events.sql`. Fonction préparée : `sitting-payment-events`. **Ni migration appliquée, ni fonction déployée, ni destination créée chez Stripe.** Le verrou `PAYMENT_LIFECYCLE_READY=false` de Checkout reste en place.
+Migration préparée : `20261201124638_sitting_payment_events.sql`. Fonction préparée : `sitting-payment-events`. **Ni migration appliquée, ni fonction déployée, ni destination créée chez Stripe.** Le verrou `PAYMENT_LIFECYCLE_READY=false` de Checkout reste en place.
 
 - Le SDK officiel Stripe **23.2.0**, version figée uniquement côté serveur, vérifie la signature `Stripe-Signature` sur le corps brut. Tolérance standard de cinq minutes pour la livraison signée ; les événements anciens restent rejouables avec une nouvelle signature de livraison. Le corps est borné à 256 Kio, sans journalisation de son contenu. Trois tests cryptographiques locaux couvrent UTF-8 et retours à la ligne, altération, livraison ancienne et plusieurs signatures v1 lors d'une rotation.
 - Ce webhook ne reçoit pas de JWT Supabase : **seule cette nouvelle fonction** utilise `verify_jwt=false`, en contrepartie de la signature obligatoire. Les routes Checkout et inscription conservent leurs vérifications JWT. L'interrupteur `FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED` est fermé par défaut ; même ouvert, il exige le projet Furrix DEV, une clé `sk_test_…` et un secret de signature `STRIPE_FURRIX_PAYMENT_EVENTS_SECRET` au format `whsec_…`. Aucune valeur de secret n'est ajoutée au dépôt.
@@ -127,7 +129,7 @@ Références : [expiration d'une session](https://docs.stripe.com/api/checkout/s
 
 ### Coordination en base du retrait/refus non payé (30 novembre 2026)
 
-Migration préparée : `20261130140800_sitting_checkout_cancellations.sql`. **Non appliquée à DEV.** Elle prépare le registre et les fonctions de coordination, désormais raccordés au serveur d'annulation décrit ci-dessous. Le raccordement client est décrit plus bas ; les paiements restent verrouillés.
+Migration préparée : `20261201124644_sitting_checkout_cancellations.sql`. **Non appliquée à DEV.** Elle prépare le registre et les fonctions de coordination, désormais raccordés au serveur d'annulation décrit ci-dessous. Le raccordement client est décrit plus bas ; les paiements restent verrouillés.
 
 - Le propriétaire peut préparer `withdraw`, le gardien `decline`, uniquement sur une demande acceptée ayant une tentative non payée. L'identité et le `session_id` doivent venir d'un jeton vérifié par la future fonction Edge ; la base vérifie aussi la session courante, son titulaire, son accès et son compte ouvert. Les fonctions sont réservées au rôle serveur. Une garde déjà payée ne passe pas par ce parcours.
 - `prepare_sitting_checkout_cancellation` conserve une intention unique par tentative : auteur, action, résultat, date et jeton de bail. Les verrous de paire, calendrier, profils, demande et tentative coordonnent création Checkout, retrait et événements Stripe. Un Checkout encore sous bail doit terminer ou laisser son bail expirer avant la réservation du retrait. Le bail de coordination est technique (deux minutes), pas une règle commerciale.
@@ -260,7 +262,7 @@ Ce changement d'architecture serait à décider séparément.
 
 ### Retrait et refus dans l’application (30 novembre 2026)
 
-Le client conserve la RPC habituelle quand aucune tentative de paiement n’existe. La migration `20261130145121_sitting_cancellation_signal.sql` ajoute le code SQL explicite `P7101` : seul ce code, pour retirer ou refuser, déclenche `sitting-checkout-cancellation`. Aucun diagnostic à partir du texte d’une erreur. L’annulation d’une garde payée reste hors de ce parcours.
+Le client conserve la RPC habituelle quand aucune tentative de paiement n’existe. La migration `20261201124735_sitting_cancellation_signal.sql` ajoute le code SQL explicite `P7101` : seul ce code, pour retirer ou refuser, déclenche `sitting-checkout-cancellation`. Aucun diagnostic à partir du texte d’une erreur. L’annulation d’une garde payée reste hors de ce parcours.
 
 - Le client transmet uniquement la demande et l’action. Après `done`, il relit le suivi et exige le statut fermé attendu avant d’annoncer une réussite. Une réponse perdue ou une lecture incertaine affiche une invitation à actualiser, sans fermeture supposée.
 - `list_my_sittings` expose seulement le résultat et l’action de coordination aux deux participants. Le registre reste privé ; aucun identifiant Stripe, lien, jeton de bail ou montant supplémentaire n’est exposé. Les restrictions d’accès et la projection des photos restent inchangées.
@@ -325,7 +327,7 @@ Validation locale : 686 tests applicatifs réussis (dont 32 nouveaux de diagnost
 
 ### Liste privée des dossiers de paiement à vérifier (1er décembre 2026)
 
-Migration préparée : `20261201085611_sitting_payment_review_queue.sql`, non appliquée à DEV. Elle ajoute `list_sitting_payment_reviews`, une fonction de lecture réservée à `service_role`, exécutée avec les droits de son appelant (`security invoker`, `search_path` vide). Les clients anonymes et connectés n’ont aucun droit d’exécution. Aucun rôle administrateur déduit d’une adresse e-mail ou de métadonnées utilisateur.
+Migration préparée : `20261201124740_sitting_payment_review_queue.sql`, non appliquée à DEV. Elle ajoute `list_sitting_payment_reviews`, une fonction de lecture réservée à `service_role`, exécutée avec les droits de son appelant (`security invoker`, `search_path` vide). Les clients anonymes et connectés n’ont aucun droit d’exécution. Aucun rôle administrateur déduit d’une adresse e-mail ou de métadonnées utilisateur.
 
 La liste repère cinq situations : paiement ou annulation déjà en `review`, annulation interrompue hors bail actif, création sans session connue après dépassement du délai de paiement ou de 23 h, session connue dont le délai est dépassé, paiement `failed`/`expired` avec demande encore acceptée. Une annulation terminée n’est pas remise dans la liste comme paiement expiré à traiter. Les dossiers `review` restent visibles même pendant un bail, avec des indicateurs de traitement en cours.
 
@@ -357,7 +359,7 @@ Validation locale : 730 tests applicatifs réussis, dont 44 nouveaux (service cl
 
 ### Intervention contrôlée sur les paiements bloqués (1er décembre 2026)
 
-Migration préparée : `20261201092837_sitting_payment_resolution.sql`, non appliquée. La fonction serveur `sitting-payment-resolution` est préparée mais non déployée. Elle utilise la même vérification JWT/Auth et de session courante que Checkout, puis exige une autorisation explicite dans `sitting_payment_operators`. La table ne contient aucun opérateur par défaut ; elle n’est accessible ni modifiable par un client. La validation donnée réserve le rôle de recette au seul compte `gcools.pro@gmail.com` : son UUID devra être vérifié puis inscrit lors de la mise en place, pas déduit de l’adresse dans le code ou de métadonnées utilisateur.
+Migration préparée : `20261201124744_sitting_payment_resolution.sql`, non appliquée. La fonction serveur `sitting-payment-resolution` est préparée mais non déployée. Elle utilise la même vérification JWT/Auth et de session courante que Checkout, puis exige une autorisation explicite dans `sitting_payment_operators`. La table ne contient aucun opérateur par défaut ; elle n’est accessible ni modifiable par un client. La validation donnée réserve le rôle de recette au seul compte `gcools.pro@gmail.com` : son UUID devra être vérifié puis inscrit lors de la mise en place, pas déduit de l’adresse dans le code ou de métadonnées utilisateur.
 
 **Portée du traitement :** terminer uniquement le retrait/refus déjà demandé, sur une session connue dont l’expiration sans encaissement est établie par le module Stripe existant. L’opérateur ne choisit pas une autre action et ne remplace pas l’auteur initial. Sans intention d’annulation, la route ne fait qu’inspecter Stripe et consigner le résultat ; elle ne force pas l’expiration. Sans session connue, aucune recherche par métadonnées ni nouvelle création de remplacement.
 
@@ -375,3 +377,25 @@ Exploitation : le script `supabase/checks/sitting-payment-resolution-history.sql
 **Toujours fermé :** `verify_jwt=true`, interrupteur dédié `FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED`, projet Furrix DEV, clé de test et verrou de code `PAYMENT_LIFECYCLE_READY=false`. Aucun changement distant ni appel Stripe réel. La résolution des paiements effectivement encaissés, autorisations, litiges et créations inconnues nécessite toujours une analyse humaine et, si nécessaire, le futur parcours de remboursement. Ne pas supprimer la tentative ni autoriser un remplacement à l’aveugle. Le rôle d’opérateur est revérifié à chaque étape ; une révocation pendant l’appel Stripe empêche la fin du traitement.
 
 Validation locale : 767 tests applicatifs réussis (37 nouveaux pour la route), 248 tests SQL (18 nouveaux avec le parent), 42 tests de concurrence PostgreSQL (quatre nouveaux scénarios), contrôle TypeScript et compilation web réussis. Vérification des types Deno et lint des deux fichiers serveur réussis. Le script d’historique est exécuté par le test. Aucun essai Stripe réel ni essai sur appareil dans ce lot.
+
+### Installation de la recette sur Furrix DEV (1er décembre 2026)
+
+Les six migrations ont été appliquées séparément, dans leur ordre de dépendance, depuis le code fusionné `ecdac46`. Leurs nouveaux noms et versions réelles sont consignés dans `Supabase_Alignement_Historique.md`. Les renommages de ce lot ne changent aucune ligne SQL. Les contrôles après application passent : 40 migrations, cinq tables financières privées avec RLS, aucune lecture/écriture cliente ni écriture directe serveur sur ces registres. Les fonctions internes restent inaccessibles aux utilisateurs de l’application.
+
+Fonctions déployées en version 1 : `sitting-checkout`, `sitting-checkout-cancellation` et `sitting-payment-resolution` avec `verify_jwt=true` ; `sitting-payment-events` avec `verify_jwt=false`, car les événements sont authentifiés par signature Stripe. Tous les fichiers renvoyés par le connecteur après déploiement sont identiques aux sources de `ecdac46`, après normalisation des fins de ligne : respectivement 8, 8, 8 et 6 fichiers. Les imports de types seuls ne sont pas tous conservés dans le paquet distant.
+
+Contrôles HTTP : sans authentification, les trois routes utilisateur/opérateur répondent 401 à la passerelle. Avec un jeton public anonyme valide qui traverse la passerelle, elles répondent 503 `unavailable`, avant toute authentification métier ou appel Stripe. Il ne s’agit pas d’un contrôle avec une session de gardien. Le récepteur Stripe répond 503 `received:false`, ce qui confirme que sa fenêtre est fermée. Les registres sont restés à zéro après ces contrôles ; le seul opérateur actif est le compte explicitement autorisé.
+
+Stripe : compte vérifié par le contexte du tableau de bord `acct_1UfdgzLRlPFxqD3K`, `livemode=false`. Aucune destination n’existait. Création de `we_1UhqXYLRlPFxqD3KecV5YeIg`, nom « Furrix DEV - Paiements des gardes », URL `https://jemikzqgbpaivlujnfgl.supabase.co/functions/v1/sitting-payment-events`, événements des comptes connectés (`@accounts`), format `snapshot`, API `2026-11-18.endive`. Les quatre types configurés sont `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired` et `checkout.session.async_payment_failed`. La destination est active chez Stripe ; le récepteur reste fermé tant que sa configuration n’est pas terminée. Aucun événement de paiement réel ou fictif n’a été envoyé dans ce lot.
+
+**Étape manuelle encore nécessaire :** reconnecter le tableau de bord Supabase dans le navigateur, puis renseigner `STRIPE_FURRIX_PAYMENT_EVENTS_SECRET` avec la clé `whsec_…` de cette destination. La clé n’est ni lue dans le chat ni stockée dans Git. Les valeurs de recette approuvées sont `FURRIX_SITTING_COMMISSION_BPS=1250` et `FURRIX_SITTING_PAYMENT_WINDOW_SECONDS=3600` ; elles ne sont pas encore saisies. Vérifier également la présence de la clé `STRIPE_FURRIX_TEST_SECRET_KEY` de Furrix DEV, sans la recopier ici. Aucun secret serveur ne doit aller dans une variable `VITE_`.
+
+**Pas encore activé :** le code déployé conserve `PAYMENT_LIFECYCLE_READY=false` ; un simple changement de variable ne suffit pas à ouvrir Checkout, l’annulation ou la résolution. L’écran de recette reste fermé par défaut. Après configuration, vérifier d’abord les signatures et la réception des événements, puis préparer l’ouverture contrôlée et le test complet avec les comptes de recette. Ne pas annoncer une réservation ou un paiement testé tant que ce parcours n’a pas été exécuté.
+
+Validation de l’alignement : 767 tests applicatifs, 248 tests SQL, contrôle TypeScript et compilation web réussis. Renommages Git détectés à 100 %, SQL inchangé. Les 42 tests de concurrence du lot précédent portent sur ce même SQL et ne sont pas relancés pour les seuls renommages. Aucun secret saisi ni appel de paiement Stripe effectué pendant cette installation.
+
+### Configuration du récepteur signée (1er décembre 2026)
+
+Les paramètres de recette sont enregistrés : commission fictive `1250` points de base et délai `3600` secondes. La clé de signature de la destination a été saisie manuellement dans Supabase ; sa valeur n’a pas été consultée ni ajoutée au dépôt. `FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED=true` ouvre uniquement le récepteur signé. Checkout, annulation et résolution restent désactivés dans les variables et par le verrou de code.
+
+Contrôles HTTP après configuration : POST sans signature → 400 ; POST avec signature invalide → 400. Ces résultats vérifient le refus des événements non authentifiés, pas encore la validité de la clé pour un événement Stripe réel. La base reste à zéro tentative et zéro événement. La réception d’un événement réellement signé et le parcours de paiement restent à tester.
