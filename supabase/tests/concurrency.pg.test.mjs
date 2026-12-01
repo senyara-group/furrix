@@ -308,6 +308,40 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
       assert.equal(out.first[0].result,'done');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'done');
       assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'withdrawn');
     });
+    const resolutionFixture=async()=>{
+      const f=await cancellationFixture(),operator=await deletionAccount(),operatorSession=uuid();
+      await admin.query('insert into auth.sessions(id,user_id) values($1,$2)',[operatorSession,operator.u]);
+      await admin.query('insert into sitting_payment_operators(user_id,active) values($1,true)',[operator.u]);
+      const c=(await admin.query(cancelSQL,f.cancelArgs)).rows[0].result;
+      await admin.query("select finish_sitting_checkout_cancellation($1,$2,'in_progress')",[f.a.id,c.claim]);
+      return {...f,operator:operator.u,operatorSession,opArgs:[f.a.id,uuid(),operator.u,operatorSession]};
+    };
+    const resolutionSQL='select prepare_sitting_payment_resolution($1,$2,$3,$4) result';
+    const resolutionFinishSQL='select finish_sitting_payment_resolution($1,$2,$3,$4,$5) result';
+    await t.test('résolution : deux réservations concurrentes ne prennent qu’un bail',async()=>{
+      const f=await resolutionFixture(),out=await race(f.operator,resolutionSQL,f.opArgs,resolutionSQL,f.opArgs,f.operator,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result.status,'prepared');assert.deepEqual(out.next,{ok:false,code:'55P03'});
+      assert.equal((await admin.query('select count(*)::int n from sitting_payment_resolutions where attempt_id=$1',[f.a.id])).rows[0].n,1);
+    });
+    await t.test('résolution : deux fins concurrentes ne ferment la demande qu’une fois',async()=>{
+      const f=await resolutionFixture(),op=(await admin.query(resolutionSQL,f.opArgs)).rows[0].result,args=[op.id,op.claim,f.operator,f.operatorSession,'expired'];
+      const out=await race(f.operator,resolutionFinishSQL,args,resolutionFinishSQL,args,f.operator,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'done');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'done');
+      assert.equal((await admin.query("select count(*)::int n from app_notifications where target_id=$1 and kind='sitting_withdrawn'",[f.r.id])).rows[0].n,1);
+    });
+    await t.test('résolution : un signal payé validé pendant l’attente interdit la clôture',async()=>{
+      const f=await resolutionFixture(),op=(await admin.query(resolutionSQL,f.opArgs)).rows[0].result;
+      const out=await race(f.operator,recordPayment,[JSON.stringify(f.receipt)],resolutionFinishSQL,[op.id,op.claim,f.operator,f.operatorSession,'expired'],f.operator,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'review');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'held');
+      assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'accepted');
+    });
+    await t.test('résolution : une clôture concurrente ne masque pas un signal payé tardif',async()=>{
+      const f=await resolutionFixture(),op=(await admin.query(resolutionSQL,f.opArgs)).rows[0].result;
+      const out=await race(f.operator,resolutionFinishSQL,[op.id,op.claim,f.operator,f.operatorSession,'expired'],recordPayment,[JSON.stringify(f.receipt)],f.operator,'advisory','service_role','service_role');
+      assert.equal(out.first[0].result,'done');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'review');
+      assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'withdrawn');
+      assert.equal((await admin.query('select payment_state from sitting_payment_attempts where id=$1',[f.a.id])).rows[0].payment_state,'review');
+    });
     await t.test('paiement : deux livraisons du même événement confirment une seule fois',async()=>{
       const f=await paymentFixture(),args=[JSON.stringify(f.receipt)];
       const out=await race(f.d.u,recordPayment,args,recordPayment,args,f.d.u,'advisory','service_role','service_role');
