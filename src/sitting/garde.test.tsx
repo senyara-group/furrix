@@ -90,7 +90,8 @@ describe('garde', () => {
     open('#/garde');
     await screen.findByText('3 gardiens disponibles');
     expect(screen.queryByText(/Des voisins et des professionnels/)).toBeNull();
-    expect(screen.queryByRole('link', { name: /Proposer des gardes/ })).toBeNull();
+    // L'entrée des gardiens reste visible au-dessus de la recherche, avec ou sans animal.
+    expect(screen.getByRole('link', { name: /Proposer des gardes/ }).getAttribute('href')).toBe('#/garde?vue=profil');
     fireEvent.click(screen.getByRole('button', { name: 'Filtres' }));
     fireEvent.click(screen.getByRole('button', { name: 'Professionnel' }));
     await screen.findByText('1 gardien disponible');

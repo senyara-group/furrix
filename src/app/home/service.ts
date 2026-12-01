@@ -70,3 +70,56 @@ export async function loadHomeActivity(
     ),
   };
 }
+
+export type JourneyRemote = {
+  sitter?: { active: boolean } | null;
+  pro?: { active: boolean; services: number; slots: number | undefined } | null;
+};
+/**
+ * Où en sont le profil de gardien et l'activité professionnelle : seulement l'état, jamais les textes.
+ * Une lecture qui échoue laisse l'information inconnue (`undefined`) : l'accueil n'affirme alors rien.
+ */
+export async function loadJourneyRemote(
+  client: FurrixClient,
+  owner: string,
+  signal: AbortSignal,
+): Promise<JourneyRemote> {
+  const [sitter, pro] = await Promise.allSettled([
+    client
+      .from("sitter_profiles")
+      .select("active")
+      .eq("user_id", owner)
+      .abortSignal(signal)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return data ? { active: !!data.active } : null;
+      }),
+    client
+      .from("professional_profiles")
+      .select("active,services")
+      .eq("user_id", owner)
+      .abortSignal(signal)
+      .maybeSingle()
+      .then(async ({ data, error }) => {
+        if (error) throw error;
+        if (!data) return null;
+        let slotCount: number | undefined;
+        try {
+          const slots = await client
+            .rpc("list_professional_slots", { p_professional: owner })
+            .abortSignal(signal);
+          if (!slots.error) slotCount = (slots.data ?? []).length;
+        } catch { /* Le profil reste connu si seule la lecture des créneaux échoue. */ }
+        return {
+          active: !!data.active,
+          services: Array.isArray(data.services) ? data.services.length : 0,
+          slots: slotCount,
+        };
+      }),
+  ]);
+  return {
+    sitter: sitter.status === "fulfilled" ? sitter.value : undefined,
+    pro: pro.status === "fulfilled" ? pro.value : undefined,
+  };
+}

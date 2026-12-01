@@ -13,6 +13,7 @@ import { usePetPhotoUrl } from '../meetings/usePetPhotoUrl';
 import { capacityLabel, dayLong, kindLabel, nameOf, outdoorLabel, phaseOf, SERVICES, serviceLabel, shortPeriod, speciesPlural, statusOf, unitLabel, WEEKDAYS } from './format';
 import { chatHref, gardeHref } from './links';
 import { PayoutOnboarding } from './PayoutOnboarding';
+import { SetupSteps } from '../app/home/SetupSteps';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -208,7 +209,12 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
       {result === 'failed' ? <Alert tone="err" title="Ton profil n’a pas été enregistré">Vérifie les informations et réessaie.</Alert> : null}
       {exists ? <Stack gap={2}><Text variant="label" as="p">Visibilité</Text>
         <Segmented aria-label="Visibilité" value={form.active ? 'on' : 'off'} onChange={(v) => set({ active: v === 'on' })} options={[{ value: 'on', label: 'Je reçois des demandes' }, { value: 'off', label: 'En pause' }]} /></Stack> : null}
-      {exists ? <div className="gd-payout"><PayoutOnboarding client={client} unsaved={unsaved} /></div> : null}
+      {exists ? <div className="gd-payout"><PayoutOnboarding client={client} unsaved={unsaved} /></div>
+        : <SetupSteps title="Trois étapes jusqu’à ta publication" steps={[
+          { label: 'Te présenter et situer ta zone', text: 'Quelques phrases sur toi, ta ville puis « Trouver » pour placer ton secteur (jamais ton adresse).' },
+          { label: 'Animaux, formules et disponibilités', text: 'Les animaux que tu accueilles, au moins une formule avec son tarif, tes jours et ta capacité.' },
+          { label: 'Publier mon profil', text: 'Il apparaît aussitôt dans les recherches des propriétaires proches.' },
+        ]} after="Ensuite, tu pourras ajouter ta photo et activer tes versements pour être payé." />}
       <Stack gap={5}>
         <Stack gap={2}><Text variant="label" as="p">Photo de ta fiche</Text>
           {exists ? <div className="gd-photoedit">
