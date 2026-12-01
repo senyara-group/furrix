@@ -6,6 +6,8 @@ import {
 import type { FurrixClient } from '../services/supabaseClient';
 import { addSittingUpdate, blockSittingContact, listMySittings, listSittingUpdates, reportSitting, updateSittingRequest } from './service';
 import { cancellationMessages, SittingCancellationError, type CancellationProblem } from './cancellations';
+import { checkoutTestUiEnabled } from './checkout';
+import { CheckoutPanel } from './CheckoutPanel';
 import { money, nameOf, period, phaseOf, price, serviceLabel, speciesLabel, stamp, statusOf, stepsOf, units, when, type Phase } from './format';
 import { SummaryCard } from './Sitter';
 import { chatHref, gardeHref } from './links';
@@ -171,7 +173,7 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
     title = `${name} a accepté ta demande`;
     body = <><StepsCard phase={phase} />
       <Alert tone="ok" title="Ce n’est pas encore une réservation">{name} est d’accord pour garder {s.pet_name}. La réservation sera confirmée après ton paiement ; d’ici là, ces dates ne sont pas bloquées pour toi.</Alert>
-      <PaymentPanel s={s} /></>;
+      <PaymentPanel client={client} s={s} onChange={onChange} /></>;
     actions = <ActionBar>
       {write}
       {ask('withdraw', 'Ne pas donner suite', 'quiet')}
@@ -222,8 +224,9 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
 }
 
 /** Préparation du paiement hébergé : aucun appel Stripe ni saisie de carte dans l'application. */
-function PaymentPanel({ s }: { s: MySitting }) {
+function PaymentPanel({ client, s, onChange }: { client: FurrixClient; s: MySitting; onChange: (s: MySitting) => void }) {
   const total = money(s.units * s.unit_price_cents);
+  if(checkoutTestUiEnabled(import.meta.env.VITE_SITTING_TEST_CHECKOUT,import.meta.env.VITE_SUPABASE_URL))return <CheckoutPanel client={client} s={s} onChange={onChange}/>;
   return <Card className="gd-pay"><Stack gap={5}>
     <div className="gd-pay__head"><Text variant="h2">Paiement</Text><span className="gd-pay__lock"><Icon name="info" size={16} />Bientôt disponible</span></div>
     <Recap>
@@ -238,14 +241,14 @@ function PaymentPanel({ s }: { s: MySitting }) {
 }
 
 /** Écran Paiement (lien direct) : le même formulaire que sur la demande acceptée. */
-export function PaymentView({ client, s }: { client: FurrixClient; s: MySitting }) {
+export function PaymentView({ client, s, onChange }: { client: FurrixClient; s: MySitting; onChange: (s: MySitting) => void }) {
   const name = other(s);
   return <section aria-label="Paiement">
     <PageHeader back={{ label: 'Demande acceptée', onClick: () => go(gardeHref({ vue: 'suivi', demande: s.id })) }} title="Payer pour confirmer" status={<StatusBadge status="todo">Acceptée · paiement à faire</StatusBadge>} showTitleOnPhone />
     <DetailLayout aside={<Side client={client} s={s} />}
       actions={<ActionBar><Button as="a" href={chatHref(s.owner_id, s.sitter_id)} variant="out" icon="message">Écrire à {name}</Button></ActionBar>}>
       <StepsCard phase="accepted" />
-      <PaymentPanel s={s} />
+      <PaymentPanel client={client} s={s} onChange={onChange} />
     </DetailLayout>
   </section>;
 }
