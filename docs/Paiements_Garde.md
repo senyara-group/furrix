@@ -322,3 +322,17 @@ Non déployé : la fonction DEV reste en version 8 et l'interrupteur reste coup�
 Références : [lecture d’une session Checkout](https://docs.stripe.com/api/checkout/sessions/retrieve), [états Checkout](https://docs.stripe.com/api/checkout/sessions/object), [état et montants du PaymentIntent](https://docs.stripe.com/api/payment_intents/object).
 
 Validation locale : 686 tests applicatifs réussis (dont 32 nouveaux de diagnostic), contrôle TypeScript et compilation web réussis. Vérification des types et lint Deno de l’adaptateur réussis. SQL inchangé : suites SQL et concurrence non relancées.
+
+### Liste privée des dossiers de paiement à vérifier (1er décembre 2026)
+
+Migration préparée : `20261201085611_sitting_payment_review_queue.sql`, non appliquée à DEV. Elle ajoute `list_sitting_payment_reviews`, une fonction de lecture réservée à `service_role`, exécutée avec les droits de son appelant (`security invoker`, `search_path` vide). Les clients anonymes et connectés n’ont aucun droit d’exécution. Aucun rôle administrateur déduit d’une adresse e-mail ou de métadonnées utilisateur.
+
+La liste repère cinq situations : paiement ou annulation déjà en `review`, annulation interrompue hors bail actif, création sans session connue après dépassement du délai de paiement ou de 23 h, session connue dont le délai est dépassé, paiement `failed`/`expired` avec demande encore acceptée. Une annulation terminée n’est pas remise dans la liste comme paiement expiré à traiter. Les dossiers `review` restent visibles même pendant un bail, avec des indicateurs de traitement en cours.
+
+La projection se limite aux références de tentative et de garde, états, action d’annulation, motif, dates techniques, présence d’une session et indicateurs de bail actif. Aucun nom, message, localisation, montant, identifiant Stripe, lien ou jeton de bail. Le diagnostic Stripe préparé précédemment n’est pas déclenché par cette liste : son futur appelant autorisé devra relire séparément la tentative privée et vérifier son état.
+
+Pagination de 1 à 100 lignes (50 par défaut), ordre des plus anciennes préparations puis identifiant. Le curseur reprend les deux valeurs de la dernière ligne ; un curseur incomplet est refusé. Un index `(prepared_at,id)` soutient ce parcours. La liste est calculée depuis les registres existants : elle ne crée pas une file de travail persistante, ne prend aucun bail et ne distribue pas les dossiers entre opérateurs. Un dossier peut apparaître, évoluer ou disparaître entre deux pages : recommencer le parcours périodiquement et revérifier tout dossier avant intervention. Le script `supabase/checks/sitting-payment-reviews.sql` montre la première page dans une transaction en lecture seule.
+
+**Aucune résolution automatique.** Ces motifs sont des indications de rapprochement, jamais une preuve d’encaissement ni une autorisation de fermeture, de remboursement ou de nouvelle création Checkout. Le parcours de résolution avec contrôle des droits et journalisation reste à construire avant ouverture des paiements. Aucune migration distante, aucun appel Stripe, déploiement ou activation dans ce lot ; aucun `db push`.
+
+Validation locale : 230 tests SQL réussis (dont 9 nouveaux avec le parent), 38 tests de concurrence PostgreSQL, 686 tests applicatifs, contrôle TypeScript et compilation web réussis. Le script de consultation est exécuté par le test ; les trois registres restent identiques après lecture.
