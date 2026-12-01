@@ -306,3 +306,19 @@ La recette du 25 novembre a révélé un délai : juste après la fin de l'inscr
 - **En « Vérification en cours »**, rien n'est attendu du gardien : la carte ne propose plus d'action d'inscription.
 
 Non déployé : la fonction DEV reste en version 8 et l'interrupteur reste coupé. Ce comportement serveur n'a pas encore été observé sur un vrai compte Stripe.
+
+### Diagnostic serveur des paiements à vérifier (1er décembre 2026)
+
+`sittingCheckoutReview` prépare une inspection strictement en lecture, indépendante de l’expiration : une session ouverte reste ouverte. Le diagnostic utilise les mêmes vérifications de tentative, compte Connect, montant, devise, commission, métadonnées et état Stripe que le traitement d’expiration, sans dupliquer ces règles.
+
+- Uniquement le sandbox Furrix, une clé `sk_test_` et une activation explicite de l’adaptateur. Cette activation interne ne change aucun interrupteur déployé. Aucun appel n’est effectué si l’adaptateur est fermé, la clé invalide ou la session inconnue.
+- Session connue : `GET /v1/account`, puis lecture de cette seule session du gardien avec `payment_intent.latest_charge` développé. Aucun POST, aucune recherche de session par métadonnées, création, expiration, capture, remboursement ou écriture en base.
+- Résultats : `open` (session encore ouverte), `expired` (session expirée avec absence d’encaissement établie), `payment_detected` (fonds, autorisation, remboursement ou litige détecté), `in_progress` (paiement non stabilisé), `reconciliation_required` (preuves insuffisantes). `payment_detected` ne signifie pas que la garde peut être confirmée ou qu’un remboursement est dû.
+- Les identifiants, montants et paramètres viennent exclusivement de la tentative privée conservée en base par le futur appelant autorisé, jamais d’un formulaire client. L’adaptateur ne retourne qu’un statut, sans URL, objet Stripe, données personnelles ou secret. Une incohérence ou une panne ne produit pas un statut supposé réussi.
+- Le résultat est une observation ponctuelle, pas une autorisation de modifier la garde : Stripe peut évoluer après sa lecture. Toute résolution nécessitera une nouvelle vérification et une transition coordonnée et auditée. Les cas `review` restent bloqués ; ils ne sont pas automatiquement remis en paiement ou clos.
+
+**Portée : module préparatoire serveur uniquement.** Aucun outil administrateur, route publique, rôle opérateur ou procédure de résolution manuelle ajouté. Ces accès et transitions restent à construire avant ouverture, ainsi que les règles d’annulation après paiement/remboursement. Le comportement du serveur d’expiration existant reste couvert par ses 35 tests. Aucun appel Stripe réel, changement distant, déploiement ou activation des paiements dans ce lot. Le verrou `PAYMENT_LIFECYCLE_READY=false` reste en place. SQL inchangé.
+
+Références : [lecture d’une session Checkout](https://docs.stripe.com/api/checkout/sessions/retrieve), [états Checkout](https://docs.stripe.com/api/checkout/sessions/object), [état et montants du PaymentIntent](https://docs.stripe.com/api/payment_intents/object).
+
+Validation locale : 686 tests applicatifs réussis (dont 32 nouveaux de diagnostic), contrôle TypeScript et compilation web réussis. Vérification des types et lint Deno de l’adaptateur réussis. SQL inchangé : suites SQL et concurrence non relancées.

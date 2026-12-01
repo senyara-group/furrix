@@ -11,18 +11,45 @@ export type CheckoutExpiryResult =
   | "in_progress"
   | "reconciliation_required";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type CheckoutReviewResult = CheckoutExpiryResult | "open";
+type InspectionOptions = {
+  enabled: boolean;
+  secret: string;
+  transport?: typeof fetch;
+};
+
+/**
+ * Diagnostic serveur exclusivement en lecture : aucune expiration, création ou résolution métier.
+ * « payment_detected » couvre aussi une autorisation, un remboursement ou un litige : ce n'est pas une confirmation.
+ * Le futur appelant doit autoriser l'opérateur et lire la tentative privée en base ; aucune route cliente n'est exposée.
+ */
+export function sittingCheckoutReview(options: InspectionOptions) {
+  return checkoutInspection(options, false);
+}
 /**
  * Adaptateur de test : le point d'entrée d'annulation reste verrouillé et doit autoriser la personne puis réserver l'annulation en base.
  * Ne change aucune garde et ne rembourse rien. « expired » exige une relecture Stripe sans paiement engagé.
  */
 export function sittingCheckoutExpiry(
-  options: { enabled: boolean; secret: string; transport?: typeof fetch },
+  options: InspectionOptions,
 ) {
-  const send = options.transport ?? fetch;
+  const expire = checkoutInspection(options, true);
   return async (
     saved: SavedSittingCheckout,
     session: string | null,
   ): Promise<CheckoutExpiryResult> => {
+    const outcome = await expire(saved, session);
+    return outcome === "open" ? "reconciliation_required" : outcome;
+  };
+}
+
+/** Même validation des preuves dans les deux parcours ; seul l'adaptateur d'expiration autorise une mutation. */
+function checkoutInspection(options: InspectionOptions, expireOpen: boolean) {
+  const send = options.transport ?? fetch;
+  return async (
+    saved: SavedSittingCheckout,
+    session: string | null,
+  ): Promise<CheckoutReviewResult> => {
     if (!options.enabled) throw Error("payments_unavailable");
     if (!/^sk_test_[A-Za-z0-9]+$/.test(options.secret)) {
       throw Error("test_key_required");
@@ -156,6 +183,7 @@ export function sittingCheckoutExpiry(
         : "reconciliation_required";
     };
     const before = await inspect();
+    if (!expireOpen) return before;
     if (before !== "open") return before;
     try {
       await call(base + "/expire", {
