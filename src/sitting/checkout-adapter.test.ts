@@ -11,7 +11,7 @@ const saved: SavedSittingCheckout = {
 };
 const session = (extra: object = {}) => Response.json({
   id: 'cs_test_example', livemode: false, mode: 'payment', currency: 'eur', amount_total: 5997,
-  client_reference_id: saved.id, expires_at: saved.expires_at, status: 'open', url: 'https://checkout.stripe.com/c/pay/cs_test_example', ...extra,
+  payment_method_types: ['card'], client_reference_id: saved.id, expires_at: saved.expires_at, status: 'open', url: 'https://checkout.stripe.com/c/pay/cs_test_example', ...extra,
 });
 function setup() {
   const send = vi.fn<typeof fetch>().mockImplementation(async (url) => String(url).endsWith('/v1/account') ? Response.json({ id: FURRIX_STRIPE_SANDBOX }) : session());
@@ -33,7 +33,8 @@ it('facture au compte connecté le montant serveur, commission incluse sans supp
   const body = new URLSearchParams(String(send.mock.calls[1]?.[1]?.body));
   expect(body.get('line_items[0][price_data][unit_amount]')).toBe('5997');
   expect(body.get('payment_intent_data[application_fee_amount]')).toBe('750');
-  expect(body.get('payment_method_types[0]')).toBe('card');
+  expect(body.get('allowed_payment_method_types[0]')).toBe('card');
+  expect(body.has('payment_method_types[0]')).toBe(false);
   expect(body.get('expires_at')).toBe(String(saved.expires_at));
   expect(body.get('success_url')).toBe('https://furrix.fr/#/garde?vue=mes-gardes&paiement=retour');
   expect(body.get('cancel_url')).toBe('https://furrix.fr/#/garde?vue=mes-gardes&paiement=interrompu');
@@ -92,6 +93,7 @@ it('refuse une tentative expirée ou trop ancienne sans la recréer', async () =
 
 it.each([
   { livemode: true }, { id: 'cs_live_example' }, { amount_total: 100 }, { currency: 'usd' }, { mode: 'subscription' },
+  { payment_method_types: undefined }, { payment_method_types: [] }, { payment_method_types: ['sepa_debit'] }, { payment_method_types: ['card', 'sepa_debit'] },
   { client_reference_id: 'another' }, { expires_at: saved.expires_at + 1 }, { status: 'unknown' },
   { url: 'https://checkout.stripe.com.evil.test/pay' }, { url: 'https://user@checkout.stripe.com/pay' }, { url: 'http://checkout.stripe.com/pay' },
 ])('refuse une réponse Stripe incohérente : %j', async (extra) => {
@@ -104,4 +106,21 @@ it.each(['complete', 'expired'])('un rejeu retrouve une session %s sans lien ni 
   const { send, create } = setup();
   send.mockResolvedValueOnce(Response.json({ id: FURRIX_STRIPE_SANDBOX })).mockResolvedValueOnce(session({ status, url: null }));
   expect(await create(saved, now)).toEqual({ id: 'cs_test_example', status, url: null });
+});
+
+
+it('reprend la tentative après un refus de validation Stripe sans changer sa clé', async () => {
+ const { send, create } = setup();
+ send.mockResolvedValueOnce(Response.json({ id: FURRIX_STRIPE_SANDBOX }))
+  .mockResolvedValueOnce(Response.json({error:{param:'payment_method_types'}},{status:400}));
+ await expect(create(saved, now)).rejects.toThrow('stripe_unavailable');
+ await create(saved, now + 60);
+ const posts = send.mock.calls.filter(([, init]) => init?.method === 'POST');
+ expect(posts).toHaveLength(2);
+ for (const [, init] of posts) {
+  expect(init?.headers).toMatchObject({'Idempotency-Key':'furrix-sitting-checkout-v1-' + saved.id});
+  const body = new URLSearchParams(String(init?.body));
+  expect(body.get('allowed_payment_method_types[0]')).toBe('card');
+  expect(body.has('payment_method_types[0]')).toBe(false);
+ }
 });
