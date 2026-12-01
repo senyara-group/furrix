@@ -455,3 +455,11 @@ Ouverture temporaire de `FURRIX_STRIPE_CHECKOUT_ENABLED=true`, puis clic propri�
 Après ouverture, `FURRIX_STRIPE_CHECKOUT_ENABLED` repasse à `false` pour empêcher d’autres créations. La session déjà ouverte reste payable pendant son délai initial d’une heure ; le récepteur signé, l’annulation et la résolution restent ouverts pour la suivre. Le titulaire doit encore terminer le paiement fictif chez Stripe. Ni paiement ni confirmation de garde ni livraison signée encore validés à cette étape.
 
 Suivi nécessaire : permettre la clôture auditée du premier dossier, sans session connue après un refus de validation Stripe. L’outil actuel maintient ce cas en rapprochement. Ne pas effacer l’ancienne tentative, forcer la garde à `withdrawn`, ni présenter la création de la seconde garde comme la résolution de la première.
+
+### Paiement fictif confirmé (1er décembre 2026)
+
+Le titulaire termine le paiement dans Stripe, puis consulte les notifications Furrix. La navigation n’empêche pas le traitement serveur. Lecture après paiement pour la demande `cb673e0d-90c4-4aea-941a-7699c0b4055e` : `status=confirmed`, `paid_at=2026-12-01T15:53:15Z`, tentative `payment_state=paid`, session et PaymentIntent reliés, montant 4000 centimes, commission 500 centimes. Une seule tentative pour cette garde.
+
+La confirmation est donc enregistrée en base après le parcours réel de test ; elle ne repose pas sur une URL de retour ni sur l’action de cliquer une notification. Les nouvelles créations restent fermées depuis l’ouverture de la page Stripe. La première tentative refusée reste conservée et nécessite toujours son suivi séparé. Ce résultat valide le paiement réussi sur le web et sa confirmation serveur ; il ne valide pas les remboursements, litiges, refus de carte, annulation après encaissement ou les applications natives.
+
+L’événement signé `checkout.session.completed` est enregistré avec `result=paid` à 15:53:18 UTC, soit quelques secondes après le paiement. Le récepteur signé et la confirmation atomique sont validés pour ce scénario réussi.
