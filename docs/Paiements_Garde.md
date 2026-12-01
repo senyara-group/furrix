@@ -413,3 +413,19 @@ Fermeture : couper d’abord `FURRIX_STRIPE_CHECKOUT_ENABLED` pour empêcher les
 Ce lot ne change aucune migration, aucun montant commercial et aucune variable distante. Il prépare l’activation après revue ; aucun paiement ni événement signé n’a encore été validé de bout en bout.
 
 Validation du lot : 785 tests applicatifs réussis, contrôle TypeScript et compilation web réussis. Vérification Deno des trois points d’entrée réussie. SQL inchangé : aucune migration ni nouvelle exécution des suites SQL/concurrence. Les 18 nouveaux cas vérifient les conditions d’ouverture, le refus des autres projets/clés et la configuration du récepteur. Aucun déploiement ni changement de variable distante dans ce lot.
+
+### Premier essai Checkout : adaptation à Endive (1er décembre 2026)
+
+Demande fictive `f34c8a64-043e-481e-baff-d4926c82c2cd`, créée depuis le compte propriétaire de recette, puis acceptée via l’interface du gardien de recette. Toutou, du 3 au 5 décembre, deux nuits à 20 €. Les identités ont été vérifiées en lecture seule après envoi : propriétaire et gardien attendus, statut `accepted`, aucun paiement.
+
+Après ouverture temporaire de Checkout, le clic propriétaire prépare la tentative `5327c38a-1c97-4bce-8296-dc56157613c0` : 4000 centimes, commission fictive 500 centimes, délai une heure. Stripe refuse la création : HTTP 400, requête `req_edP8q2XEFzqXjg`, paramètre `payment_method_types`. Sa réponse établit une erreur de validation ; aucune session créée ni reliée. Le bail est libéré. Checkout est aussitôt refermé (`FURRIX_STRIPE_CHECKOUT_ENABLED=false`), notifications et opérations de clôture conservées.
+
+Correctif préparé : envoyer `allowed_payment_method_types[0]=card` avec l’API Endive. Le champ de réponse reste `payment_method_types` : la création exige désormais explicitement que Stripe retourne uniquement `card`, car le nouveau paramètre filtre les moyens compatibles. L’inspection et l’annulation lisent déjà ce champ de réponse et n’ont pas à être renommées.
+
+La clé `furrix-sitting-checkout-v1-<tentative>` reste inchangée : ne jamais changer une clé automatiquement pour contourner une création incertaine. Stripe indique que les refus de validation avant exécution ne mémorisent pas de résultat idempotent. Un conflit d’idempotence éventuel restera bloquant, à analyser ; pas de remplacement automatique. La tentative et son échéance sont conservées. Si l’échéance est passée, ne pas forcer une nouvelle création ni effacer le registre.
+
+Références : https://docs.stripe.com/changelog/endive/2026-09-30/remove-payment-method-types-checkout-sessions et https://docs.stripe.com/api/idempotent_requests. La réponse Stripe réelle confirme cette rupture de contrat ; le correctif n’est pas encore déployé. Aucun paiement, aucun événement signé ni confirmation de garde validé.
+
+Les sessions navigateur sont séparées par origine : propriétaire connecté sur l’URL Vercel du déploiement, gardien sur `furrix.fr`. Le retour Checkout est fixé à `furrix.fr` ; pour valider l’expérience complète propriétaire, prévoir sa connexion sur ce domaine ou revenir manuellement au suivi propriétaire après Stripe. Ne pas confondre ce retour avec une preuve de paiement.
+
+Validation du correctif : 790 tests applicatifs réussis, contrôle TypeScript et compilation web réussis, vérification Deno du point d’entrée Checkout réussie. Cinq nouveaux cas couvrent les réponses avec moyens de paiement absents/incompatibles et la reprise avec la même clé après refus de validation. SQL inchangé, suites SQL/concurrence non relancées. Dernier contrôle DEV : une tentative, zéro session reliée et zéro bail actif. Correctif non déployé ; Checkout reste fermé.

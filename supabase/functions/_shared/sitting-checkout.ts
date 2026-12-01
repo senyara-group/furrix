@@ -89,7 +89,7 @@ export function sittingCheckout(
       const body = new URLSearchParams({
         mode: "payment",
         locale: "fr",
-        "payment_method_types[0]": "card",
+        "allowed_payment_method_types[0]": "card",
         "line_items[0][price_data][currency]": quote.currency,
         "line_items[0][price_data][unit_amount]": String(quote.amount_cents),
         "line_items[0][price_data][product_data][name]":
@@ -124,7 +124,10 @@ export function sittingCheckout(
         !/^cs_test_[A-Za-z0-9]+$/.test(result.id) ||
         result.mode !== "payment" || result.currency !== quote.currency ||
         result.amount_total !== quote.amount_cents ||
-        result.client_reference_id !== saved.id || result.expires_at !== expires
+        result.client_reference_id !== saved.id || result.expires_at !== expires ||
+        !Array.isArray(result.payment_method_types) ||
+        result.payment_method_types.length !== 1 ||
+        result.payment_method_types[0] !== "card"
       ) throw Error("invalid_checkout");
       // Un rejeu peut retrouver une session terminée. Il ne doit ni rouvrir un paiement, ni confirmer la garde.
       if (result.status === "complete" || result.status === "expired") {
