@@ -24,6 +24,8 @@ import {
 } from "../meetings/location";
 import { ownProfessional, saveProfessional } from "./service";
 import { ReceivedShortcut } from "./appointments/Received";
+import { slotsHref } from "./appointments/types";
+import { SetupSteps } from "../app/home/SetupSteps";
 import { CityInput } from "../places/CityInput";
 import { decimalInput, euroCents, phoneError, phoneInput } from "../validation/numbers";
 import {
@@ -235,6 +237,16 @@ export default function ProfessionalProfile({
         <a href="#/garde?vue=profil">Ouvrir mon profil de gardien</a>.
       </Note>
       {form && existing && <ReceivedShortcut client={client} />}
+      {form && !existing && (
+        <SetupSteps
+          title="Trois étapes avant ton premier rendez-vous"
+          steps={[
+            { label: "Créer mon activité", text: "Nom, catégorie, ville et présentation : c’est ce que voient les propriétaires dans l’annuaire." },
+            { label: "Ajouter mes prestations", text: "Plus bas dans ce formulaire : chaque prestation a un nom, une unité et un tarif indicatif." },
+            { label: "Publier mon premier créneau", text: "Après l’enregistrement, dans « Mes créneaux » : les propriétaires demandent un rendez-vous sur un créneau publié." },
+          ]}
+        />
+      )}
       {!form ? (
         error ? (
           <Alert
@@ -518,7 +530,14 @@ export default function ProfessionalProfile({
                   ? "Profil publié dans l’annuaire bêta"
                   : "Profil enregistré en pause"
               }
-            />
+              actions={
+                <Button as="a" href={slotsHref} variant="out" size="sm">
+                  Publier un créneau
+                </Button>
+              }
+            >
+              Prochaine étape : publie tes créneaux pour recevoir des demandes de rendez-vous.
+            </Alert>
           )}
         </form>
       )}

@@ -172,11 +172,13 @@ export function SearchView({ client, pets, criteria, setCriteria, onOpen }: {
     <PageHeader title={pet ? `Faire garder ${pet.name}` : 'Faire garder ton animal'} showTitleOnPhone />
     <Row className="gd-shortcuts">
       <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out" size="sm" icon="calendar">Mes gardes</Button>
+      {/* Toujours visible : c'est l'entrée des gardiens, qu'ils aient un animal ou non. */}
+      <Button as="a" href={gardeHref({ vue: 'profil' })} variant="out" size="sm" icon="homeDoor">Proposer des gardes</Button>
     </Row>
   </>;
   if (!pets.length) return <section aria-label="Recherche">{head}
     <EmptyState icon="paw" title="Ajoute d’abord ton animal" action={<Button as="a" href="#/animaux" variant="out" size="sm">Ajouter un animal</Button>}>
-      Le gardien voit le profil de ton animal avant de répondre à une demande.
+      Le gardien voit le profil de ton animal avant de répondre à une demande. Tu viens pour garder des animaux ? Choisis « Proposer des gardes » : pas besoin d’animal.
     </EmptyState></section>;
 
   const n = countUnits(criteria.service, criteria.starts, criteria.ends || criteria.starts);
