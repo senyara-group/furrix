@@ -37,6 +37,42 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.account_open_payment_attempts(uuid) from public,anon,authenticated,service_role;
 
+-- Garde de la demande (version 20261202142831 inchangée) plus une seule exception :
+-- clean_account_data efface message et cancel_note d'une garde close par refus certain prouvé,
+-- pendant le bail actif du worker d'une suppression acceptée d'un des participants. Rien d'autre ne change.
+create or replace function public.guard_sitting_checkout_request() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare a public.sitting_payment_attempts; c public.sitting_checkout_cancellations; expected public.sitting_requests;
+begin
+ select * into a from public.sitting_payment_attempts where sitting_id=old.id;
+ if found and (tg_op='DELETE' or new is distinct from old) then
+  if tg_op='UPDATE' and old.status='accepted' then
+   expected:=old;expected.updated_at:=new.updated_at;
+   if new.status='confirmed' and a.payment_state='paid' and new.paid_at=a.paid_at then
+    expected.status:='confirmed';expected.paid_at:=a.paid_at;
+    if new is not distinct from expected then return new;end if;
+   end if;
+   select * into c from public.sitting_checkout_cancellations where attempt_id=a.id;
+   if ((c.result='expired' and a.payment_state='expired') or
+    (c.result='creation_rejected' and a.payment_state='failed' and a.stripe_session_id is null and a.payment_intent_id is null
+     and exists(select 1 from public.sitting_checkout_refusal_closures x where x.attempt_id=a.id and x.action=c.action))) and new.status=(case when c.action='withdraw' then 'withdrawn' else 'declined' end) then
+    expected.status:=new.status;
+    if c.action='decline' then expected.responded_at:=new.responded_at;end if;
+    if new is not distinct from expected then return new;end if;
+   end if;
+  end if;
+  if tg_op='UPDATE' and old.status in('withdrawn','declined') and public.sitting_attempt_closed_unpaid(a.id)
+   and exists(select 1 from public.account_deletions d where d.user_id in(old.owner_id,old.sitter_id)
+    and d.completed_at is null and d.claim is not null and d.lease_until>now()) then
+   expected:=old;expected.message:=null;expected.cancel_note:=null;
+   if new is not distinct from expected then return new;end if;
+  end if;
+  raise exception 'Paiement à rapprocher avant modification de la garde' using errcode='P7101';
+ end if;
+ if tg_op='DELETE' then return old;end if;return new;
+end $$;
+revoke all on function public.guard_sitting_checkout_request() from public,anon,authenticated;
+
 -- Contrôle réel à l'acceptation : request_account_deletion tient déjà le profil FOR UPDATE ;
 -- les producteurs financiers prennent ce profil FOR SHARE et sont donc validés ou en attente.
 create or replace function public.guard_checkout_account_deletion() returns trigger

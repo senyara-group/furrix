@@ -8,7 +8,7 @@ test('suppression de compte : seules les tentatives impayées closes et prouvée
  const db=await meetingsFixture();
  const as=async(role,user,sql,args=[])=>{await db.exec('set role '+role);try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user??'']);return(await db.query(sql,args)).rows;}finally{await db.exec('reset role;reset request.jwt.claim.sub');}};
  const server=(sql,args=[])=>as('service_role',null,sql,args);
- const fixture=async(attach=true)=>{
+ const fixture=async(attach=true,message=null)=>{
   const o=uuid(),s=uuid(),p=uuid(),os=uuid(),ss=uuid();
   await db.query('insert into auth.users(id) values($1),($2)',[o,s]);
   await db.query("insert into private_beta_members(user_id,expires_at,accepted_at,notice_version,declared_adult) values($1,null,now(),'2026-11-17',true),($2,null,now(),'2026-11-17',true)",[o,s]);
@@ -17,7 +17,7 @@ test('suppression de compte : seules les tentatives impayées closes et prouvée
   await as('authenticated',s,"select save_sitter_profile('particulier','Présentation fictive suffisamment longue.','Lille',50,3,array['chien'],20,'jardin_clos',$1,true)",[JSON.stringify([{service:'visite',price_cents:2000}])]);
   const account='acct_'+s.replaceAll('-','');
   await db.query("insert into sitter_stripe_accounts(user_id,platform_id,stripe_account_id) values($1,'acct_1UfdgzLRlPFxqD3K',$2)",[s,account]);
-  const r=(await as('authenticated',o,"select * from create_sitting_request($1,$2,'visite',now()+interval '2 days',now()+interval '3 days',null,$3)",[s,p,uuid()]))[0];
+  const r=(await as('authenticated',o,"select * from create_sitting_request($1,$2,'visite',now()+interval '2 days',now()+interval '3 days',$4,$3)",[s,p,uuid(),message]))[0];
   await as('authenticated',s,"select update_sitting_request($1,'accept')",[r.id]);
   const a=(await server('select prepare_sitting_checkout($1,$2,$3,1250,3600) result',[r.id,o,os]))[0].result;
   const session='cs_test_'+a.saved.id.replaceAll('-',''),amount=a.saved.request.units*2000;
@@ -35,11 +35,11 @@ test('suppression de compte : seules les tentatives impayées closes et prouvée
  const cancel=async(f,action)=>{const actor=action==='withdraw'?f.o:f.s,session=action==='withdraw'?f.os:f.ss;
   return (await server('select prepare_sitting_checkout_cancellation($1,$2,$3,$4) result',[f.r.id,actor,session,action]))[0].result;};
  // Création refusée, intention préalable, revue (session nulle), échéance dépassée : candidat à la clôture.
- const review=async(action='withdraw')=>{const f=await fixture(false),c=await cancel(f,action);
+ const review=async(action='withdraw',message=null)=>{const f=await fixture(false,message),c=await cancel(f,action);
   await server("select finish_sitting_checkout_cancellation($1,$2,'reconciliation_required')",[f.a.saved.id,c.claim]);
   await db.query('update sitting_payment_attempts set prepared_at=prepared_at-7200,expires_at=expires_at-7200 where id=$1',[f.a.saved.id]);
   return f;};
- const closed=async(action='withdraw')=>{const f=await review(action);
+ const closed=async(action='withdraw',message=null)=>{const f=await review(action,message);
   assert.equal((await db.query('select close_rejected_sitting_checkout($1,$2,$3,$4) result',[f.a.saved.id,operator,sid,JSON.stringify(evidence(f))])).rows[0].result,'closed');
   return f;};
  const blockers=async user=>Object.fromEntries((await as('authenticated',user,'select * from account_deletion_blockers()')).map(b=>[b.section,b.total]));
@@ -136,6 +136,68 @@ test('suppression de compte : seules les tentatives impayées closes et prouvée
     assert.equal((await db.query(sql,[f.a.saved.id])).rows[0].n,n,sql);
    const after=(await db.query('select payment_state,amount_cents,stripe_account from sitting_payment_attempts where id=$1',[f.a.saved.id])).rows[0];
    assert.deepEqual(after,{payment_state:'failed',amount_cents:f.a.saved.request.units*2000,stripe_account:f.account});
+  });
+  await t.test('worker : garde close avec un message, anonymisation, fichiers et identité menés à terme',async()=>{
+   await db.exec("alter table auth.users add column if not exists deleted_at timestamptz");
+   const snapshot=async f=>({
+    attempt:(await db.query('select * from sitting_payment_attempts where id=$1',[f.a.saved.id])).rows[0],
+    cancellation:(await db.query('select * from sitting_checkout_cancellations where attempt_id=$1',[f.a.saved.id])).rows[0],
+    closure:(await db.query('select * from sitting_checkout_refusal_closures where attempt_id=$1',[f.a.saved.id])).rows[0],
+    request:(await db.query('select id,owner_id,sitter_id,pet_id,service,starts_at,ends_at,units,unit_price_cents,status,cancelled_by,responded_at,paid_at,created_at,updated_at from sitting_requests where id=$1',[f.r.id])).rows[0]});
+   for(const action of ['withdraw','decline']){
+    const f=await closed(action,'Message de garde à anonymiser');
+    assert.equal((await db.query('select message from sitting_requests where id=$1',[f.r.id])).rows[0].message,'Message de garde à anonymiser');
+    const before=await snapshot(f);
+    await request(f.o);
+    const claim=uuid();await db.query("update account_deletions set claim=$2,lease_until=now()+interval '5 minutes' where user_id=$1",[f.o,claim]);
+    await db.query("insert into storage.objects(bucket_id,name,owner_id) values('pet-photos',$1,$2)",[f.o+'/photo.jpg',f.o]);
+    await server('select clean_account_data($1,$2)',[f.o,claim]);
+    const r=(await db.query('select message,cancel_note from sitting_requests where id=$1',[f.r.id])).rows[0];
+    assert.deepEqual(r,{message:null,cancel_note:null});
+    assert.notEqual((await db.query('select cleaned_at from account_deletions where user_id=$1',[f.o])).rows[0].cleaned_at,null);
+    assert.equal((await db.query('select name from profiles where id=$1',[f.o])).rows[0].name,'Compte supprimé');
+    // Montants, statuts, preuves et participants : identiques, seul le texte personnel a disparu.
+    assert.deepEqual(await snapshot(f),before);
+    // Rejeu du nettoyage : sans effet ni erreur.
+    await server('select clean_account_data($1,$2)',[f.o,claim]);
+    // Fichiers via l'API Storage (simulée), puis effacement Auth simulé et fin.
+    const files=await server('select * from account_deletion_files($1,$2)',[f.o,claim]);
+    assert.deepEqual(files,[{bucket:'pet-photos',path:f.o+'/photo.jpg'}]);
+    await db.query('delete from storage.objects where owner_id=$1',[f.o]);
+    assert.equal((await server('select * from account_deletion_files($1,$2)',[f.o,claim])).length,0);
+    await db.query('update auth.users set deleted_at=now() where id=$1',[f.o]);
+    await server('select finish_account_deletion($1,$2,true)',[f.o,claim]);
+    assert.notEqual((await db.query('select completed_at from account_deletions where user_id=$1',[f.o])).rows[0].completed_at,null);
+    assert.deepEqual(await snapshot(f),before);
+   }
+  });
+  await t.test('exception de nettoyage strictement limitée',async()=>{
+   const f=await closed('withdraw','Message conservé hors suppression');
+   const p7101=e=>e.code==='P7101';
+   // Sans suppression acceptée ni bail actif du worker : refus.
+   await assert.rejects(server('update sitting_requests set message=null where id=$1',[f.r.id]),p7101);
+   await request(f.o);
+   await assert.rejects(db.query('update sitting_requests set message=null where id=$1',[f.r.id]),p7101);
+   await db.query("update account_deletions set claim=gen_random_uuid(),lease_until=now()-interval '1 second' where user_id=$1",[f.o]);
+   await assert.rejects(db.query('update sitting_requests set message=null where id=$1',[f.r.id]),p7101);
+   await db.query("update account_deletions set lease_until=now()+interval '5 minutes' where user_id=$1",[f.o]);
+   // Bail actif : toute autre modification reste refusée, même accompagnée de l'effacement.
+   for(const change of ["status='accepted'","units=units+1","unit_price_cents=unit_price_cents+1","paid_at=now()","message='Autre texte'","message=null,updated_at=now()","message=null,cancelled_by=owner_id"])
+    await assert.rejects(db.query('update sitting_requests set '+change+' where id=$1',[f.r.id]),p7101,change);
+   await assert.rejects(db.query('delete from sitting_requests where id=$1',[f.r.id]),p7101);
+   // Preuve devenue contradictoire : l'exception disparaît.
+   await db.query("insert into sitting_payment_events(event_id,attempt_id,stripe_account,event_type,result) values('evt_x'||replace(gen_random_uuid()::text,'-',''),$1,$2,'checkout.session.expired','expired')",[f.a.saved.id,f.account]);
+   await assert.rejects(db.query('update sitting_requests set message=null where id=$1',[f.r.id]),p7101);
+   await db.query('delete from sitting_payment_events where attempt_id=$1',[f.a.saved.id]);
+   await db.query('update sitting_requests set message=null where id=$1',[f.r.id]);
+   // Tentative non close (expiration coordonnée) d'un compte en suppression forcée : jamais d'exception.
+   const expired=await fixture(true,'Texte expiration'),c=await cancel(expired,'withdraw');
+   await server("select finish_sitting_checkout_cancellation($1,$2,'expired')",[expired.a.saved.id,c.claim]);
+   await db.exec('set session_replication_role=replica');
+   try{await db.query("insert into account_deletions(user_id,claim,lease_until) values($1,gen_random_uuid(),now()+interval '5 minutes')",[expired.o]);}
+   finally{await db.exec('set session_replication_role=origin');}
+   await assert.rejects(db.query('update sitting_requests set message=null where id=$1',[expired.r.id]),p7101);
+   await db.query('delete from account_deletions where user_id=$1',[expired.o]);
   });
   await t.test('accès : aucune nouvelle fonction exposée, diagnostic seul accordé au titulaire',async()=>{
    const f=await closed('withdraw');

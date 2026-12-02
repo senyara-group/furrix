@@ -2,7 +2,7 @@ FURRIX — RAPPORT DE MISSION
 
 Date et heure (Europe/Paris) : début 2026-12-02 17:38:48, fin 2026-12-02 17:50 environ (horloge du conteneur)
 Sujet / demande reçue : la suppression de compte est bloquée par des tentatives de paiement impayées et closes. Correction étroite, développement et essais locaux uniquement.
-État : en cours (correction P1 avant fusion, reprise du 2026-12-02 19:22)
+État : terminé (correction P1 avant fusion, 2026-12-02 19:22 → 19:30). Expirations coordonnées toujours bloquantes, comme prévu.
 État précédent : terminé pour le cas « refus certain » (clôture de la PR #84). Partiel pour les expirations coordonnées : la limite est documentée et leur blocage est volontairement maintenu (voir 2 et 5).
 
 1. CONTEXTE ET RÉFÉRENCES
@@ -115,6 +115,69 @@ Services/processus laissés actifs (ceux de cette mission uniquement) : serveur 
 Fichiers locaux utiles (hors dépôt, éphémères) : /var/lib/postgresql/sql-del.log, pg-del.log, pg-del-neg.log, vt2.log, vt2p.log, build2.log ; scripts /var/lib/postgresql/scripts/rollback-local.mjs et postflight-local.mjs.
 
 
-REPRISE P1 — NOTE DE PROGRESSION
-- 2026-12-02 19:22 : origin/main 896f325 (PR #87) fusionné dans la branche par merge, sans réécriture ; aucun changement SQL apporté par main.
-- Étape suivante : reproduction du blocage de clean_account_data (P7101) avec un message de garde non nul.
+7. REPRISE P1 — CORRECTION AVANT FUSION (2026-12-02, 19:22 → 19:30)
+Les sections 1 à 6 décrivent le premier lot (3d39e9a). Cette section les complète ; en cas de différence, elle prévaut.
+
+Contexte :
+ - origin/main 896f325 (PR #87, lot d'Alexis) intégré par merge dans la branche, sans réécriture de l'historique ; main n'apporte aucun changement SQL. Aucun fichier d'Alexis ni du diagnostic des paiements modifié.
+ - Commits de la reprise : ad3f88a (note de progression), puis le commit de correction (dernier de la branche).
+ - Nom de branche : la convention fix/, feat/, chore/ ou docs/ sans préfixe claude/ est notée pour les prochaines missions. Contrainte de la plateforme : cette session cloud ne peut pousser que sur sa branche désignée claude/…, sauf autorisation explicite dans la mission ; la branche existante est conservée pour éviter une seconde PR.
+
+Bug P1 (reproduit) :
+ - Le premier lot faisait accepter la demande de suppression pour une tentative close par refus certain.
+ - clean_account_data exécute ensuite UPDATE sitting_requests SET message=null, cancel_note=null. guard_sitting_checkout_request (version 20261202142831) refuse toute modification d'une garde withdrawn ou declined ayant une tentative : P7101.
+ - Toute la transaction de nettoyage est annulée et le worker recommence sans progresser. Le compte est déjà fermé au titulaire.
+ - Les fixtures précédentes créaient les gardes avec message=null, ce qui masquait le problème.
+ - cancel_note : seul update_sitting_request l'écrit, lors d'un passage à 'cancelled' (garde confirmée). Une garde close par refus certain passe directement de accepted à withdrawn ou declined (finish_sitting_checkout_cancellation puis close_rejected_sitting_checkout) : cancel_note y est toujours nul par les chemins autorisés. Non testable avec un texte sans écriture directe ; l'exception l'efface quand même s'il était présent.
+
+Preuve avant/après :
+ - AVANT (exception retirée temporairement de la migration), node --test account-deletion-closed-payments.test.mjs : nouveaux sous-tests « garde close avec un message… » et « exception de nettoyage strictement limitée » en échec avec code P7101, « Paiement à rapprocher avant modification de la garde ». Les 6 sous-tests d'origine restent verts.
+ - AVANT en concurrence réelle : le nouveau scénario 30 « deux nettoyages concurrents d'une garde close avec message » échoue (45 réussis, 2 échecs avec le parent).
+ - APRÈS : 9/9 (8 sous-tests + parent) et 47/47 en concurrence.
+
+Correction (même migration 20261202164042, jamais appliquée, donc modifiable) :
+ - guard_sitting_checkout_request est redéfinie à partir de la version exacte de 20261202142831, avec UNE exception supplémentaire. Une mise à jour est acceptée seulement si toutes ces conditions sont réunies :
+   - la garde est withdrawn ou declined ;
+   - sitting_attempt_closed_unpaid(tentative) est vrai : la clôture est toujours prouvée et cohérente ;
+   - une suppression acceptée d'un des deux participants est en cours de traitement par le worker (account_deletions : completed_at nul, claim présent, lease_until futur) ;
+   - la nouvelle ligne est identique à l'ancienne, sauf message et cancel_note mis à null (updated_at compris).
+ - Aucune autre modification de garde ou d'information financière n'est ouverte ; aucun déclencheur n'est désactivé. Les contrôles financiers du worker sont conservés (déclencheur sur cleaned_at, account_deletion_files).
+ - Chemins privilégiés et appels clients : aucune nouvelle fonction ni nouveau droit. Les clients n'ont toujours aucune écriture directe ; l'exception ne fait qu'effacer du texte personnel pendant le bail du worker.
+ - Retour arrière : supabase/operations/rollback_account_deletion_closed_payments.sql restaure aussi guard_sitting_checkout_request à l'identique de 20261202142831, avant de supprimer sitting_attempt_closed_unpaid dont elle dépend.
+
+Tests ajoutés ou adaptés :
+ - supabase/tests/account-deletion-closed-payments.test.mjs :
+   - fixture(attach,message), review(action,message) et closed(action,message), comme demandé ;
+   - « worker : garde close avec un message, anonymisation, fichiers et identité menés à terme » (withdraw et decline). Message effacé, cleaned_at renseigné, profil anonymisé. Tentative, annulation, audit et garde (participants, montants, statut, dates, updated_at) identiques. Rejeu du nettoyage sans effet. account_deletion_files renvoie le fichier ; suppression Storage simulée ; liste vide ; effacement Auth simulé (auth.users.deleted_at) ; finish_account_deletion(true) renseigne completed_at. Aucun compte réel.
+   - « exception de nettoyage strictement limitée » : refus P7101 dans tous ces cas :
+     - sans suppression acceptée, sans bail, ou avec un bail expiré ;
+     - toute autre modification (statut, unités, prix, paid_at, autre texte, updated_at, cancelled_by), même accompagnée de l'effacement ;
+     - suppression de la ligne ;
+     - preuve devenue contradictoire (événement Stripe) ;
+     - expiration coordonnée (non close) d'un compte forcé en suppression.
+ - supabase/tests/concurrency.pg.test.mjs :
+   - checkoutFixture(message) et refusalFixture(message) ;
+   - scénario 29 avec un message : un signal financier concurrent fait toujours échouer le nettoyage, désormais refusé par la garde de demande (P7101) ou par le contrôle financier (23503) selon l'étape atteinte. Le message est conservé et cleaned_at reste nul ;
+   - nouveau scénario 30 : deux nettoyages concurrents, un seul effet.
+
+Commandes réellement exécutées et résultats :
+ - git fetch origin main claude/suppression-tentatives-closes ; git merge --no-edit origin/main → merge sans conflit.
+ - cd supabase/tests && node --test account-deletion-closed-payments.test.mjs → code 0, 9/9 ; sans l'exception : 2 sous-tests en échec avec P7101.
+ - FURRIX_TEST_PG_URL=postgres://postgres@127.0.0.1:55432/postgres npm run test:pg (PostgreSQL 16.x local jetable, max_connections=400, 100 paires par défaut) → code 0, 47/47 ; sans l'exception, échec du scénario 30.
+   Un premier passage a échoué sur le scénario 29, à cause de mon assertion (23503 attendu, P7101 obtenu) ; l'assertion a été corrigée, sans changement de code.
+ - npm --prefix supabase/tests test → code 0, 268/268.
+ - node /var/lib/postgresql/scripts/rollback-local.mjs (hors dépôt) → MD5 des 5 fonctions identiques à l'état précédant la migration, guard_sitting_checkout_request comprise ; déclencheur retiré ; réapplication OK.
+ - npm ci ; npm run typecheck → code 0.
+ - npm test (UTC) → code 1, 843/844 : seul échec F5 (src/sitting/availability.test.tsx:54, dépendant du fuseau, préexistant, non lié). TZ=Europe/Paris npm test → code 0, 844/844.
+ - npm run build → code 0.
+ Différence avec la revue de Codex : PostgreSQL 16 local ici, contre 18.6 chez Codex ; non rejoué en 18.6.
+
+Opérations distantes : aucune. Aucune migration appliquée, aucun déploiement, aucun interrupteur, aucun paiement, remboursement, clôture ni suppression réelle. Pas de db push.
+
+Limites :
+ - Expirations coordonnées toujours bloquantes (section 2).
+ - Effacement Auth simulé en base locale : l'appel réel auth.admin.deleteUser n'est pas exercé.
+ - cancel_note avec texte non atteignable par un chemin autorisé (voir ci-dessus).
+
+Point de reprise : revue de la PR existante (pas de seconde PR). Si accord, application sur DEV avec la procédure de la section 6, en ajoutant la vérification du MD5 de guard_sitting_checkout_request avant application.
+Journaux locaux (hors dépôt, éphémères) : /var/lib/postgresql/pg-p1.log, pg-p1-neg.log, sql-p1.log, vt3.log, vt3p.log, build3.log.

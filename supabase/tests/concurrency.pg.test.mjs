@@ -248,11 +248,11 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
     });
     const deletionAccount=async()=>{const u=uuid(),p=uuid();await admin.query('insert into auth.users(id) values($1)',[u]);await admin.query("insert into private_beta_members(user_id,expires_at,accepted_at,notice_version,declared_adult) values($1,null,now(),'2026-11-17',true)",[u]);await admin.query("insert into pets(id,owner_id,name,species) values($1,$2,'Test suppression','chien')",[p,u]);return{u,p};};
     const newGuard=async()=>{const account=await deletionAccount();await caller(target,account.u)("select save_sitter_profile('particulier','Présentation de test suffisamment longue.','Lille',50.63,3.06,array['chien'],null,'sans_jardin',$1::jsonb,true)",[JSON.stringify([{service:'chez_gardien',price_cents:2000}])]);return account;};
-    const checkoutFixture=async()=>{
+    const checkoutFixture=async(message=null)=>{
       const g=await newGuard(),d=await deletionAccount(),sid=uuid();
       await admin.query('insert into auth.sessions(id,user_id) values($1,$2)',[sid,d.u]);
       await admin.query("insert into sitter_stripe_accounts(user_id,platform_id,stripe_account_id) values($1,'acct_1UfdgzLRlPFxqD3K',$2)",[g.u,'acct_'+uuid().replaceAll('-','')]);
-      const [r]=await caller(target,d.u)("select * from create_sitting_request($1,$2,'chez_gardien',$3,$4,null,$5)",[g.u,d.p,start,end,uuid()]);
+      const [r]=await caller(target,d.u)("select * from create_sitting_request($1,$2,'chez_gardien',$3,$4,$6,$5)",[g.u,d.p,start,end,uuid(),message]);
       await caller(target,g.u)("select update_sitting_request($1,'accept')",[r.id]);
       return {g,d,sid,r,args:[r.id,d.u,sid,1000,3600]};
     };
@@ -308,8 +308,8 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
       assert.equal(out.first[0].result,'done');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'done');
       assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'withdrawn');
     });
-    const refusalFixture=async()=>{
-      const f=await checkoutFixture(),claim=(await admin.query(checkoutSQL,f.args)).rows[0].result;
+    const refusalFixture=async(message=null)=>{
+      const f=await checkoutFixture(message),claim=(await admin.query(checkoutSQL,f.args)).rows[0].result;
       await admin.query('select release_sitting_checkout($1,$2)',[claim.saved.id,claim.claim]);
       const c=(await admin.query(cancelSQL,[f.r.id,f.d.u,f.sid,'withdraw'])).rows[0].result;
       await admin.query("select finish_sitting_checkout_cancellation($1,$2,'reconciliation_required')",[claim.saved.id,c.claim]);
@@ -345,15 +345,28 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
       assert.equal((await admin.query('select count(*)::int n from sitting_checkout_refusal_closures where attempt_id=$1',[f.a.id])).rows[0].n,1);
     });
     await t.test('suppression : un signal financier validé pendant l’anonymisation l’annule entièrement',async()=>{
-      const f=await refusalFixture();await admin.query(refusalSQL,f.args);
+      const f=await refusalFixture('Message à conserver');await admin.query(refusalSQL,f.args);
       await admin.query('select request_account_deletion($1)',[f.d.u]);
       const claim=uuid();await admin.query("update account_deletions set claim=$2,lease_until=now()+interval '5 minutes' where user_id=$1",[f.d.u,claim]);
       // Producteur financier simulé : même verrou de profil que record_sitting_payment, puis trace Stripe contradictoire.
       const signal="with l as (select id from profiles where id=$1 for share) insert into sitting_payment_events(event_id,attempt_id,stripe_account,event_type,result) select $2,$3,$4,'checkout.session.completed','review' from l";
       const out=await race(f.d.u,signal,[f.d.u,'evt_'+uuid().replaceAll('-',''),f.a.id,f.a.stripe_account],'select clean_account_data($1,$2)',[f.d.u,claim],f.d.u,'transactionid','postgres','service_role');
-      assert.deepEqual(out.next,{ok:false,code:'23503'});
+      // Refus par la garde de la demande (message à effacer, P7101) ou par le contrôle financier (23503) : jamais de nettoyage.
+      assert.equal(out.next.ok,false);assert.ok(['P7101','23503'].includes(out.next.code),out.next.code);
       assert.equal((await admin.query('select cleaned_at from account_deletions where user_id=$1',[f.d.u])).rows[0].cleaned_at,null);
       assert.notEqual((await admin.query('select name from profiles where id=$1',[f.d.u])).rows[0].name,'Compte supprimé');
+      assert.equal((await admin.query('select message from sitting_requests where id=$1',[f.r.id])).rows[0].message,'Message à conserver');
+    });
+    await t.test('suppression : deux nettoyages concurrents d’une garde close avec message, un seul effet',async()=>{
+      const f=await refusalFixture('Message de garde à anonymiser');await admin.query(refusalSQL,f.args);
+      await admin.query('select request_account_deletion($1)',[f.d.u]);
+      const claim=uuid();await admin.query("update account_deletions set claim=$2,lease_until=now()+interval '5 minutes' where user_id=$1",[f.d.u,claim]);
+      const clean='select clean_account_data($1,$2)';
+      const out=await race(f.d.u,clean,[f.d.u,claim],clean,[f.d.u,claim],f.d.u,'transactionid','service_role','service_role');
+      assert.equal(out.next.ok,true);
+      assert.deepEqual((await admin.query('select message,status from sitting_requests where id=$1',[f.r.id])).rows[0],{message:null,status:'withdrawn'});
+      assert.notEqual((await admin.query('select cleaned_at from account_deletions where user_id=$1',[f.d.u])).rows[0].cleaned_at,null);
+      assert.equal((await admin.query("select payment_state from sitting_payment_attempts where id=$1",[f.a.id])).rows[0].payment_state,'failed');
     });
     const resolutionFixture=async()=>{
       const f=await cancellationFixture(),operator=await deletionAccount(),operatorSession=uuid();
