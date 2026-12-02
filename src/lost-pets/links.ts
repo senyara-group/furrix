@@ -1,3 +1,4 @@
+import { furrixLink } from "../platform/links";
 export type LostTab = "list" | "mine" | "new" | "notifications" | "sector";
 const tabs: readonly string[] = [
   "list",
@@ -35,5 +36,5 @@ export function lostHref(tab: LostTab = "list", id?: string) {
   const query = p.toString();
   return "#/animaux-perdus" + (query ? "?" + query : "");
 }
-export const lostShareUrl = (id: string) =>
-  "https://furrix.fr/" + lostHref("list", id);
+/** Même adresse publique que les fiches partagées : connexion et bêta privée restent exigées. */
+export const lostShareUrl = (id: string) => furrixLink(lostHref("list", id));

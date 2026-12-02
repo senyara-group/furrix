@@ -4,6 +4,8 @@ import { ArrowUpRight, ArrowRight, Sun, Dog, LogOut, CalendarDays, PawPrint, Hea
 import type { User } from '@supabase/supabase-js';
 import type { FurrixClient } from '../services/supabaseClient';
 import { destinations, headerNav, moreNav, routeFromHash, tabNav } from './navigation';
+import { HelpPage } from './tools/Help';
+import { LeaveGuardHost } from './tools/LeaveGuard';
 import { useAccountOverview, type OverviewState } from './useAccountOverview';
 import { PhoneBarContext, type PhoneBarOverride } from './phoneBar';
 import '../design-system/styles';
@@ -93,9 +95,10 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
   const menuAction=<span data-account-toggle><IconButton icon="user" label={menuOpen?'Fermer le menu du compte':'Ouvrir le menu du compte'} aria-expanded={menuOpen} aria-controls="app-account-menu" onClick={toggleMenu}/></span>;
   const initial = (overview.data?.profile.name?.trim() || email || '').charAt(0).toUpperCase();
   const isTab = route === 'accueil' || tabNav.some((item) => item.id === route);
-  const currentTab = ['animaux-perdus', 'animaux', 'compte', 'notifications'].includes(route) ? 'plus' : route;
+  const currentTab = ['animaux-perdus', 'animaux', 'compte', 'notifications', 'aide'].includes(route) ? 'plus' : route;
   const pending = route === 'animaux-perdus' ? lostPets : pillars.find((item) => item.route === route);
   return <div className="furrix-shell">
+    <LeaveGuardHost />
     {preview && <div className="app-preview" role="status">Aperçu local de l’interface · sans connexion, sans données de compte</div>}
     <a className="app-skip" href="#app-content" onClick={(event) => { event.preventDefault(); title.current?.focus(); title.current?.scrollIntoView({ block: 'start' }); }}>Aller au contenu</a>
     <FurrixScope><SiteHeader items={headerNav} current={route} homeHref="#/accueil" right={<>
@@ -104,12 +107,13 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
     </>} /></FurrixScope>
     <FurrixScope className="app-phonebar"><PhoneBar titleAs="p" actions={<>{notifications}{menuAction}</>} title={phoneBar?.title ?? (route === 'accueil' ? <Logo href="#/accueil" /> : destinations.find((item) => item.id === route)?.label)}
       back={phoneBar?.back ?? (isTab ? undefined : { label: 'Retour à l’accueil', onClick: () => go('accueil') })} /></FurrixScope>
-    {menuOpen&&<FurrixScope><nav onClick={(event) => { if ((event.target as HTMLElement).closest('a')) setMenuOpen(false); }} id="app-account-menu" className="app-account-menu" aria-label="Menu du compte"><a href="#/animaux" aria-current={route==='animaux'?'page':undefined}>Mes animaux</a><a href="#/compte" aria-current={route==='compte'?'page':undefined}>Mon compte</a><a href="#/animaux-perdus" aria-current={route==='animaux-perdus'?'page':undefined}>Animaux perdus</a><a href="#/animaux-perdus?notifications">Notifications animaux perdus</a></nav></FurrixScope>}
+    {menuOpen&&<FurrixScope><nav onClick={(event) => { if ((event.target as HTMLElement).closest('a')) setMenuOpen(false); }} id="app-account-menu" className="app-account-menu" aria-label="Menu du compte"><a href="#/animaux" aria-current={route==='animaux'?'page':undefined}>Mes animaux</a><a href="#/compte" aria-current={route==='compte'?'page':undefined}>Mon compte</a><a href="#/animaux-perdus" aria-current={route==='animaux-perdus'?'page':undefined}>Animaux perdus</a><a href="#/animaux-perdus?notifications">Notifications animaux perdus</a><a href="#/aide" aria-current={route==='aide'?'page':undefined}>Aide</a></nav></FurrixScope>}
     <PhoneBarContext.Provider value={setPhoneBar}><main id="app-content" tabIndex={-1} ref={title}>
       {overview.status === 'error' && <div className="app-load-error" role="alert">Ton espace n’a pas pu être chargé. <button onClick={retry}>Réessayer</button></div>}
       {localNotice}
       {route === 'accueil' ? <Home overview={overview} activity={activityContent} firstSteps={firstStepsContent} />
         : route === 'plus' ? <section className="app-page"><h1>Plus</h1><p>Retrouve tes animaux, ton compte et les alertes de ton secteur.</p><nav className="app-more-links" aria-label="Plus de destinations">{moreNav.map((item) => <a className="app-outline" key={item.id} href={item.href}>{item.label}<ArrowRight size={18} aria-hidden /></a>)}</nav></section>
+        : route === 'aide' ? <HelpPage />
         : route === 'notifications' && notificationsContent ? notificationsContent
         : route === 'animaux-perdus' && lostContent ? lostContent
         : route === 'rencontres' && meetingsContent ? meetingsContent
@@ -124,7 +128,7 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
           : overview.data?.pets.length ? <div className="app-pet-list">{overview.data.pets.map((pet) => <article key={pet.id}><PawPrint size={26} aria-hidden /><h2>{pet.name}</h2><p>{pet.species}{pet.breed ? ` · ${pet.breed}` : ''}</p><p>{pet.city || 'Ville non renseignée'}</p></article>)}</div>
           : <div className="app-empty"><PawPrint size={42} strokeWidth={1.3} aria-hidden /><h2>Chaque aventure commence avec eux.</h2><p>Aucun animal n’est encore associé à cet espace. La création et l’édition des profils arrivent au prochain lot.</p></div>}</section>
         : <section className="app-page app-pending"><p className="app-eyebrow">Bientôt dans ton quartier</p><h1>{pending?.label || 'Tes conversations'}</h1><span className="app-stage">En préparation</span><p>{pending?.text || 'Tu retrouveras ici les conversations liées à tes matchs, demandes de garde et rendez-vous.'}</p><p>{route === 'rencontres' ? 'Un j’aime, puis un match réciproque : vous pourrez discuter et proposer une rencontre.' : 'Ce service n’est pas encore disponible. Aucune recherche, demande ou réservation n’est envoyée.'}</p><a className="app-outline" href="#/accueil">Revenir à l’accueil <ArrowRight size={18} aria-hidden /></a></section>}
-      <footer className="app-footer"><span>furrix · Bien ensemble, tout simplement.</span><a href="#/compte">Mon compte</a></footer>
+      <footer className="app-footer"><span>furrix · Bien ensemble, tout simplement.</span><a href="#/aide">Aide</a><a href="#/compte">Mon compte</a></footer>
     </main></PhoneBarContext.Provider>
     <FurrixScope className="app-tabbar"><TabBar items={tabNav} current={currentTab} /></FurrixScope>
   </div>;

@@ -9,6 +9,7 @@ import { saveProfile, type SavedProfile } from './service';
 import './account.css';
 import DeleteAccount from './DeleteAccount';
 import { CityInput } from '../places/CityInput';
+import { useLeaveGuard } from '../app/tools/LeaveGuard';
 
 /** Profil partagé web/mobile et préférences d’alertes existantes, sans activation automatique. */
 export default function AccountArea({ client, owner, email, profile, onSaved, onSignOut, onDeletionSignOut }: {
@@ -22,6 +23,7 @@ export default function AccountArea({ client, owner, email, profile, onSaved, on
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [signOutError, setSignOutError] = useState('');
   const running = useRef(false), signingOut = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useLeaveGuard(!deleting && (draft.name.trim() !== (profile.name ?? '').trim() || draft.city.trim() !== (profile.city ?? '').trim()));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (running.current || signingOut.current) return;
