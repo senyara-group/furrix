@@ -12,11 +12,21 @@ Référence : [idempotence Stripe](https://docs.stripe.com/api/idempotent_reques
 
 ## Vérifications préalables obligatoires
 
-1. Garder les créations et interventions de paiement de test désactivées. Ne pas couper la réception des événements signés tardifs.
+1. Pendant la revue Stripe et la clôture SQL, garder les créations Checkout et les interventions de paiement de test désactivées. Si une intention préalable manque, utiliser uniquement la fenêtre limitée décrite ci-dessous, puis la refermer avant la clôture. Ne pas couper la réception des événements signés tardifs.
 2. Dans le sandbox Furrix DEV uniquement, revoir **tous** les appels de création de la tentative, y compris les nouvelles tentatives et les appels avec la même clé. Vérifier le compte connecté, la clé furrix-sitting-checkout-v1- suivie de l'UUID, les métadonnées, le montant et l'échéance figés. Vérifier que le message dit bien que le paramètre n'est plus supporté, pas simplement qu'il est invalide pour une autre raison.
 3. Vérifier que tous les appels ont échoué avant création, qu'aucune session ni paiement n'a été créé et qu'aucune réponse ne reste inconnue. Vérifier aussi les sessions et paiements du compte connecté. Au moindre doute : arrêter et conserver le rapprochement.
 4. Conserver un relevé de revue dans un emplacement privé accessible à l'équipe habilitée, sans clés, liens Checkout ni coordonnées bancaires. Calculer son SHA-256 ; ne pas versionner le relevé dans Git. L'audit SQL conserve seulement cette empreinte et la référence de requête.
 5. Le propriétaire doit avoir demandé son retrait ou le gardien son refus par le parcours existant. Ne pas créer cette intention administrativement à sa place. L'intention pending/review doit préexister. La tentative doit avoir dépassé son échéance de plus de deux minutes ; ce délai seul ne constitue jamais une preuve.
+
+## Enregistrer une intention manquante sur DEV
+
+Cette étape est distincte de la clôture administrative. Elle concerne seulement le dossier de recette identifié, après revue de son historique Stripe. Ne pas fabriquer une ligne d'annulation en SQL.
+
+1. Vérifier la fermeture de FURRIX_STRIPE_CHECKOUT_ENABLED et FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED. Le récepteur signé reste ouvert. Relever les états des trois dossiers de recette avant l'intervention, y compris les montants, commissions et dates du dossier déjà payé, pour comparaison après application ; un contrôle de cohérence après coup n'est pas à lui seul une preuve d'absence de changement.
+2. Pour permettre au titulaire de demander son retrait/refus dans l'application, ouvrir temporairement **uniquement** FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED et FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED. Cette ouverture reste limitée à la recette autorisée ; elle rend la route d'annulation accessible aux autres participants admissibles de DEV, pas seulement au dossier ciblé. Garder la fenêtre courte et ne pas ouvrir Checkout ni la résolution opérateur.
+3. Le propriétaire utilise « Ne pas donner suite », ou le gardien refuse selon le parcours existant. Ne pas agir au nom d'une autre personne sans son autorisation. Vérifier en lecture la présence de l'intention, son auteur et son action. Sans session Stripe enregistrée, le parcours conserve l'état review ; il ne prouve pas l'absence de paiement et ne clôture pas la garde.
+4. Refermer aussitôt ces deux interrupteurs, vérifier la réponse 503 de la route d'annulation et l'absence de bail actif. Ne jamais fermer le récepteur signé pour obtenir ce résultat.
+5. Refaire les vérifications préalables avant l'intervention SQL. Toute session, trace de paiement ou nouvelle incertitude impose de conserver le rapprochement. L'intention enregistrée n'est pas une autorisation de déclarer arbitrairement un refus Stripe certain.
 
 ## Intervention SQL administrative
 

@@ -1,0 +1,37 @@
+FURRIX — REVUE CODEX DU RAPPORT CLAUDE
+État : revue terminée ; application de la migration non effectuée, autorisation ciblée requise.
+
+Source revue : origin/claude/hopeful-fermat-a8wa0k, commit 3d8d483 et note initiale 711ecdc ; base origin/main b2609ca (PR #84).
+Branche d'intégration : fix/garde-postflight-cloture-stripe. L'historique de Claude est conservé.
+
+Résultat :
+- Validation des ajouts de contrôle en lecture seule et du scénario négatif de Claude. La migration SQL fusionnée n'a pas été modifiée.
+- Clarification de docs/Paiements_Refus_Creation.md : si l'intention manque, ouverture limitée du parcours d'annulation puis fermeture avant la clôture SQL ; Checkout et résolution restent fermés, récepteur signé maintenu. Cette route n'est pas limitée à un seul dossier, la procédure le précise.
+- Distinction entre contrôle de cohérence et preuve d'absence de changement : relever les dossiers avant l'application et comparer ensuite.
+
+Vérifications propres de Codex sur cette branche :
+- node --test supabase/tests/sitting-checkout-refusal-closure.test.mjs : 11/11.
+- npm run test:sql : 259/259.
+- npm run typecheck : réussi.
+- TZ=Europe/Paris npm test : 810/810.
+- npm run build : réussi.
+- git diff --check : réussi.
+La concurrence n'a pas été relancée par Codex pour ce lot de contrôles et de documentation : aucune migration ni fonction métier modifiée. Claude rapporte 44/44 sur PostgreSQL local. Aucun essai d'interface ou d'appareil par Codex dans cette revue.
+
+Lecture seule DEV avant l'opération envisagée :
+- dernière migration 20261201124744, clôture absente ; garde de demande MD5 fbdb529ef0a9993d2790e1a1ee625231, identique au prérequis attendu ;
+- 3 tentatives, 1 payée et aucun bail actif ;
+- empreinte du registre des tentatives : 8799f2bd8a127bc447becdb5f045bac2 ;
+- empreinte des demandes correspondantes : 5eaed578f0d41cead14ad37d18e73683.
+Ces empreintes servent à comparer les données avant et après l'installation, pas à prouver l'absence de paiement chez Stripe.
+
+Application distante :
+Une demande d'application de la seule migration fusionnée a été refusée par le contrôle d'approbation automatique. Motif retourné : la mission retenue interdisait explicitement l'application et aucun accord ultérieur explicite ne couvrait cette opération persistante. L'opération n'a pas été exécutée ; ne pas contourner le refus. Une autorisation utilisateur ciblée est nécessaire avant une nouvelle demande.
+Aucun interrupteur, secret, paiement, intention de retrait ou dossier clôturé modifié par Codex. Aucun déploiement effectué. La procédure de revue humaine Stripe reste obligatoire avant toute clôture.
+
+Points séparés à traiter :
+- blocage définitif de suppression de compte par toute tentative, même clôturée impayée (F4) ;
+- test de disponibilités dépendant du fuseau d'exécution (F5) ;
+- branche de diagnostic feat/garde-diagnostic-paiements, bca9b1a, distincte de ce lot et non déployée.
+
+Surveillance du rapport : rapport final récupéré et copié dans coordination-claude/rapports. Le surveillant a terminé normalement (report_ready) et sa session a été consommée ; aucun nouveau surveillant lancé.
