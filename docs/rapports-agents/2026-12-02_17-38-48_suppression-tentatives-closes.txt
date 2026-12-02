@@ -2,7 +2,8 @@ FURRIX — RAPPORT DE MISSION
 
 Date et heure (Europe/Paris) : début 2026-12-02 17:38:48, fin 2026-12-02 17:50 environ (horloge du conteneur)
 Sujet / demande reçue : la suppression de compte est bloquée par des tentatives de paiement impayées et closes. Correction étroite, développement et essais locaux uniquement.
-État : terminé pour le cas « refus certain » (clôture de la PR #84). Partiel pour les expirations coordonnées : la limite est documentée et leur blocage est volontairement maintenu (voir 2 et 5).
+État : en cours (correction P1 avant fusion, reprise du 2026-12-02 19:22)
+État précédent : terminé pour le cas « refus certain » (clôture de la PR #84). Partiel pour les expirations coordonnées : la limite est documentée et leur blocage est volontairement maintenu (voir 2 et 5).
 
 1. CONTEXTE ET RÉFÉRENCES
 Chemin absolu du checkout : /home/user/furrix (conteneur cloud Claude Code dédié, éphémère)
@@ -112,3 +113,8 @@ Prochaine étape précise : revue du code, puis PR si accord. Après autorisatio
 Actions utilisateur nécessaires : décisions 1 et 2 ci-dessus. Aucune n'a encore été prise.
 Services/processus laissés actifs (ceux de cette mission uniquement) : serveur PostgreSQL 16 local jetable dans le conteneur cloud (port 55432, /var/lib/postgresql/furrix-test). Il disparaîtra avec le conteneur.
 Fichiers locaux utiles (hors dépôt, éphémères) : /var/lib/postgresql/sql-del.log, pg-del.log, pg-del-neg.log, vt2.log, vt2p.log, build2.log ; scripts /var/lib/postgresql/scripts/rollback-local.mjs et postflight-local.mjs.
+
+
+REPRISE P1 — NOTE DE PROGRESSION
+- 2026-12-02 19:22 : origin/main 896f325 (PR #87) fusionné dans la branche par merge, sans réécriture ; aucun changement SQL apporté par main.
+- Étape suivante : reproduction du blocage de clean_account_data (P7101) avec un message de garde non nul.
