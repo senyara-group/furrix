@@ -92,3 +92,13 @@ Aucune tentative, aucun événement de paiement, aucune annulation Checkout et a
 Les alertes de sécurité déjà présentes avant l’installation restent inchangées ; aucune alerte spécifique aux nouveaux objets de paiement. Suivis hors périmètre : droits de la fonction déclencheur `handle_new_user`, protection contre les mots de passe compromis et `search_path` de `touch_updated_at`. Les 65 fonctions métier destinées aux utilisateurs connectés sont également signalées par le contrôle générique des fonctions privilégiées ; leurs accès ne sont pas retirés en masse.
 
 Références : [fonctions privilégiées publiques](https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable), [search_path](https://supabase.com/docs/guides/database/database-linter?lint=0011_function_search_path_mutable), [protection des mots de passe](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+
+## Clôture des créations refusées — installation DEV du 2 décembre 2026
+
+Après autorisation explicite, seule la migration sitting_checkout_refusal_closure déjà fusionnée dans la PR #84 (main b2609ca) a été appliquée sur jemikzqgbpaivlujnfgl. Aucun db push. Version attribuée : **20261202142831**, 41e migration. Renommage local de 20261202075728_sitting_checkout_refusal_closure.sql vers 20261202142831_sitting_checkout_refusal_closure.sql, sans modification du SQL. Comparaison intégrale du texte enregistré dans schema_migrations avec Git : identique (MD5 du contenu brut 44fa14d3dee634f38a072398049d8a4c).
+
+Le postflight renforcé relu dans la branche fix/garde-postflight-cloture-stripe passe sans exception. Clôtures attestées : 0 ; tentatives : 3 ; paiements encaissés : 1 ; tentatives échouées : 0 ; aucun bail Checkout actif. Les empreintes intégrales des tentatives et des demandes correspondantes sont identiques avant/après, respectivement 8799f2bd8a127bc447becdb5f045bac2 et 5eaed578f0d41cead14ad37d18e73683. Aucun dossier, montant ou statut métier modifié.
+
+La fonction de clôture reste inaccessible à anon, authenticated et service_role. Le contrôle de sécurité est complet et retrouve les mêmes quatre catégories d'alertes préexistantes, avec les mêmes nombres : aucun nouvel avertissement de sécurité signalé pour cette migration. Les références et limites de ces alertes figurent dans la section précédente. Aucun interrupteur, secret, fonction Edge ou compte Stripe modifié.
+
+Le dernier lot de contrôles Claude n'était pas encore dans origin/main lors de l'installation ; il ne modifie pas la migration appliquée. Les rapports de préparation conservent leurs références historiques et ne décrivent pas cet état après installation.

@@ -107,6 +107,21 @@ test('clôture manuelle des refus : contrôle administratif, audit et absence de
   await t.test('contrôle après déploiement en lecture seule',async()=>{
    await db.exec(await readFile(new URL('../checks/sitting-checkout-refusal-postflight.sql',import.meta.url),'utf8'));
   });
+  await t.test('contrôle après déploiement : incohérences détectées',async()=>{
+   const check=await readFile(new URL('../checks/sitting-checkout-refusal-postflight.sql',import.meta.url),'utf8');
+   const rejects=async pattern=>{try{await assert.rejects(db.exec(check),pattern);}finally{await db.exec('rollback');}};
+   const paid=await fixture(true);
+   assert.equal((await server('select record_sitting_payment($1) result',[JSON.stringify(paid.receipt)]))[0].result,'paid');
+   await db.exec(check);
+   await db.query("update sitting_payment_attempts set paid_at=paid_at+interval '1 second' where id=$1",[paid.a.saved.id]);
+   try{await rejects(/Paiement encaissé incohérent/);}
+   finally{await db.query("update sitting_payment_attempts set paid_at=paid_at-interval '1 second' where id=$1",[paid.a.saved.id]);}
+   const closed=(await db.query('select attempt_id,action from sitting_checkout_refusal_closures limit 1')).rows[0];
+   await db.query('update sitting_checkout_refusal_closures set action=$2 where attempt_id=$1',[closed.attempt_id,closed.action==='withdraw'?'decline':'withdraw']);
+   try{await rejects(/Clôture incohérente/);}
+   finally{await db.query('update sitting_checkout_refusal_closures set action=$2 where attempt_id=$1',[closed.attempt_id,closed.action]);}
+   await db.exec(check);
+  });
   await t.test('échec métier : audit et transitions annulés ensemble',async()=>{
    const f=await ready();
    await db.exec("create function refusal_fault() returns trigger language plpgsql as $$begin raise exception 'Échec simulé';end $$;create trigger refusal_fault before update on sitting_requests for each row execute function refusal_fault();");
