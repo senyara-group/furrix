@@ -1,0 +1,53 @@
+# Clôture exceptionnelle d'une création Checkout refusée
+
+## Périmètre et limite de confiance
+
+Procédure administrative manuelle, réservée au propriétaire SQL de la fonction. Ni les utilisateurs, ni les opérateurs depuis l'application, ni les fonctions Edge avec service_role ne peuvent l'exécuter. Le compte opérateur actif et sa session courante sont aussi contrôlés. Aucun nouveau rôle n'est attribué.
+
+Cette procédure **ne vérifie pas automatiquement les journaux Stripe**. Les attestations de revue et l'empreinte sont fournies par l'administrateur après vérification humaine. Un identifiant req_ ou une empreinte, seuls, ne prouvent pas l'absence de paiement. La fonction est inaccessible à l'API applicative précisément pour ne pas accepter ces déclarations d'un navigateur.
+
+Seul cas couvert : refus HTTP 400 invalid_request_error sur payment_method_types retiré par Stripe, avant création de session. Une erreur réseau, un délai dépassé, une erreur 5xx, une réponse de succès illisible, une erreur d'idempotence ou un historique partiellement inconnu imposent un rapprochement ; aucune clôture par cette procédure.
+
+Référence : [idempotence Stripe](https://docs.stripe.com/api/idempotent_requests). Stripe ne conserve pas de résultat idempotent quand la validation échoue avant l'exécution ; cela ne prouve pas qu'un autre appel de la même tentative a également échoué.
+
+## Vérifications préalables obligatoires
+
+1. Garder les créations et interventions de paiement de test désactivées. Ne pas couper la réception des événements signés tardifs.
+2. Dans le sandbox Furrix DEV uniquement, revoir **tous** les appels de création de la tentative, y compris les nouvelles tentatives et les appels avec la même clé. Vérifier le compte connecté, la clé furrix-sitting-checkout-v1- suivie de l'UUID, les métadonnées, le montant et l'échéance figés. Vérifier que le message dit bien que le paramètre n'est plus supporté, pas simplement qu'il est invalide pour une autre raison.
+3. Vérifier que tous les appels ont échoué avant création, qu'aucune session ni paiement n'a été créé et qu'aucune réponse ne reste inconnue. Vérifier aussi les sessions et paiements du compte connecté. Au moindre doute : arrêter et conserver le rapprochement.
+4. Conserver un relevé de revue dans un emplacement privé accessible à l'équipe habilitée, sans clés, liens Checkout ni coordonnées bancaires. Calculer son SHA-256 ; ne pas versionner le relevé dans Git. L'audit SQL conserve seulement cette empreinte et la référence de requête.
+5. Le propriétaire doit avoir demandé son retrait ou le gardien son refus par le parcours existant. Ne pas créer cette intention administrativement à sa place. L'intention pending/review doit préexister. La tentative doit avoir dépassé son échéance de plus de deux minutes ; ce délai seul ne constitue jamais une preuve.
+
+## Intervention SQL administrative
+
+Après fusion et application individuelle de la migration, appeler close_rejected_sitting_checkout avec : UUID de tentative, UUID de l'opérateur actif, UUID de sa session courante et un objet JSON contenant **exactement** ces dix champs :
+
+- request_id : référence Stripe req_ du refus vérifié ;
+- sha256 : empreinte hexadécimale de 64 caractères du relevé privé ;
+- http_status : nombre 400 ;
+- error_type : invalid_request_error ;
+- error_param : payment_method_types ;
+- reason : unsupported_payment_method_types ;
+- all_creation_requests_reviewed : booléen true, seulement après revue complète ;
+- no_session_created : booléen true, seulement après vérification ;
+- account : compte connecté correspondant à la tentative ;
+- idempotency_key : clé d'origine exacte.
+
+Exécuter d'abord l'appel dans une transaction terminée par ROLLBACK et vérifier le résultat closed, les états, l'audit et la notification. Réexécuter ensuite dans une transaction validée, uniquement après revue des résultats. Ne jamais modifier les lignes à la main ni désactiver les déclencheurs. Ne jamais utiliser db push.
+
+## Résultat attendu
+
+La tentative reste présente avec les mêmes identifiants, montants, commission et dates. Son état devient failed ; aucun faux succès ni fausse expiration de session. L'intention devient creation_rejected. La garde devient withdrawn ou declined selon l'intention et son auteur initiaux. L'audit conserve l'opérateur, la référence Stripe, l'empreinte, le motif, l'action et l'heure. Une notification métier habituelle est produite ; le rejeu strict ne la duplique pas.
+
+La fonction refuse toute session ou intention de paiement enregistrée, tout événement Stripe, tout paiement détecté, tout bail actif et toute modification des preuves lors d'un rejeu. Les verrous sont les mêmes que ceux de Checkout et de l'annulation. Un ancien retour réseau ne peut plus rattacher un lien après l'intention d'annulation. Les résolutions techniques encore pending mais sans bail actif sont conservées comme interrupted.
+
+## Premier essai de recette du 1er décembre
+
+L'ancien essai Toutou est un candidat à cette procédure, pas une clôture déjà réalisée. Refaire la revue complète de son historique et recueillir l'intention de retrait/refus avant toute intervention. Aucune donnée DEV n'est modifiée par ce développement. Le paiement réussi et l'essai d'annulation déjà validés restent indépendants.
+
+## Vérification après déploiement
+
+- Fonction invoker, search_path vide, exécution refusée à PUBLIC, anon, authenticated et service_role.
+- RLS sur sitting_checkout_refusal_closures ; aucune écriture applicative ; SELECT réservé au serveur pour le suivi.
+- Tous les paiements déjà encaissés restent inchangés.
+- Les cas incertains restent au rapprochement ; aucun classement automatique des codes 400 génériques.

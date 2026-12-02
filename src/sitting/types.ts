@@ -42,7 +42,7 @@ export type MySitting = {
   cancelled_by: string | null; cancel_note: string | null; responded_at: string | null; paid_at: string | null; created_at: string; updated_at: string;
   report_id: number | null; report_status: 'open' | 'reviewing' | 'closed' | null; report_at: string | null; sitter_photo: string | null;
   /** Absents sur un serveur ancien ; aucun identifiant ou lien Stripe dans cette projection. */
-  cancellation_status?: 'pending' | 'expired' | 'review' | null;
+  cancellation_status?: 'pending' | 'expired' | 'review' | 'creation_rejected' | null;
   cancellation_action?: 'withdraw' | 'decline' | null;
 };
 export type SittingThread = {

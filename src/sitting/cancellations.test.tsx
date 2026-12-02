@@ -99,3 +99,10 @@ it('le gardien ne peut pas relancer le retrait demandé par le propriétaire',()
  expect(screen.getByRole('button',{name:'Actualiser le suivi'})).toBeTruthy();
  expect(screen.queryByRole('button',{name:/Réessayer le/})).toBeNull();
 });
+
+it('la clôture administrative reste une demande retirée, sans paiement à reprendre',()=>{
+ render(<SittingView client={createFakeSupabase().client} s={sitting({status:'withdrawn',cancellation_status:'creation_rejected',cancellation_action:'withdraw'})} onChange={vi.fn()}/>);
+ expect(screen.queryByText('Vérification nécessaire')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Ne pas donner suite'})).toBeNull();
+ expect(screen.queryByRole('button',{name:/Payer|Reprendre le paiement/})).toBeNull();
+});
