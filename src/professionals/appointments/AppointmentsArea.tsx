@@ -15,6 +15,8 @@ import {
 import type { FurrixClient } from "../../services/supabaseClient";
 import type { PetRow } from "../../types/database";
 import { servicePrice } from "../types";
+import { CalendarButton, DirectionsLink } from "../../app/tools/DeviceActions";
+import { furrixLink } from "../../platform/deviceActions";
 import AppointmentRequest from "./Request";
 import { AppointmentChat } from "./Chat";
 import { SlotManager } from "./Slots";
@@ -193,6 +195,33 @@ export function AppointmentDetail({
           </Button>
         </Stack>
       </Card>
+      {item.status === "confirmed" &&
+        new Date(item.ends_at).getTime() > Date.now() && (
+          <div className="app-tools">
+            <CalendarButton
+              filename="furrix-rendez-vous"
+              event={{
+                uid: "rendez-vous-" + item.id,
+                title: pro
+                  ? `Rendez-vous : ${item.service_name} · ${item.owner_name || "un membre"}`
+                  : `Rendez-vous : ${item.service_name} · ${item.professional_name}`,
+                starts: item.starts_at,
+                ends: item.ends_at,
+                location: item.city,
+                description: pro
+                  ? "Rendez-vous confirmé dans Furrix."
+                  : "Rendez-vous confirmé dans Furrix. Seule la commune est indiquée : l’adresse exacte se confirme avec l’établissement.",
+                url: furrixLink(appointmentHref(item.id)),
+              }}
+            />
+            {!pro && (
+              <DirectionsLink
+                city={item.city}
+                detail="l’adresse exacte se confirme avec l’établissement, dans la conversation."
+              />
+            )}
+          </div>
+        )}
       {open && pro && (
         <Card>
           <Stack gap={3}>

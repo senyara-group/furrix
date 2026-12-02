@@ -13,6 +13,8 @@ import { createSittingRequest, UNAVAILABLE } from './service';
 import { capacityLabel, countUnits, kindLabel, missingDays, money, nameOf, outdoorLabel, period, price, serviceLabel, serviceShort, speciesPlural, unitLabel, units, weekdaysLabel } from './format';
 import { isoOf, type Criteria } from './Search';
 import type { SitterResult, SittingRequest, SittingService } from './types';
+import { DirectionsLink, ShareLinks } from '../app/tools/DeviceActions';
+import { furrixLink } from '../platform/deviceActions';
 
 /** « le samedi », « le samedi et le dimanche », « le lundi, le mardi et le mercredi » */
 const theDays = (days: string[]) => days.map((d) => `le ${d}`).join(', ').replace(/, (?=[^,]*$)/, ' et ');
@@ -84,6 +86,10 @@ export function SitterFiche({ client, sitter, service, starts, ends, onBack, onA
       <Stack gap={2}><Text variant="h2">Ce qui est vérifié</Text>
         <Note>Les informations de cette fiche sont déclarées par {name} et ne sont pas vérifiées par Furrix. La vérification d’identité arrivera avec le paiement.</Note></Stack>
       <Stack gap={2}><Text variant="h2">Avis</Text><Text variant="body">Pas encore d’avis.</Text></Stack>
+      <Stack gap={3}><Text variant="h2">Partager et s’y rendre</Text>
+        <ShareLinks title={`${name}, gardien sur Furrix`} url={furrixLink(gardeHref({ vue: 'fiche', gardien: sitter.sitter_id }))} label="Lien de la fiche" what="cette fiche" />
+        <DirectionsLink city={sitter.city} detail={`${name} ne communique jamais son adresse sur sa fiche : le lieu de la remise se convient ensemble, dans la conversation.`} />
+      </Stack>
     </DetailLayout>
   </section>;
 }

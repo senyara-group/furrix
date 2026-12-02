@@ -12,6 +12,8 @@ import { money, nameOf, period, phaseOf, price, serviceLabel, speciesLabel, stam
 import { SummaryCard } from './Sitter';
 import { chatHref, gardeHref } from './links';
 import type { MySitting, SittingReportCategory, SittingUpdate } from './types';
+import { CalendarButton, DirectionsLink } from '../app/tools/DeviceActions';
+import { furrixLink } from '../platform/deviceActions';
 
 const categories: Array<{ value: SittingReportCategory; label: string }> = [
   { value: 'sante', label: 'Santé ou blessure' }, { value: 'non_conforme', label: 'Garde non conforme' },
@@ -26,6 +28,22 @@ function Side({ client, s }: { client: FurrixClient; s: MySitting }) {
   const subtitle = s.role === 'owner' ? [s.sitter_kind === 'professionnel' ? 'Professionnel' : 'Particulier', s.sitter_city].filter(Boolean).join(' · ') : `Propriétaire de ${s.pet_name}`;
   const paid = s.status === 'confirmed' || s.status === 'cancelled';
   return <SummaryCard client={client} photo={s.role === 'owner' ? s.sitter_photo : null} name={name} subtitle={subtitle} service={s.service} starts={s.starts_at} ends={s.ends_at} petName={s.pet_name} unitPrice={s.unit_price_cents} count={s.units} paid={paid} />;
+}
+
+/** Garde réservée : l'ajouter à son agenda et, chez le gardien, ouvrir l'itinéraire vers sa commune. */
+function GardeTools({ s }: { s: MySitting }) {
+  const name = other(s), owner = s.role === 'owner';
+  const place = owner && s.service === 'chez_gardien' ? s.sitter_city : null;
+  return <div className="app-tools">
+    <CalendarButton filename="furrix-garde" event={{
+      uid: 'garde-' + s.id,
+      title: `Garde de ${s.pet_name} · ${serviceLabel[s.service]} · ${name}`,
+      starts: s.starts_at, ends: s.ends_at, location: place,
+      description: 'Garde réservée dans Furrix. Le lieu et l’heure de la remise se conviennent dans la conversation.',
+      url: furrixLink(gardeHref({ vue: 'suivi', demande: s.id })),
+    }} />
+    {place ? <DirectionsLink city={place} detail={`l’adresse de la remise se convient avec ${name}, dans la conversation.`} /> : null}
+  </div>;
 }
 
 function StepsCard({ phase, title = 'Où en est la garde' }: { phase: Phase; title?: string }) {
@@ -190,12 +208,13 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
       <Card><Stack gap={3}><Text variant="h2">Avant le départ</Text>
         <CheckList items={owner ? ['Convenez du lieu et de l’heure de la remise dans la conversation.', 'Pense à la laisse, à la nourriture et au carnet de santé.']
           : [`Convenez du lieu et de l’heure de la remise avec ${name}.`, `Pendant la garde, tu pourras donner des nouvelles de ${s.pet_name} ici.`]} /></Stack></Card>
+      <GardeTools s={s} />
       {report}
     </>;
     actions = <ActionBar>{write}<Button as="a" href={gardeHref({ vue: 'annuler', demande: s.id })} variant="danger">Annuler la réservation</Button></ActionBar>;
   } else if (phase === 'ongoing') {
     title = 'Garde en cours';
-    body = <><StepsCard phase={phase} />{report}<News client={client} s={s} canWrite={!owner} /></>;
+    body = <><StepsCard phase={phase} /><GardeTools s={s} />{report}<News client={client} s={s} canWrite={!owner} /></>;
     actions = <ActionBar>{write}{problem}</ActionBar>;
   } else if (phase === 'done') {
     title = 'Garde terminée';

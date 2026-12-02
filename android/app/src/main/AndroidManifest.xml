@@ -46,6 +46,14 @@
         </provider>
     </application>
 
+    <!-- Agenda : savoir si une application ouvre les fichiers .ics (Android 11 et plus). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="text/calendar" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
