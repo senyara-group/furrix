@@ -9,6 +9,7 @@
   --fx-z-sticky: 2;
   --fx-z-deck-top: 3;
   --fx-z-toast: 5;
+  --fx-z-modal: 1000;
   --fx-type-display: 800 36px/.98 var(--fx-font-display);
   --fx-type-display-size: 36px;
   --fx-type-display-ls: -.032em;

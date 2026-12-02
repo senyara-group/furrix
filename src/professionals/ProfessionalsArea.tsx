@@ -47,6 +47,8 @@ import {
   type Professional,
 } from "./types";
 import ProfessionalProfile from "./ProfessionalProfile";
+import { DirectionsLink, ShareLinks } from "../app/tools/DeviceActions";
+import { furrixLink } from "../platform/deviceActions";
 import AppointmentsArea from './appointments/AppointmentsArea';
 import { AvailableSlots } from './appointments/Slots';
 import { appointmentHref } from './appointments/types';
@@ -234,6 +236,21 @@ function ProfessionalDetail({
                 Aucune coordonnée professionnelle n’a encore été renseignée.
               </Note>
             )}
+            <DirectionsLink
+              city={profile.city}
+              detail="l’adresse exacte n’est pas publiée sur Furrix. Confirme-la avec l’établissement avant de partir."
+            />
+          </Stack>
+        </Card>
+        <Card>
+          <Stack gap={3}>
+            <h2>Partager cette fiche</h2>
+            <ShareLinks
+              title={`${profile.name} sur Furrix`}
+              url={furrixLink(professionalHref(profile.professional_id))}
+              label="Lien de la fiche"
+              what="cette fiche"
+            />
           </Stack>
         </Card>
         <AvailableSlots client={client} professional={id} owner={owner} />

@@ -108,6 +108,24 @@ export async function blockSittingContact(client: FurrixClient, other: string) {
 }
 
 /** Photo de gardien : déposée dans son dossier privé (<utilisateur>/gardien/), puis enregistrée ; l'ancienne est retirée. */
+/**
+ * Retire la photo de la fiche de gardien : la fiche revient à l'illustration par défaut.
+ * La base est modifiée d'abord ; un nettoyage incomplet ne remet pas la photo sur la fiche.
+ */
+export async function removeSitterPhoto(client: FurrixClient, userId: string): Promise<{ cleanupPending: boolean }> {
+  const { data: previous, error } = await client.rpc('set_sitter_photo', { p_path: null });
+  if (error) {
+    // Une réponse réseau perdue ne prouve pas que le retrait a échoué.
+    const check = await client.from('sitter_profiles').select('photo').eq('user_id', userId).maybeSingle();
+    if (!check.error && check.data && check.data.photo === null) return { cleanupPending: true };
+    throw toDataError(error);
+  }
+  if (previous) {
+    try { const result=await client.storage.from(PET_PHOTO_BUCKET).remove([previous]);return {cleanupPending:!!result.error}; }
+    catch { return {cleanupPending:true}; }
+  }
+  return {cleanupPending:false};
+}
 export async function setSitterPhoto(client: FurrixClient, userId: string, file: File | Blob): Promise<string> {
   const problem = validatePhotoFile(file);
   if (problem) throw new AppError('validation', problem);

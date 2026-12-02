@@ -106,6 +106,26 @@ it("une fiche indique le statut déclaré et ne promet pas de réservation", asy
   expect(link.getAttribute("href")).toBe("https://example.org/");
   expect(screen.queryByRole("button", { name: /réserver/i })).toBeNull();
 });
+it("une fiche publiée se partage et ouvre l’itinéraire vers sa commune, en le précisant", async () => {
+  window.history.replaceState(null, "", "/#/services?professionnel=" + professional.professional_id);
+  vi.spyOn(service, "getProfessional").mockResolvedValue(professional);
+  const share = vi.fn().mockRejectedValue(new DOMException("annulé", "AbortError"));
+  Object.defineProperty(navigator, "share", { configurable: true, value: share });
+  try {
+    render(<ProfessionalsArea client={createFakeSupabase().client} owner={owner} />);
+    await screen.findByRole("heading", { name: "Cabinet de test" });
+    expect(screen.getByRole("link", { name: "Itinéraire vers " + professional.city })).toBeTruthy();
+    expect(screen.getByText(/Seule la commune est connue/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Partager" }));
+    expect(await screen.findByText("Partage annulé : rien n’a été envoyé.")).toBeTruthy();
+    expect(share).toHaveBeenCalledWith({
+      title: "Cabinet de test sur Furrix",
+      url: "https://furrix.fr/#/services?professionnel=" + professional.professional_id,
+    });
+  } finally {
+    Reflect.deleteProperty(navigator, "share");
+  }
+});
 it("les liens de site refusent les protocoles actifs et les identifiants", () => {
   expect(safeWebsite("javascript:alert(1)")).toBeNull();
   expect(safeWebsite("https://name:pass@example.org")).toBeNull();

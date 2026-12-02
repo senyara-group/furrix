@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLeaveGuard } from "../app/tools/LeaveGuard";
 import {
   Alert,
   Button,
@@ -88,7 +89,9 @@ export default function ProfessionalProfile({
     [attempt, setAttempt] = useState(0),
     [busy, setBusy] = useState(false),
     [locating, setLocating] = useState(false),
-    [existing, setExisting] = useState(false);
+    [existing, setExisting] = useState(false),
+    [dirty, setDirty] = useState(false);
+  useLeaveGuard(dirty);
   const alive = useRef(true),
     operation = useRef(false),
     locVersion = useRef(0);
@@ -101,6 +104,7 @@ export default function ProfessionalProfile({
       .then((p) => {
         if (!current) return;
         setForm(p ? fromProfile(p) : { ...empty });
+        setDirty(false);
         setExisting(p !== null);
       })
       .catch(() => {
@@ -115,6 +119,7 @@ export default function ProfessionalProfile({
   const change = (next: Partial<Draft>) => {
     setForm((f) => (f ? { ...f, ...next } : f));
     setSaved(false);
+    setDirty(true);
   };
   const locate = async (gps = false) => {
     if (!form || locating) return;
@@ -208,7 +213,7 @@ export default function ProfessionalProfile({
         })),
         p_active: form.active,
       });
-      if (alive.current) { setSaved(true); setExisting(true); }
+      if (alive.current) { setSaved(true); setExisting(true); setDirty(false); }
     } catch {
       if (alive.current)
         setError(

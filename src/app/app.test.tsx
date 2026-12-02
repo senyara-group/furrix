@@ -53,7 +53,7 @@ describe('accueil et navigation', () => {
     fireEvent.click(within(tabs).getByRole('link', { name: 'Plus' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plus'));
     const more = screen.getByRole('navigation', { name: 'Plus de destinations' });
-    expect(within(more).getAllByRole('link').map((a) => a.textContent)).toEqual(['Accueil', 'Mes animaux', 'Mon compte', 'Animaux perdus', 'Notifications']);
+    expect(within(more).getAllByRole('link').map((a) => a.textContent)).toEqual(['Accueil', 'Mes animaux', 'Mon compte', 'Animaux perdus', 'Notifications', 'Aide']);
     fireEvent.click(within(more).getByRole('link', { name: 'Animaux perdus' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Animaux perdus'));
     expect(within(tabs).getByRole('link', { name: 'Plus' }).getAttribute('aria-current')).toBe('page');

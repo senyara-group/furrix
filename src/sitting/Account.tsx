@@ -8,12 +8,13 @@ import { approximateLocation, locateTown, LocationError, locationMessage } from 
 import { CityInput } from '../places/CityInput';
 import { cityLabel } from '../places/cities';
 import { decimalInput, digitsOnly, euroCents } from '../validation/numbers';
-import { listMySittings, listSittingThreads, mySitterProfile, saveSitterOffer, setSitterPhoto } from './service';
+import { listMySittings, listSittingThreads, mySitterProfile, removeSitterPhoto, saveSitterOffer, setSitterPhoto } from './service';
 import { usePetPhotoUrl } from '../meetings/usePetPhotoUrl';
 import { capacityLabel, dayLong, kindLabel, nameOf, outdoorLabel, phaseOf, SERVICES, serviceLabel, shortPeriod, speciesPlural, statusOf, unitLabel, WEEKDAYS } from './format';
 import { chatHref, gardeHref } from './links';
 import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
+import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -127,7 +128,9 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMessage, setPhotoMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
   const photoUrl = usePetPhotoUrl(client, photo);
+  useLeaveGuard(unsaved);
   useEffect(() => {
     let current = true; setLoadError(false);
     void mySitterProfile(client, userId).then((data) => {
@@ -162,6 +165,12 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
     setPhotoBusy(true); setPhotoMessage(null);
     try { setPhoto(await setSitterPhoto(client, userId, file)); setPhotoMessage({ ok: true, text: 'Photo enregistrée : elle s’affiche sur ta fiche.' }); }
     catch (e) { setPhotoMessage({ ok: false, text: e instanceof Error && e.message ? e.message : 'La photo n’a pas été enregistrée. Réessaie.' }); }
+    finally { setPhotoBusy(false); }
+  };
+  const remove = async () => {
+    setPhotoBusy(true); setPhotoMessage(null);
+    try { const result=await removeSitterPhoto(client, userId); setPhoto(null); setRemoving(false); setPhotoMessage({ ok: true, text: result.cleanupPending ? 'Photo retirée de ta fiche. Le nettoyage du fichier n’a pas pu être confirmé.' : 'Photo retirée : ta fiche affiche l’illustration par défaut.' }); }
+    catch { setRemoving(false); setPhotoMessage({ ok: false, text: 'Le retrait de la photo n’a pas pu être confirmé. Actualise ton profil avant de réessayer.' }); }
     finally { setPhotoBusy(false); }
   };
   const save = async () => {
@@ -222,6 +231,14 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
             <label className="gd-upload fx-btn fx-btn--out fx-btn--sm" aria-busy={photoBusy || undefined}>{photoBusy ? 'Envoi…' : photo ? 'Changer la photo' : 'Ajouter une photo'}
               <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Photo de ta fiche de gardien" disabled={photoBusy}
                 onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void upload(file); }} /></label>
+            {photo && !removing ? <Button variant="quiet" size="sm" disabled={photoBusy} onClick={() => { setRemoving(true); setPhotoMessage(null); }}>Retirer la photo</Button> : null}
+            {photo && removing ? <div className="gd-photoremove" role="group" aria-label="Retirer ta photo ?">
+              <p className="fx-t-body-sm" aria-live="polite"><b>Retirer ta photo ?</b> Ta fiche affichera l’illustration par défaut. Tu pourras en ajouter une autre.</p>
+              <Row gap={2}>
+                <Button variant="danger" size="sm" loading={photoBusy} onClick={() => { void remove(); }}>Oui, retirer</Button>
+                <Button variant="out" size="sm" disabled={photoBusy} onClick={() => setRemoving(false)}>Garder la photo</Button>
+              </Row>
+            </div> : null}
             <Text variant="body-sm">Toi, ton jardin, un animal que tu gardes… JPEG, PNG ou WebP, 5 Mo maximum. Visible seulement des membres connectés.</Text>
             {photoMessage ? <p role="status" className={photoMessage.ok ? 'fx-hint' : 'fx-field__error'}>{photoMessage.text}</p> : null}
           </div> : <Text variant="body-sm">Tu pourras ajouter ta photo juste après avoir publié ton profil.</Text>}
