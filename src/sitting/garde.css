@@ -313,3 +313,14 @@
 .gd-payout__head {
   justify-content: space-between;
 }
+
+/* Retrait de la photo de gardien : confirmation sur place. */
+.gd-photoremove {
+  display: grid;
+  gap: var(--fx-space-2);
+  padding: var(--fx-space-3);
+  border-radius: var(--fx-radius-md);
+  background: var(--fx-color-surface-sand);
+  max-width: 100%;
+}
+.gd-photoremove p { margin: 0; }

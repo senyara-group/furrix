@@ -189,3 +189,22 @@ it("l’annulation demande une confirmation explicite avant tout appel serveur",
     p_note: "Indisponible",
   });
 });
+it("rendez-vous confirmé à venir : agenda et itinéraire vers la commune ; rien tant qu’il n’est pas confirmé", async () => {
+  vi.spyOn(service, "listAppointments").mockResolvedValue([{ ...item, status: "confirmed" }]);
+  const view = render(<AppointmentDetail client={client} id={item.id} />);
+  expect(await screen.findByRole("button", { name: "Ajouter à mon agenda" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Itinéraire vers Lille" }).getAttribute("href")).toContain("destination=Lille");
+  expect(screen.getByText(/Seule la commune est connue/)).toBeTruthy();
+  view.unmount();
+  vi.spyOn(service, "listAppointments").mockResolvedValue([item]);
+  render(<AppointmentDetail client={client} id={item.id} />);
+  expect(await screen.findByText("Autre créneau proposé")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Ajouter à mon agenda" })).toBeNull();
+});
+it("côté établissement : l’agenda sans itinéraire vers sa propre commune", async () => {
+  vi.spyOn(service, "listAppointments").mockResolvedValue([{ ...item, role: "professional", status: "confirmed" }]);
+  vi.spyOn(service, "listSlots").mockResolvedValue([]);
+  render(<AppointmentDetail client={client} id={item.id} />);
+  expect(await screen.findByRole("button", { name: "Ajouter à mon agenda" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /Itinéraire/ })).toBeNull();
+});
