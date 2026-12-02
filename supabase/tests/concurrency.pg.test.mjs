@@ -337,6 +337,24 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
       assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'accepted');
       assert.equal((await admin.query('select count(*)::int n from sitting_checkout_refusal_closures where attempt_id=$1',[f.a.id])).rows[0].n,0);
     });
+    await t.test('suppression : une clôture prouvée en cours fait attendre la demande, qui voit l’état validé',async()=>{
+      const f=await refusalFixture();
+      const out=await race(f.operator,refusalSQL,f.args,'select request_account_deletion($1)',[f.d.u],f.operator,'transactionid','postgres','service_role');
+      assert.equal(out.first[0].result,'closed');assert.equal(out.next.ok,true);
+      assert.equal((await admin.query('select count(*)::int n from account_deletions where user_id=$1',[f.d.u])).rows[0].n,1);
+      assert.equal((await admin.query('select count(*)::int n from sitting_checkout_refusal_closures where attempt_id=$1',[f.a.id])).rows[0].n,1);
+    });
+    await t.test('suppression : un signal financier validé pendant l’anonymisation l’annule entièrement',async()=>{
+      const f=await refusalFixture();await admin.query(refusalSQL,f.args);
+      await admin.query('select request_account_deletion($1)',[f.d.u]);
+      const claim=uuid();await admin.query("update account_deletions set claim=$2,lease_until=now()+interval '5 minutes' where user_id=$1",[f.d.u,claim]);
+      // Producteur financier simulé : même verrou de profil que record_sitting_payment, puis trace Stripe contradictoire.
+      const signal="with l as (select id from profiles where id=$1 for share) insert into sitting_payment_events(event_id,attempt_id,stripe_account,event_type,result) select $2,$3,$4,'checkout.session.completed','review' from l";
+      const out=await race(f.d.u,signal,[f.d.u,'evt_'+uuid().replaceAll('-',''),f.a.id,f.a.stripe_account],'select clean_account_data($1,$2)',[f.d.u,claim],f.d.u,'transactionid','postgres','service_role');
+      assert.deepEqual(out.next,{ok:false,code:'23503'});
+      assert.equal((await admin.query('select cleaned_at from account_deletions where user_id=$1',[f.d.u])).rows[0].cleaned_at,null);
+      assert.notEqual((await admin.query('select name from profiles where id=$1',[f.d.u])).rows[0].name,'Compte supprimé');
+    });
     const resolutionFixture=async()=>{
       const f=await cancellationFixture(),operator=await deletionAccount(),operatorSession=uuid();
       await admin.query('insert into auth.sessions(id,user_id) values($1,$2)',[operatorSession,operator.u]);

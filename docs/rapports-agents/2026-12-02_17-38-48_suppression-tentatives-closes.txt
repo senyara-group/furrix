@@ -1,9 +1,114 @@
 FURRIX — RAPPORT DE MISSION
 
-Date et heure (Europe/Paris) : 2026-12-02 17:38:48 (début)
-Sujet / demande reçue : suppression de compte bloquée par des tentatives de paiement impayées et closes ; correction étroite, uniquement en local.
-État : en cours
+Date et heure (Europe/Paris) : début 2026-12-02 17:38:48, fin 2026-12-02 17:50 environ (horloge du conteneur)
+Sujet / demande reçue : la suppression de compte est bloquée par des tentatives de paiement impayées et closes. Correction étroite, développement et essais locaux uniquement.
+État : terminé pour le cas « refus certain » (clôture de la PR #84). Partiel pour les expirations coordonnées : la limite est documentée et leur blocage est volontairement maintenu (voir 2 et 5).
 
-NOTE DE PROGRESSION
-- 17:38 : branche claude/suppression-tentatives-closes créée depuis origin/main ce22db2 (PR #85).
-- Étape suivante : lecture des fonctions de suppression de compte, du worker et des gardes de paiement.
+1. CONTEXTE ET RÉFÉRENCES
+Chemin absolu du checkout : /home/user/furrix (conteneur cloud Claude Code dédié, éphémère)
+Branche : claude/suppression-tentatives-closes, créée depuis origin/main ce22db2 (merge de la PR #85)
+Commit de départ : ce22db2
+Commit(s) final(aux) :
+ - note de progression : commit « docs(rapports): note de progression suppression et tentatives closes » ;
+ - correction et rapport : dernier commit de la branche (voir git log origin/claude/suppression-tentatives-closes).
+Branche poussée / lien PR ou comparaison : branche poussée sur origin, aucune PR.
+ Comparaison : https://github.com/senyara-group/furrix/compare/main...claude/suppression-tentatives-closes
+État des fichiers locaux non committés : aucun après le dernier commit. Journaux et scripts hors dépôt (voir 6).
+Travail préexistant observé : checkout propre. Aucun fichier d'Alexis ni du lot feat/garde-diagnostic-paiements n'a été touché.
+
+2. RÉSULTAT CONCRET
+Problème traité (F4 de la revue précédente) :
+ - guard_checkout_account_deletion (20261201124622) refusait l'insertion dans account_deletions dès qu'une tentative existait ;
+ - account_deletion_blockers comptait toutes les tentatives dans la section 'paiement'.
+
+Reproduction locale (étape 1) : nouveau test supabase/tests/account-deletion-closed-payments.test.mjs, exécuté AVANT la nouvelle migration.
+ - Propriétaire dont la seule tentative est close par close_rejected_sitting_checkout (withdraw et decline) : diagnostic 'paiement'=1 et demande refusée (23503). Test 1 en échec, ce qui prouve le blocage.
+ - Comparaisons toutes bloquantes, avant comme après : paiement encaissé, création sans session incertaine (échéance dépassée, sans intention), annulation en cours (bail actif), review, expiration coordonnée (annulation expired, garde withdrawn).
+
+Analyse de garantie : quand l'état « clos » est-il réellement terminal ?
+ - Clôture « refus certain » (sitting_checkout_refusal_closures) : garantie établie, aucune écriture financière n'est plus possible en base.
+   - record_sitting_payment refuse toute tentative sans session (55P03) avant d'écrire ;
+   - attach_sitting_checkout est bloqué par le déclencheur d'annulation ;
+   - prepare_sitting_checkout, l'annulation et la résolution refusent une garde qui n'est plus 'accepted' ;
+   - guard_sitting_checkout_request interdit ensuite toute modification de la garde.
+   Le blocage est levé pour ce cas seulement.
+ - Expiration coordonnée (annulation expired, session existante) : garantie NON établie avec le modèle actuel.
+   - Un événement Stripe tardif « paid » reste enregistrable : le wrapper record_sitting_payment fait passer la tentative et l'annulation en review.
+   - Le worker efface l'identité Auth par l'API d'administration, hors transaction SQL. Un signal arrivé entre le dernier contrôle SQL et cet appel ne peut pas être empêché.
+   Stripe n'autorise pas le paiement d'une session expirée, mais la base ne le garantit pas. Le blocage est donc maintenu, et les tests l'attestent.
+
+Correction : nouvelle migration supabase/migrations/20261202164042_account_deletion_closed_payments.sql.
+ - sitting_attempt_closed_unpaid(attempt) : SECURITY DEFINER, search_path vide, retirée à PUBLIC, anon, authenticated et service_role. Vraie seulement si toutes ces conditions sont réunies :
+   - audit sitting_checkout_refusal_closures présent avec le motif unsupported_payment_method_types ;
+   - tentative failed, sans session, sans PaymentIntent, sans paid_at, sans bail ;
+   - annulation creation_rejected, sans bail, de même action que l'audit, et auteur conforme (propriétaire pour withdraw, gardien pour decline) ;
+   - garde withdrawn ou declined selon l'action, sans paid_at, avec les mêmes participants ;
+   - aucun événement Stripe ;
+   - aucune résolution pending ni payment_detected/in_progress.
+   Un état failed ou expired seul ne suffit jamais. Aucune recherche par métadonnées, aucune preuve inventée.
+ - account_open_payment_attempts(user) : nombre de tentatives qui bloquent encore. Mêmes droits fermés.
+ - guard_checkout_account_deletion : réécrite pour s'appuyer sur ce compte (contrôle réel lors de la demande). guard_stripe_account_deletion est inchangée : un compte Stripe gardien lié bloque toujours.
+ - account_deletion_blockers : même règle pour la section 'paiement' (compte Stripe lié + tentatives non closes). Diagnostic et contrôle réel sont cohérents ; libellé client inchangé (« Compte de paiement à clôturer avec l'équipe »).
+ - Worker : require_account_deletion_financially_clear(user), fermée à tous les rôles applicatifs, verrouille le profil FOR UPDATE (comme les producteurs financiers le prennent FOR SHARE) et refuse (23503) toute tentative non close ou tout compte Stripe lié. Elle est appelée :
+   a) par le déclencheur BEFORE UPDATE OF cleaned_at (account_deletion_financial_cleaning) : clean_account_data écrit cleaned_at en dernier dans la même transaction, donc l'anonymisation est entièrement annulée ;
+   b) par account_deletion_files : appelée avant chaque lot de suppression Storage et juste avant l'effacement d'identité Auth. Le worker (account-deletion/core.ts) l'appelle en boucle, puis eraseIdentity seulement quand elle renvoie une liste vide.
+   En cas de refus, le worker appelle finish(false) : la demande reste en reprise (retry 5 min) et rien d'irréversible n'est exécuté.
+ - Historique conservé : aucune suppression ni cascade sur les tentatives, annulations, audits, événements et résolutions. L'anonymisation prévue par clean_account_data est inchangée.
+ - Retour arrière : supabase/operations/rollback_account_deletion_closed_payments.sql. Il restaure exactement les fonctions précédentes (MD5 identiques, vérifié localement) ; c'est un état plus prudent.
+
+Fichiers modifiés (chemins et rôle) :
+ - supabase/migrations/20261202164042_account_deletion_closed_payments.sql : correction (nouvelle migration ; aucune migration appliquée n'est réécrite) ;
+ - supabase/operations/rollback_account_deletion_closed_payments.sql : retour arrière ;
+ - supabase/tests/account-deletion-closed-payments.test.mjs : 6 scénarios (cas autorisés, refusés, preuves contradictoires, worker, droits, autres blocages) ;
+ - supabase/tests/package.json : ajout du test à la suite ;
+ - supabase/tests/concurrency.pg.test.mjs : 2 scénarios de concurrence réelle ;
+ - docs/rapports-agents/2026-12-02_17-38-48_suppression-tentatives-closes.txt : ce rapport.
+Aucun changement côté client (src/), dans les fonctions Edge, les règles commerciales, les remboursements ou la clôture des comptes Stripe.
+Éléments volontairement laissés pour une autre mission : levée du blocage pour les expirations coordonnées (voir 5), test F5.
+
+3. CONTRÔLES EXÉCUTÉS
+ - Création de la migration : la commande « npx supabase@<version> migration new » a été REFUSÉE par le contrôle de permissions de la session cloud (téléchargement d'un outil). La CLI n'est pas installée (supabase/cli-version.txt indique 2.122.0). Fichier créé à la main au format de la CLI (horodatage UTC 20261202164042). À régénérer ou valider avec la CLI locale si vous le souhaitez.
+ - node --test account-deletion-closed-payments.test.mjs, migration retirée temporairement : 1 réussi, 6 échecs (reproduction du blocage). Avec la migration : code 0, 7/7 (6 scénarios + parent).
+ - npm --prefix supabase/tests test (PGlite, suite complète) : code 0, 266/266, y compris les tests existants de paiements, de suppression et de Stripe gardien.
+ - Concurrence sur un PostgreSQL 16 local jetable (port 55432, max_connections=400) : FURRIX_TEST_PG_URL=postgres://postgres@127.0.0.1:55432/postgres npm run test:pg → code 0, 46/46. Nouveaux scénarios :
+   - « une clôture prouvée en cours fait attendre la demande, qui voit l'état validé » (attente de verrou observée) ;
+   - « un signal financier validé pendant l'anonymisation l'annule entièrement » (refus 23503, cleaned_at nul, profil non anonymisé).
+   Contrôle négatif sans la migration : 43 réussis, les 2 nouveaux scénarios en échec.
+ - Retour arrière local (script hors dépôt) : migrations → retour arrière → MD5 des fonctions identiques à l'état précédent, déclencheur retiré, réapplication OK.
+ - npm run typecheck : code 0.
+ - npm test (Vitest, UTC) : code 1, 809/810. Le seul échec est F5 (src/sitting/availability.test.tsx:54, dépendant du fuseau, préexistant, hors de ce lot ; tâche séparée déjà proposée). TZ=Europe/Paris npm test : code 0, 810/810.
+ - npm run build : code 0.
+Vérifications web / Android / iOS : aucune (pas de changement d'interface).
+Contrôles non exécutés : aucun essai sur DEV (hors périmètre) ; pas de génération par la CLI (refusée, voir ci-dessus).
+
+4. OPÉRATIONS DISTANTES
+Migration : non effectuée.
+Déploiement : non effectué.
+Configuration : inchangée ; aucun interrupteur lu ni modifié.
+Données de test créées ou modifiées : aucune sur DEV ; uniquement des bases locales jetables.
+
+5. POINTS DE REVUE
+Risques ou limites :
+ - La levée repose sur l'attestation humaine de la PR #84 : la base ne voit pas une session Stripe que l'attestation aurait niée à tort. Un tel webhook serait refusé (55P03) et Stripe le relancerait, sans trace en base.
+ - Expirations coordonnées toujours bloquantes. Pour les lever, il faudrait un modèle qui garantisse qu'aucun signal financier ne puisse survenir après l'effacement Auth : par exemple faire passer l'effacement d'identité par une étape SQL verrouillée, ou faire basculer en revue d'équipe un événement reçu pour un compte supprimé. Décision produit nécessaire.
+ - Les demandes bloquées par le nouveau contrôle du worker restent en reprise toutes les 5 minutes, avec un compteur attempts croissant. C'est un cas normalement impossible (le contrôle d'acceptation le précède) ; à surveiller dans le suivi de la file.
+ - Pour le titulaire, un compte encore lié à Stripe ou une tentative ouverte s'affichent sous le même libellé 'paiement', comme avant.
+Dépendances / conflits possibles :
+ - nouvelle version de account_deletion_files et des deux fonctions de paiement-suppression : vérifier qu'aucune autre branche ne les redéfinit, en particulier feat/garde-diagnostic-paiements, non consultée ;
+ - ordre des migrations : 20261202164042 est postérieure à 20261202142831 ; la nouvelle migration s'applique donc après la clôture dont elle dépend.
+Décisions attendues :
+ 1. Accord pour une PR, puis pour l'application sur DEV (apply_migration du connecteur, sans db push), avec comparaison de version comme d'habitude.
+ 2. Traitement futur des expirations coordonnées (voir ci-dessus).
+
+6. REPRISE
+Prochaine étape précise : revue du code, puis PR si accord. Après autorisation d'installation :
+ - avant : list_migrations ; vérifier que la dernière version est 20261202142831 ; MD5 des fonctions guard_checkout_account_deletion, account_deletion_blockers et account_deletion_files égaux aux versions du dépôt ;
+ - application : apply_migration, nom account_deletion_closed_payments, contenu exact du fichier ;
+ - comparer la version attribuée et renommer le fichier si besoin, sans modifier le SQL ;
+ - après, en lecture seule :
+   - droits fermés sur sitting_attempt_closed_unpaid, account_open_payment_attempts et require_account_deletion_financially_clear ;
+   - déclencheur account_deletion_financial_cleaning présent ;
+   - account_open_payment_attempts reste > 0 pour les participants des 3 tentatives DEV existantes (aucune n'est close par refus certain).
+Actions utilisateur nécessaires : décisions 1 et 2 ci-dessus. Aucune n'a encore été prise.
+Services/processus laissés actifs (ceux de cette mission uniquement) : serveur PostgreSQL 16 local jetable dans le conteneur cloud (port 55432, /var/lib/postgresql/furrix-test). Il disparaîtra avec le conteneur.
+Fichiers locaux utiles (hors dépôt, éphémères) : /var/lib/postgresql/sql-del.log, pg-del.log, pg-del-neg.log, vt2.log, vt2p.log, build2.log ; scripts /var/lib/postgresql/scripts/rollback-local.mjs et postflight-local.mjs.
