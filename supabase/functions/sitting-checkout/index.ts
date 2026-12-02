@@ -1,3 +1,4 @@
+import { logPaymentStripeDiagnostic } from "../_shared/sitting-stripe-diagnostics.ts";
 // Import autonome et version figée, comme les fonctions Supabase déjà déployées.
 // deno-lint-ignore no-import-prefix
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
@@ -25,7 +26,11 @@ const admin = createClient(
   },
 );
 const stripe = stripeOnboarding(key);
-const checkout = sittingCheckout({ enabled, secret: key });
+const checkout = sittingCheckout({
+  enabled,
+  secret: key,
+  report: logPaymentStripeDiagnostic,
+});
 const handler = checkoutHandler({
   async verify(token) {
     const { data, error } = await admin.auth.getUser(token);

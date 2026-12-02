@@ -1,3 +1,4 @@
+import { logPaymentStripeDiagnostic } from "../_shared/sitting-stripe-diagnostics.ts";
 // Version figée et alignée sur les autres fonctions déployables.
 // deno-lint-ignore no-import-prefix
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
@@ -61,6 +62,10 @@ Deno.serve(cancellationHandler(
       if (error) throw Error("release");
     },
   },
-  sittingCheckoutExpiry({ enabled, secret: key }),
+  sittingCheckoutExpiry({
+    enabled,
+    secret: key,
+    report: logPaymentStripeDiagnostic,
+  }),
   enabled,
 ));

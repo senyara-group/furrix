@@ -1,3 +1,7 @@
+import {
+  paymentStripeCall,
+  type PaymentStripeReporter,
+} from "./sitting-stripe-diagnostics.ts";
 import type { SavedSittingCheckout } from "./sitting-checkout.ts";
 import {
   parseCommissionBasisPoints,
@@ -16,6 +20,7 @@ type InspectionOptions = {
   enabled: boolean;
   secret: string;
   transport?: typeof fetch;
+  report?: PaymentStripeReporter;
 };
 
 /**
@@ -76,27 +81,13 @@ function checkoutInspection(options: InspectionOptions, expireOpen: boolean) {
       Authorization: "Bearer " + options.secret,
       "Stripe-Version": "2026-11-18.endive",
     };
-    const call = async (
-      url: string,
-      init: RequestInit,
-    ): Promise<Record<string, unknown>> => {
-      try {
-        const response = await send(url, {
-          ...init,
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!response.ok) throw Error();
-        const value = await response.json();
-        if (!value || typeof value !== "object" || Array.isArray(value)) {
-          throw Error();
-        }
-        return value;
-      } catch {
-        throw Error("stripe_unavailable");
-      }
-    };
+    const call = paymentStripeCall(
+      (url, init) => send(url, { ...init, signal: AbortSignal.timeout(15000) }),
+      options.report,
+    );
     if (
-      (await call("https://api.stripe.com/v1/account", { headers })).id !==
+      (await call("platform", "https://api.stripe.com/v1/account", { headers }))
+        .id !==
         FURRIX_STRIPE_SANDBOX
     ) throw Error("wrong_sandbox");
     const base = "https://api.stripe.com/v1/checkout/sessions/" +
@@ -104,6 +95,7 @@ function checkoutInspection(options: InspectionOptions, expireOpen: boolean) {
     const connected = { ...headers, "Stripe-Account": saved.stripe_account };
     const inspect = async (): Promise<CheckoutExpiryResult | "open"> => {
       const s = await call(
+        "read_session",
         base + "?expand%5B0%5D=payment_intent.latest_charge",
         { headers: connected },
       );
@@ -186,7 +178,7 @@ function checkoutInspection(options: InspectionOptions, expireOpen: boolean) {
     if (!expireOpen) return before;
     if (before !== "open") return before;
     try {
-      await call(base + "/expire", {
+      await call("expire_session", base + "/expire", {
         method: "POST",
         headers: {
           ...connected,

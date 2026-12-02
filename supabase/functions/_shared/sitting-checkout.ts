@@ -1,4 +1,8 @@
 import {
+  paymentStripeCall,
+  type PaymentStripeReporter,
+} from "./sitting-stripe-diagnostics.ts";
+import {
   parseCommissionBasisPoints,
   type PaymentRequestSnapshot,
   sittingPaymentQuote,
@@ -24,7 +28,12 @@ const RETURN = "https://furrix.fr/#/garde?vue=mes-gardes";
  * Le futur appelant doit authentifier, contrôler la bêta et verrouiller/persister la tentative.
  */
 export function sittingCheckout(
-  options: { enabled: boolean; secret: string; transport?: typeof fetch },
+  options: {
+    enabled: boolean;
+    secret: string;
+    transport?: typeof fetch;
+    report?: PaymentStripeReporter;
+  },
 ) {
   const send = options.transport ?? fetch;
   return {
@@ -59,32 +68,16 @@ export function sittingCheckout(
         Authorization: "Bearer " + options.secret,
         "Stripe-Version": API_VERSION,
       };
-      const read = async (
-        response: Response,
-      ): Promise<Record<string, unknown>> => {
-        if (!response.ok) throw Error("stripe_unavailable");
-        try {
-          const value: unknown = await response.json();
-          if (!value || typeof value !== "object" || Array.isArray(value)) {
-            throw Error();
-          }
-          return value as Record<string, unknown>;
-        } catch {
-          throw Error("stripe_unavailable");
-        }
-      };
-      const call = async (url: string, init: RequestInit) => {
-        try {
-          return await read(await send(url, init));
-        } catch {
-          throw Error("stripe_unavailable");
-        }
-      };
+      const call = paymentStripeCall(send, options.report);
       // Ne pas envoyer Stripe-Account ici : vérifier la plateforme qui possède la clé, pas le gardien.
-      const platform = await call("https://api.stripe.com/v1/account", {
-        headers,
-        signal: AbortSignal.timeout(15000),
-      });
+      const platform = await call(
+        "platform",
+        "https://api.stripe.com/v1/account",
+        {
+          headers,
+          signal: AbortSignal.timeout(15000),
+        },
+      );
       if (platform.id !== FURRIX_STRIPE_SANDBOX) throw Error("wrong_sandbox");
       const body = new URLSearchParams({
         mode: "payment",
@@ -108,23 +101,28 @@ export function sittingCheckout(
         success_url: RETURN + "&paiement=retour",
         cancel_url: RETURN + "&paiement=interrompu",
       });
-      const result = await call("https://api.stripe.com/v1/checkout/sessions", {
-        method: "POST",
-        headers: {
-          ...headers,
-          "Stripe-Account": saved.stripe_account,
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Idempotency-Key": "furrix-sitting-checkout-v1-" + saved.id,
+      const result = await call(
+        "create_session",
+        "https://api.stripe.com/v1/checkout/sessions",
+        {
+          method: "POST",
+          headers: {
+            ...headers,
+            "Stripe-Account": saved.stripe_account,
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Idempotency-Key": "furrix-sitting-checkout-v1-" + saved.id,
+          },
+          body: body.toString(),
+          signal: AbortSignal.timeout(15000),
         },
-        body: body.toString(),
-        signal: AbortSignal.timeout(15000),
-      });
+      );
       if (
         result.livemode !== false || typeof result.id !== "string" ||
         !/^cs_test_[A-Za-z0-9]+$/.test(result.id) ||
         result.mode !== "payment" || result.currency !== quote.currency ||
         result.amount_total !== quote.amount_cents ||
-        result.client_reference_id !== saved.id || result.expires_at !== expires ||
+        result.client_reference_id !== saved.id ||
+        result.expires_at !== expires ||
         !Array.isArray(result.payment_method_types) ||
         result.payment_method_types.length !== 1 ||
         result.payment_method_types[0] !== "card"

@@ -1,27 +1,33 @@
+import {
+  paymentStripeCall,
+  type PaymentStripeReporter,
+} from "../_shared/sitting-stripe-diagnostics.ts";
 import type { PaymentEvent, PaymentReceipt } from "./core.ts";
 import { FURRIX_STRIPE_SANDBOX } from "../sitter-stripe-onboarding/stripe.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Relecture du paiement sur le compte Connect indiqué par l'événement signé, jamais sur la plateforme. */
-export function paymentReceiptReader(key: string, send: typeof fetch = fetch) {
+export function paymentReceiptReader(
+  key: string,
+  send: typeof fetch = fetch,
+  report?: PaymentStripeReporter,
+) {
   const read = async (
     url: string,
     account?: string,
   ): Promise<Record<string, unknown>> => {
     if (!/^sk_test_[A-Za-z0-9]+$/.test(key)) throw Error("test_key_required");
-    const response = await send(url, {
-      headers: {
-        Authorization: "Bearer " + key,
-        "Stripe-Version": "2026-11-18.endive",
-        ...(account ? { "Stripe-Account": account } : {}),
+    return await paymentStripeCall(send, report)(
+      account ? "read_session" : "platform",
+      url,
+      {
+        headers: {
+          Authorization: "Bearer " + key,
+          "Stripe-Version": "2026-11-18.endive",
+          ...(account ? { "Stripe-Account": account } : {}),
+        },
+        signal: AbortSignal.timeout(15000),
       },
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) throw Error("stripe_unavailable");
-    const value = await response.json();
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      throw Error("invalid_response");
-    }
-    return value;
+    );
   };
   return async (event: PaymentEvent): Promise<PaymentReceipt | null> => {
     if (
