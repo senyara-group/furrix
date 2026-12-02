@@ -169,8 +169,8 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   };
   const remove = async () => {
     setPhotoBusy(true); setPhotoMessage(null);
-    try { await removeSitterPhoto(client, userId); setPhoto(null); setRemoving(false); setPhotoMessage({ ok: true, text: 'Photo retirée : ta fiche affiche l’illustration par défaut.' }); }
-    catch { setRemoving(false); setPhotoMessage({ ok: false, text: 'La photo n’a pas été retirée : elle reste sur ta fiche. Réessaie.' }); }
+    try { const result=await removeSitterPhoto(client, userId); setPhoto(null); setRemoving(false); setPhotoMessage({ ok: true, text: result.cleanupPending ? 'Photo retirée de ta fiche. Le nettoyage du fichier n’a pas pu être confirmé.' : 'Photo retirée : ta fiche affiche l’illustration par défaut.' }); }
+    catch { setRemoving(false); setPhotoMessage({ ok: false, text: 'Le retrait de la photo n’a pas pu être confirmé. Actualise ton profil avant de réessayer.' }); }
     finally { setPhotoBusy(false); }
   };
   const save = async () => {

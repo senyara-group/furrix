@@ -21,7 +21,7 @@ export function CalendarButton({ event, filename }: { event: CalendarEvent; file
     try {
       const result = await addToCalendar(event, filename);
       if (!alive.current) return;
-      setState(result === 'cancelled' ? { ok: true, text: 'Ajout à l’agenda annulé.' }
+      setState(result === 'unavailable' ? { ok:false,text:'L’ajout à l’agenda n’est pas disponible dans cette version sur ton appareil. Note les horaires affichés.' } : result === 'cancelled' ? { ok: true, text: 'Ajout à l’agenda annulé.' }
         : result === 'downloaded' ? { ok: true, text: 'Fichier d’agenda téléchargé : ouvre-le pour ajouter l’événement à ton agenda.' }
         : result === 'opened' ? { ok: true, text: 'Choisis ton agenda pour enregistrer l’événement.' }
         : { ok: true, text: 'Choisis ton agenda dans le partage pour enregistrer l’événement.' });

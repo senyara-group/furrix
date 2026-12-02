@@ -84,7 +84,7 @@ describe('retrait de la photo : service', () => {
     await expect(service.removeSitterPhoto(fake.client, me)).rejects.toBeTruthy();
     expect(fake.bucket.remove).not.toHaveBeenCalled();
     fake.respond({ data: { photo: null }, error: null });
-    await expect(service.removeSitterPhoto(fake.client, me)).resolves.toBeUndefined();
+    await expect(service.removeSitterPhoto(fake.client, me)).resolves.toEqual({cleanupPending:true});
   });
 });
 
@@ -93,7 +93,7 @@ describe('profil de gardien', () => {
 
   it('retire la photo après confirmation et revient à l’illustration par défaut', async () => {
     loaded();
-    const remove = vi.spyOn(service, 'removeSitterPhoto').mockResolvedValue();
+    const remove = vi.spyOn(service, 'removeSitterPhoto').mockResolvedValue({cleanupPending:false});
     open('#/garde?vue=profil');
     fireEvent.click(await screen.findByRole('button', { name: 'Retirer la photo' }));
     expect(remove).not.toHaveBeenCalled();
@@ -108,13 +108,19 @@ describe('profil de gardien', () => {
     expect(screen.queryByRole('button', { name: 'Retirer la photo' })).toBeNull();
   });
 
+  it('un nettoyage différé retire bien la photo affichée sans promettre son effacement du stockage',async()=>{
+    loaded();vi.spyOn(service,'removeSitterPhoto').mockResolvedValue({cleanupPending:true});open('#/garde?vue=profil');
+    fireEvent.click(await screen.findByRole('button',{name:'Retirer la photo'}));fireEvent.click(screen.getByRole('button',{name:'Oui, retirer'}));
+    expect(await screen.findByText('Photo retirée de ta fiche. Le nettoyage du fichier n’a pas pu être confirmé.')).toBeTruthy();
+    expect(screen.getByRole('img',{name:'Pas encore de photo'})).toBeTruthy();
+  });
   it('garde la photo si le retrait échoue', async () => {
     loaded();
     vi.spyOn(service, 'removeSitterPhoto').mockRejectedValue(new Error('réseau'));
     open('#/garde?vue=profil');
     fireEvent.click(await screen.findByRole('button', { name: 'Retirer la photo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Oui, retirer' }));
-    expect(await screen.findByText('La photo n’a pas été retirée : elle reste sur ta fiche. Réessaie.')).toBeTruthy();
+    expect(await screen.findByText('Le retrait de la photo n’a pas pu être confirmé. Actualise ton profil avant de réessayer.')).toBeTruthy();
     expect(screen.getByText('Changer la photo')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retirer la photo' })).toBeTruthy();
   });
@@ -132,4 +138,9 @@ describe('profil de gardien', () => {
     expect(window.location.hash).toBe('#/garde?vue=profil');
     expect((screen.getByLabelText(/Présentation/) as HTMLTextAreaElement).value).toBe('Une nouvelle présentation, pas encore enregistrée.');
   });
+});
+
+it('une erreur Storage renvoyée sans exception laisse le nettoyage explicitement non confirmé',async()=>{
+ const fake=createFakeSupabase();fake.raw.rpc.mockResolvedValueOnce({data:me+'/gardien/photo.jpg',error:null});fake.bucket.remove.mockResolvedValueOnce({data:[],error:{message:'Refus'}});
+ await expect(service.removeSitterPhoto(fake.client,me)).resolves.toEqual({cleanupPending:true});
 });

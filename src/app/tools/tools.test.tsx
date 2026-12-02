@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CalendarButton, DirectionsLink, ShareLinks } from './DeviceActions';
 import { HelpPage, topics } from './Help';
@@ -36,6 +36,10 @@ describe('agenda', () => {
     expect(ics.endsWith('END:VCALENDAR\r\n')).toBe(true);
   });
 
+  it('échappe aussi un retour chariot isolé dans un titre',()=>{
+    const ics=icsFile({...event,title:'Première ligne\rSeconde ligne'});
+    expect(ics).toContain('SUMMARY:Première ligne\\nSeconde ligne\r\n');
+  });
   it('télécharge le fichier sur le web et le dit', async () => {
     const created = vi.fn(() => 'blob:agenda');
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() });
@@ -108,7 +112,7 @@ describe('sortie d’un formulaire modifié', () => {
   function App() {
     const [route, setRoute] = useState(window.location.hash);
     // Le routeur de l'application écoute aussi les changements d'adresse.
-    useState(() => window.addEventListener('hashchange', () => setRoute(window.location.hash)));
+    useEffect(() => { const read=()=>setRoute(window.location.hash);window.addEventListener('hashchange',read);return()=>window.removeEventListener('hashchange',read); },[]);
     return <><LeaveGuardHost />{route === '#/compte' ? <Form /> : <p>Accueil</p>}</>;
   }
   const go = (hash: string) => act(() => {

@@ -20,7 +20,7 @@ const iosDevice = () =>
 /* ---------- Agenda (.ics) ---------- */
 
 export type CalendarEvent = {
-  /** Identifiant stable : un second export met à jour l'événement au lieu de le dupliquer. */
+  /** Identifiant stable du fichier ; le comportement d’import dépend de l’agenda. */
   uid: string;
   title: string;
   starts: string;
@@ -31,7 +31,7 @@ export type CalendarEvent = {
 };
 
 const utc = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-const escapeText = (v: string) => v.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+const escapeText = (v: string) => v.replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/([,;])/g, '\\$1');
 /** Lignes de 75 octets au plus (RFC 5545), sans couper un caractère. */
 function fold(line: string) {
   const out: string[] = [];
@@ -63,7 +63,7 @@ export function icsFile(event: CalendarEvent, now = new Date()) {
   return lines.map(fold).join('\r\n') + '\r\n';
 }
 
-export type CalendarResult = 'downloaded' | 'opened' | 'shared' | 'cancelled';
+export type CalendarResult = 'downloaded' | 'opened' | 'shared' | 'cancelled' | 'unavailable';
 
 /**
  * Web : téléchargement du fichier .ics (l'agenda de l'ordinateur ou du téléphone l'ouvre).
@@ -76,12 +76,14 @@ export async function addToCalendar(event: CalendarEvent, filename: string): Pro
     await device().openCalendar({ ics, filename: name, title: event.title, begin: Date.parse(event.starts), end: Date.parse(event.ends), location: event.location ?? undefined });
     return 'opened';
   }
-  if (Capacitor.isNativePlatform() && typeof File !== 'undefined') {
+  if (Capacitor.isNativePlatform()) {
+    if (typeof File === 'undefined') return 'unavailable';
     const file = new File([ics], name, { type: 'text/calendar' });
-    if (navigator.canShare?.({ files: [file] })) {
+    if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], title: event.title }); return 'shared'; }
       catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled'; throw e; }
     }
+    return 'unavailable';
   }
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
   try {
