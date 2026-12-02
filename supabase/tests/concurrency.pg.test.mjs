@@ -308,6 +308,35 @@ test('rencontres : concurrence sur plusieurs sessions PostgreSQL', { skip: url ?
       assert.equal(out.first[0].result,'done');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'done');
       assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'withdrawn');
     });
+    const refusalFixture=async()=>{
+      const f=await checkoutFixture(),claim=(await admin.query(checkoutSQL,f.args)).rows[0].result;
+      await admin.query('select release_sitting_checkout($1,$2)',[claim.saved.id,claim.claim]);
+      const c=(await admin.query(cancelSQL,[f.r.id,f.d.u,f.sid,'withdraw'])).rows[0].result;
+      await admin.query("select finish_sitting_checkout_cancellation($1,$2,'reconciliation_required')",[claim.saved.id,c.claim]);
+      await admin.query('update sitting_payment_attempts set prepared_at=prepared_at-7200,expires_at=expires_at-7200 where id=$1',[claim.saved.id]);
+      const operator=await deletionAccount(),operatorSession=uuid();
+      await admin.query('insert into auth.sessions(id,user_id) values($1,$2)',[operatorSession,operator.u]);
+      await admin.query('insert into sitting_payment_operators(user_id,active) values($1,true)',[operator.u]);
+      const proof={request_id:'req_'+uuid().replaceAll('-',''),sha256:'a'.repeat(64),http_status:400,error_type:'invalid_request_error',
+       error_param:'payment_method_types',reason:'unsupported_payment_method_types',all_creation_requests_reviewed:true,no_session_created:true,
+       account:claim.saved.stripe_account,idempotency_key:'furrix-sitting-checkout-v1-'+claim.saved.id};
+      return {...f,a:claim.saved,operator:operator.u,args:[claim.saved.id,operator.u,operatorSession,JSON.stringify(proof)]};
+    };
+    const refusalSQL='select close_rejected_sitting_checkout($1,$2,$3,$4) result';
+    await t.test('refus certain : deux interventions concurrentes, une seule clôture auditée',async()=>{
+      const f=await refusalFixture();
+      const out=await race(f.operator,refusalSQL,f.args,refusalSQL,f.args,f.operator,'advisory','postgres','postgres');
+      assert.equal(out.first[0].result,'closed');assert.equal(out.next.ok,true);assert.equal(out.next.rows[0].result,'closed');
+      assert.equal((await admin.query('select count(*)::int n from sitting_checkout_refusal_closures where attempt_id=$1',[f.a.id])).rows[0].n,1);
+      assert.equal((await admin.query("select count(*)::int n from app_notifications where target_id=$1 and kind='sitting_withdrawn'",[f.r.id])).rows[0].n,1);
+    });
+    await t.test('refus certain : révocation concurrente de l’opérateur interdit la clôture',async()=>{
+      const f=await refusalFixture();
+      const out=await race(f.operator,'update sitting_payment_operators set active=false where user_id=$1',[f.operator],refusalSQL,f.args,f.operator,'transactionid','postgres','postgres');
+      assert.deepEqual(out.next,{ok:false,code:'42501'});
+      assert.equal((await admin.query('select status from sitting_requests where id=$1',[f.r.id])).rows[0].status,'accepted');
+      assert.equal((await admin.query('select count(*)::int n from sitting_checkout_refusal_closures where attempt_id=$1',[f.a.id])).rows[0].n,0);
+    });
     const resolutionFixture=async()=>{
       const f=await cancellationFixture(),operator=await deletionAccount(),operatorSession=uuid();
       await admin.query('insert into auth.sessions(id,user_id) values($1,$2)',[operatorSession,operator.u]);
