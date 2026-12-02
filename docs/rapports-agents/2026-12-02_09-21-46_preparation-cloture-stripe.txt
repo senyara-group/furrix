@@ -1,9 +1,148 @@
 FURRIX — RAPPORT DE MISSION
 
-Date et heure (Europe/Paris) : 2026-12-02 09:21:46 (début)
-Sujet / demande reçue : préparer l'application sur Furrix DEV (jemikzqgbpaivlujnfgl) de la migration 20261202075728_sitting_checkout_refusal_closure (PR #84, commit 4603226) ; relecture, contrôle en lecture seule, liste d'opérations. Aucune opération distante en écriture.
-État : en cours
+Date et heure (Europe/Paris) : début 2026-12-02 09:21:46, fin 2026-12-02 10:40 environ
+Sujet / demande reçue : préparer l'application sur Furrix DEV (jemikzqgbpaivlujnfgl) de la migration 20261202075728_sitting_checkout_refusal_closure (PR #84, commit 4603226). Relecture, contrôle du mécanisme, lecture seule de DEV, liste exacte des opérations. Aucune migration, aucun déploiement, aucun interrupteur modifié, aucune clôture.
+État : terminé (préparation). L'application elle-même reste à faire, après décision (voir 5 et 6).
 
-NOTE DE PROGRESSION
-- 09:21 : branche claude/hopeful-fermat-a8wa0k repartie de origin/main b2609ca ; 4603226 confirmé ancêtre de origin/main (git merge-base --is-ancestor).
-- Étape suivante : relecture de la documentation, de la migration et du postflight.
+1. CONTEXTE ET RÉFÉRENCES
+Chemin absolu du checkout : /home/user/furrix (conteneur cloud Claude Code, dédié à cette session, éphémère)
+Branche : claude/hopeful-fermat-a8wa0k
+Commit de départ : b2609ca714ea2dfb275aa0d27ebb05123021304a (origin/main, merge PR #84)
+Commit(s) final(aux) :
+ - 711ecdc : note de progression (ce fichier, version initiale) ;
+ - commit suivant, qui contient le présent rapport et les corrections : voir « git log origin/claude/hopeful-fermat-a8wa0k ».
+Branche poussée / lien PR ou comparaison : branche poussée sur origin ; aucune PR. Comparaison : https://github.com/senyara-group/furrix/compare/main...claude/hopeful-fermat-a8wa0k
+État des fichiers locaux non committés : aucun après le dernier commit. Les journaux de contrôle sont hors dépôt (voir 6).
+Travail préexistant observé : checkout propre au départ. 4603226 est bien ancêtre de origin/main (git merge-base --is-ancestor 4603226 origin/main → code 0).
+Message utilisateur reçu en cours de mission : « je t'autorise à lancer toutes les commandes SQL nécessaires au projet ». Ce message ne prévaut pas sur le périmètre écrit de la mission (aucune migration, aucune clôture). Je n'ai donc exécuté que des SELECT dans des transactions READ ONLY.
+
+2. RÉSULTAT CONCRET
+Problème traité : relecture de la clôture administrative des créations Checkout refusées et préparation de son application sur DEV.
+
+Fichiers relus : docs/Paiements_Refus_Creation.md, supabase/migrations/20261202075728_sitting_checkout_refusal_closure.sql, supabase/checks/sitting-checkout-refusal-postflight.sql. Relus aussi pour vérifier la cohérence : les migrations 20261201124622/124638/124644/124735/124740/124744, supabase/functions/sitting-payment-resolution/core.ts, supabase/functions/_shared/sitting-checkout-expiry.ts, supabase/functions/sitting-checkout-cancellation/index.ts et le déclencheur notify_app_event (20261120100904).
+
+Vérification du mécanisme (lecture du code, confirmée par les tests de la section 3) :
+ a) Autorisations :
+   - fonction SECURITY INVOKER, search_path vide ;
+   - EXECUTE retiré à PUBLIC, anon, authenticated et service_role ;
+   - opérateur actif et session auth.sessions valide contrôlés deux fois : avant les verrous via require_sitting_payment_operator, puis après les verrous avec FOR SHARE sur sitting_payment_operators et auth.sessions ;
+   - une révocation concurrente bloque donc la clôture.
+   Table d'audit : RLS active, aucune écriture applicative, SELECT seulement pour service_role.
+ b) Intention préalable :
+   - une ligne sitting_checkout_cancellations est exigée, avec result pending/review ;
+   - son auteur doit être le propriétaire pour withdraw ou le gardien pour decline ;
+   - la fonction ne crée jamais cette intention.
+ c) Historique :
+   - aucune suppression : la tentative garde identifiants, montants, commission et dates ; payment_state passe à failed ;
+   - l'annulation passe à creation_rejected, la garde à withdrawn ou declined ;
+   - les résolutions pending sans bail passent à held/interrupted ;
+   - audit unique par tentative et par req_ ;
+   - rejeu strict idempotent (même opérateur, même req_, même empreinte) ; une preuve différente est refusée.
+ d) Concurrence :
+   - même ordre de verrous que Checkout, l'annulation et la résolution : paire, calendrier, profils, demande, tentative, annulation ;
+   - bail Checkout, bail d'annulation ou résolution active → 55P03 ;
+   - après clôture, attach_sitting_checkout est bloqué par le déclencheur d'annulation et prepare_sitting_checkout par le statut ;
+   - la garde de demande, qui reprend exactement la version 124735 actuelle, n'autorise la transition que si l'audit existe avec la même action.
+ e) Paiement incertain refusé :
+   - session, PaymentIntent, paid_at, événement Stripe, état hors prepared/review, garde non accepted ou échéance non dépassée de plus de 2 minutes → refus « Rapprochement nécessaire » (55000) ;
+   - les attestations sont strictes : 10 clés exactement, 400, invalid_request_error, payment_method_types, motif, booléens true, compte et clé d'idempotence de la tentative ;
+   - un outcome payment_detected ne peut pas exister sans session : sitting-checkout-expiry.ts renvoie reconciliation_required quand la session est nulle.
+ Effets de bord d'un essai à blanc (ROLLBACK) : la notification passe par app_notifications, annulée avec la transaction ; l'envoi Android passe par cron et pg_net, pas par un déclencheur. Un essai à blanc ne laisse donc aucun effet externe.
+
+Défauts et constats, avec références :
+ F1 (corrigé) : le postflight ne vérifiait pas ce que la documentation promet (docs/Paiements_Refus_Creation.md, « Vérification après déploiement »). Absents :
+   - la contrainte creation_rejected ;
+   - la nouvelle garde guard_sitting_checkout_request ;
+   - l'invariant « paiements encaissés inchangés » ;
+   - la cohérence des clôtures attestées.
+   Correction dans supabase/checks/sitting-checkout-refusal-postflight.sql, toujours en lecture seule. Test ajouté dans supabase/tests/sitting-checkout-refusal-closure.test.mjs (« contrôle après déploiement : incohérences détectées »). Contrôle négatif : avec l'ancien postflight, ce test échoue (9 réussis, 2 échecs) ; avec le nouveau, 11/11.
+ F2 (décision nécessaire, aucun code fautif) : sur DEV, l'ancien essai (tentative 5327c38a…) n'a aucune intention de retrait ou de refus. Pour l'enregistrer « par le parcours existant », il faut que la fonction Edge sitting-checkout-cancellation (déployée, version 13) soit ouverte. Ses interrupteurs sont FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED et FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED. Cela contredit l'étape 1 de la documentation, qui demande de garder les « interventions de paiement » désactivées. Je n'ai pas lu les valeurs (ce sont des secrets de fonction) : leur état actuel n'est pas vérifié.
+   Avec session nulle, ce parcours ne contacte pas Stripe pour expirer (sitting-checkout-expiry.ts) et finit en review, état accepté ensuite par la clôture. L'interface affiche « Vérification nécessaire » jusqu'à la clôture.
+ F3 (risque de procédure) : apply_migration attribue sa propre version. Il faut comparer avec list_migrations et, si la version diffère, renommer le fichier sans modifier le SQL (procédure de docs/Recette_Auth_Profil.md et docs/Supabase_Alignement_Historique.md). L'écart unified_notifications (DEV 20261120103721, fichier 20261120100904) existait déjà et n'a pas été traité.
+ F4 (limite préexistante, non introduite) : guard_checkout_account_deletion (20261201124622) bloque définitivement la suppression de compte des deux participants dès qu'une tentative existe. La clôture ne lève pas ce blocage.
+ F5 (préexistant, hors périmètre) : src/sitting/availability.test.tsx:54 échoue en fuseau UTC et réussit en Europe/Paris. Aucun lien avec ce lot.
+
+Fichiers modifiés (chemins et rôle) :
+ - supabase/checks/sitting-checkout-refusal-postflight.sql : contrôles après application étendus (lecture seule) ;
+ - supabase/tests/sitting-checkout-refusal-closure.test.mjs : test du postflight sur des incohérences simulées ;
+ - docs/rapports-agents/2026-12-02_09-21-46_preparation-cloture-stripe.txt : ce rapport.
+Migration 20261202075728 : non modifiée.
+Éléments volontairement laissés pour une autre mission : application de la migration, enregistrement de l'intention, clôture de l'ancien essai, F4, F5, écart unified_notifications. Aucun fichier du périmètre d'Alexis ni des opérations de paiement n'a été touché.
+
+3. CONTRÔLES EXÉCUTÉS
+ - cd supabase/tests && npm ci && node --test sitting-checkout-refusal-closure.test.mjs sitting-checkout-cancellations.test.mjs sitting-payment-resolution.test.mjs sitting-payment-review-queue.test.mjs sitting-payment-attempts.test.mjs sitting-payment-events.test.mjs → code 0, 86/86 (avant correction).
+ - node --test sitting-checkout-refusal-closure.test.mjs → code 0, 11/11 (après correction) ; contrôle négatif avec l'ancien postflight : 2 échecs attendus.
+ - npm --prefix supabase/tests test (PGlite, suite complète) → code 0, 259/259.
+ - Concurrence sur un vrai PostgreSQL 16 local jetable (port 55432, hors Supabase) : FURRIX_TEST_PG_URL=postgres://postgres@127.0.0.1:55432/postgres npm run test:pg.
+   Premier essai : 4 échecs « too many clients already » (53300), dus à la limite max_connections=100 du serveur local, sans lien avec ce lot.
+   Avec max_connections=400 : code 0, 44/44, dont « refus certain : deux interventions concurrentes, une seule clôture auditée » et « révocation concurrente de l'opérateur interdit la clôture ». Résultat identique après correction.
+ - Postflight sur base locale avec toutes les migrations du dépôt (sauf android_push_scheduler, comme dans le test de concurrence), via un script hors dépôt → code 0, clotures_attestees=0, paiements_encaisses=0, tentatives_echouees=0.
+ - npm run typecheck → code 0.
+ - npm test (Vitest) en UTC → code 1, 809/810 (échec F5, préexistant). Avec TZ=Europe/Paris npm test → code 0, 810/810.
+ - npm run build → code 0.
+Vérifications web / Android / iOS réellement effectuées : aucune (aucun changement d'interface).
+Contrôles non exécutés et raison :
+ - postflight sur DEV : migration absente, il échouerait par construction ;
+ - valeurs des interrupteurs Edge : secrets non consultés ;
+ - journaux Stripe de l'ancien essai : pas d'accès Stripe, et revue humaine requise par la procédure.
+Échecs ou avertissements restants : F5 (préexistant, dépend du fuseau).
+
+Lecture seule sur DEV (connecteur Supabase ; SELECT dans BEGIN READ ONLY ... ROLLBACK, aucune donnée personnelle extraite) :
+ - Projet jemikzqgbpaivlujnfgl « furrix », ACTIVE_HEALTHY, PostgreSQL 17.
+ - Migration 20261202075728 ABSENTE : list_migrations s'arrête à 20261201124744 sitting_payment_resolution, et schema_migrations ne contient pas cette version. Table et fonction de clôture absentes.
+ - Prérequis présents :
+   - les 6 migrations de paiement du 1er décembre ;
+   - require_sitting_payment_operator, lock_meeting_owners et account_deletion_pending ;
+   - contrainte result = pending/expired/review ;
+   - guard_sitting_checkout_request identique à la version 124735 (MD5 du corps fbdb529e… identique au dépôt) : le CREATE OR REPLACE ne perd donc rien ;
+   - 4 déclencheurs sur sitting_requests ;
+   - rôle postgres avec SELECT/UPDATE sur auth.sessions (nécessaire pour FOR SHARE) et EXECUTE sur require_sitting_payment_operator.
+ - Opérateurs : 1 au total, 1 actif, avec des sessions auth non expirées (7). Aucune demande de suppression de compte.
+ - Tentatives (3) :
+   - 5327c38a… (ancien essai, préparée le 2026-12-01 14:27 UTC, échéance 15:27 UTC dépassée) : prepared, sans session ni PaymentIntent, garde accepted, AUCUNE intention d'annulation, 0 événement, 0 résolution, aucun bail actif ;
+   - 307d9261… : paid, garde confirmed, 1 événement (paiement réussi, à laisser inchangé) ;
+   - cb2f9265… : expired, garde withdrawn, annulation withdraw/expired par le propriétaire, 1 événement (essai d'annulation validé).
+ - Fonctions Edge déployées : sitting-checkout, sitting-checkout-cancellation, sitting-payment-resolution, sitting-payment-events, etc. (métadonnées uniquement).
+
+4. OPÉRATIONS DISTANTES
+Migration : non effectuée.
+Déploiement : non effectué.
+Configuration : inchangée ; aucun interrupteur lu ni modifié.
+Données de test créées ou modifiées : aucune sur DEV. Uniquement des bases locales jetables (PGlite, PostgreSQL local).
+
+5. POINTS DE REVUE
+Risques ou limites :
+ - la procédure repose sur une attestation humaine des journaux Stripe, que la base ne peut pas vérifier ;
+ - F2 et F3 (ci-dessus) ;
+ - un webhook Stripe tardif sur une tentative sans session est refusé (55P03) et Stripe le relancera ; c'est sans effet si aucune session n'a été créée, ce qui est précisément la condition de la clôture.
+Dépendances / conflits possibles avec un autre intervenant : aucun fichier d'Alexis touché. Les paiements restent un lot séparé.
+Décisions attendues :
+ 1. Accord explicite pour appliquer la migration sur DEV (connecteur apply_migration, sans db push).
+ 2. Comment recueillir l'intention de l'ancien essai : ouverture temporaire de l'interrupteur d'annulation (contradiction avec l'étape 1 de la documentation), ou abandon de la clôture de cet essai.
+ 3. Désignation de l'administrateur qui revoit les journaux Stripe et conserve le relevé privé et son SHA-256.
+
+6. REPRISE
+Prochaine étape précise : opérations exactes, dans l'ordre, chacune après accord.
+ A. Avant application (lecture seule) :
+   1. list_migrations sur jemikzqgbpaivlujnfgl : dernière version 20261201124744, et 20261202075728 absente.
+   2. Rejouer en BEGIN READ ONLY les contrôles de la section 3 :
+      - to_regclass('public.sitting_checkout_refusal_closures') IS NULL ;
+      - contrainte sitting_checkout_cancellations_result_check = pending/expired/review ;
+      - MD5 du corps de guard_sitting_checkout_request = fbdb529ef0a9993d2790e1a1ee625231 ;
+      - aucun bail actif sur les 3 tentatives.
+ B. Application (écriture, accord requis) :
+   3. apply_migration, nom sitting_checkout_refusal_closure, requête = contenu EXACT du fichier supabase/migrations/20261202075728_sitting_checkout_refusal_closure.sql du commit b2609ca, sans modification. Ne jamais utiliser db push, migration up ni repair. Le fichier contient son propre BEGIN/COMMIT. Variante : psql "service=furrix-dev" -X --set ON_ERROR_STOP=1 --file <fichier>, puis enregistrer la version.
+   4. list_migrations : relever la version attribuée. Si elle diffère de 20261202075728, renommer le fichier dans un commit dédié, sans toucher au SQL, et mettre à jour les références éventuelles. Comparer le SQL enregistré dans supabase_migrations.schema_migrations au fichier.
+ C. Après application (lecture seule) :
+   5. Exécuter supabase/checks/sitting-checkout-refusal-postflight.sql (version de cette branche) via execute_sql ou psql. Attendu : aucune exception, clotures_attestees=0, paiements_encaisses=1, tentatives_echouees=0.
+   6. Revérifier les 3 tentatives : 307d9261 paid/confirmed, cb2f9265 expired/withdrawn, 5327c38a inchangée (prepared/accepted).
+   7. Contrôler les droits : has_function_privilege('anon'|'authenticated'|'service_role', 'public.close_rejected_sitting_checkout(uuid,uuid,uuid,jsonb)', 'EXECUTE') = false pour les trois rôles. Le postflight le vérifie déjà.
+ D. Clôture éventuelle de l'ancien essai (hors de cette mission ; chaque point exige une décision) :
+   8. Revue Stripe complète par un humain (étapes 2 à 4 de docs/Paiements_Refus_Creation.md). Relevé privé et SHA-256 hors Git.
+   9. Intention de retrait (propriétaire) ou de refus (gardien) par l'application, ce qui suppose la décision 2. Vérifier ensuite en lecture : annulation présente, result review ou pending, auteur conforme, aucun bail actif.
+   10. Session applicative active de l'opérateur ; relever son UUID de session dans auth.sessions.
+   11. BEGIN; SELECT public.close_rejected_sitting_checkout(<tentative>, <opérateur>, <session>, '<json 10 champs>'::jsonb); puis contrôle des états, de l'audit et de la notification ; ROLLBACK.
+   12. Après revue, même appel avec COMMIT, puis postflight. Attendu : clotures_attestees=1, tentatives_echouees=1, aucune exception.
+Actions utilisateur nécessaires : décisions 1 à 3 ci-dessus. Aucune n'a encore été prise.
+Services/processus laissés actifs (ceux de cette mission uniquement) : un serveur PostgreSQL 16 local jetable dans le conteneur cloud (port 55432, données dans /var/lib/postgresql/furrix-test). Il disparaîtra avec le conteneur ; aucune connexion externe.
+Fichiers locaux utiles (hors dépôt, conteneur éphémère) : journaux /var/lib/postgresql/pg-run2.log, pg-run3.log, sql-all.log, vt.log, vt-paris.log, build.log ; script /var/lib/postgresql/scripts/postflight-local.mjs.
