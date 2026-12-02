@@ -61,3 +61,11 @@ L'ancien essai Toutou est un candidat à cette procédure, pas une clôture déj
 - RLS sur sitting_checkout_refusal_closures ; aucune écriture applicative ; SELECT réservé au serveur pour le suivi.
 - Tous les paiements déjà encaissés restent inchangés.
 - Les cas incertains restent au rapprochement ; aucun classement automatique des codes 400 génériques.
+
+## Installation sur DEV (2 décembre 2026)
+
+La migration de la PR #84 est appliquée seule après autorisation explicite, sous la version **20261202142831**. Le fichier courant est supabase/migrations/20261202142831_sitting_checkout_refusal_closure.sql ; les anciens rapports citent son numéro initial. Le SQL est identique au contenu fusionné. Les contrôles renforcés après application passent.
+
+Aucun dossier n'est clôturé : 0 audit de clôture, 3 tentatives et 1 paiement encaissé, aucun bail Checkout actif. Tentatives et demandes sont strictement inchangées avant/après. Aucune activation ni modification de configuration. L'ancien dossier exige encore sa revue humaine Stripe complète et une intention de retrait/refus préalable. Ne pas réappliquer cette migration pour traiter un dossier.
+
+Contrôle de fermeture après installation : les trois routes Checkout, annulation et résolution répondent 503 unavailable avec le jeton public anon. Il ne s’agit pas d’un essai avec session utilisateur. Aucun interrupteur n’a été modifié.
