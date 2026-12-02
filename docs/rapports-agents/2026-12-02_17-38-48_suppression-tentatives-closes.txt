@@ -1,0 +1,9 @@
+FURRIX — RAPPORT DE MISSION
+
+Date et heure (Europe/Paris) : 2026-12-02 17:38:48 (début)
+Sujet / demande reçue : suppression de compte bloquée par des tentatives de paiement impayées et closes ; correction étroite, uniquement en local.
+État : en cours
+
+NOTE DE PROGRESSION
+- 17:38 : branche claude/suppression-tentatives-closes créée depuis origin/main ce22db2 (PR #85).
+- Étape suivante : lecture des fonctions de suppression de compte, du worker et des gardes de paiement.
