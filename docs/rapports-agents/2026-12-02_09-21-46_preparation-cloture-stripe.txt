@@ -1,0 +1,9 @@
+FURRIX — RAPPORT DE MISSION
+
+Date et heure (Europe/Paris) : 2026-12-02 09:21:46 (début)
+Sujet / demande reçue : préparer l'application sur Furrix DEV (jemikzqgbpaivlujnfgl) de la migration 20261202075728_sitting_checkout_refusal_closure (PR #84, commit 4603226) ; relecture, contrôle en lecture seule, liste d'opérations. Aucune opération distante en écriture.
+État : en cours
+
+NOTE DE PROGRESSION
+- 09:21 : branche claude/hopeful-fermat-a8wa0k repartie de origin/main b2609ca ; 4603226 confirmé ancêtre de origin/main (git merge-base --is-ancestor).
+- Étape suivante : relecture de la documentation, de la migration et du postflight.
