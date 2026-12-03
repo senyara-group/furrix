@@ -200,3 +200,12 @@ Toutes ces requêtes suivent le même schéma : position user → filtre géo c�
 5. **Tes partenaires toujours en premier** — c'est là qu'est ton revenu.
 
 C'est une intégration d'une demi-journée à une journée pour un dev qui connaît déjà Supabase (déjà prévu dans le sprint T11 du plan 48h/du guide dev).
+
+## Communes récentes (3 décembre 2026)
+
+Existant vérifié : Garde garde déjà ses critères de recherche (lieu compris) dans `sessionStorage` (`furrix:garde-search`, onglet courant) ; Services garde sa recherche en mémoire tant que l’espace est ouvert. Ce lot ajoute seulement la sélection rapide.
+
+- Jusqu’à cinq communes choisies à la main (liste de suggestions ou « Trouver la ville »), la plus récente d’abord, sans doublon (accents et majuscules ignorés) — `src/places/recentTownsStore.ts`.
+- La commune garde le centre déjà connu : la choisir ne relance aucun géocodage. Services lance une seule recherche (catégorie et rayon conservés) ; Garde remplit le lieu sans chercher avant « Voir les gardiens ». La carte n’est pas réinitialisée.
+- Jamais de position GPS (« Autour de ma position »), d’adresse exacte ni de position d’un autre membre.
+- En mémoire seulement, pour un compte : un autre compte ne la voit pas, la déconnexion l’efface (`endSessionMemory`), « Effacer la liste » la vide. Aucun cache de tuiles, règles Mapbox inchangées.

@@ -217,7 +217,7 @@ describe('carte Mapbox de Garde', () => {
   it('gardiens du même secteur réunis, sélection synchronisée avec la liste, mini-fiche qui ouvre le gardien', async () => {
     vi.spyOn(sitting, 'searchSitters').mockResolvedValue([sitter('s1', 'Sam', 50.65, 3.05), sitter('s2', 'Inès', 50.65, 3.05)]);
     const onOpen = vi.fn();
-    render(<SearchView client={createFakeSupabase().client} pets={[{ id: 'p', owner_id: owner, name: 'Luna', species: 'chien' } as PetRow]}
+    render(<SearchView client={createFakeSupabase().client} owner={owner} pets={[{ id: 'p', owner_id: owner, name: 'Luna', species: 'chien' } as PetRow]}
       criteria={criteria} setCriteria={vi.fn()} onOpen={onOpen} />);
     const region = await screen.findByRole('region', { name: 'Carte des gardiens près de Lille' });
     showMap();
