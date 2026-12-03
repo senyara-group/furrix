@@ -11,10 +11,10 @@ import { legalDocuments, validateRegistration, type LegalDocuments, type Registr
 import { acceptDocuments, hasAcceptedDocuments } from './consentService';
 import { Alert, Button, Checkbox, Field, FurrixScope, Input } from '../design-system';
 import './auth.css';
+import { endSessionMemory } from '../app/sessionMemory';
 import BetaGate from '../beta/BetaGate';
 import BetaInvitation from '../beta/BetaInvitation';
 import { deletionNoticeKey } from '../account/deletion';
-import { endSessionMemory } from '../app/sessionMemory';
 
 type View = 'login' | 'signup' | 'confirmation' | 'forgot' | 'reset' | 'callback' | 'invite';
 const blank: RegistrationForm = { email: '', password: '', confirmPassword: '', adult: false, terms: false, privacy: false };
@@ -63,6 +63,8 @@ export default function AuthApplication({ client = supabase, documents = legalDo
     setForm((old) => ({ ...old, password: '', confirmPassword: '' }));
   };
   useEffect(() => { heading.current?.focus(); }, [view]);
+  // Fin de session (déconnexion, session expirée) : les données gardées en mémoire pour ce compte sont effacées.
+  useEffect(() => { if (auth.status === 'signedOut') endSessionMemory(); }, [auth.status]);
   useEffect(() => {
     if (!client) return;
     let disposed = false, stop: (() => void) | undefined;
@@ -153,7 +155,7 @@ export default function AuthApplication({ client = supabase, documents = legalDo
     });
   };
   const logout = () => { void run(async () => {
-    if (await auth.signOut()) { endSessionMemory(); auth.finishRecovery(); setView('login'); setForm(blank); setCallbackFailed(false);
+    if (await auth.signOut()) { auth.finishRecovery(); setView('login'); setForm(blank); setCallbackFailed(false);
       window.history.replaceState(null, '', `${window.location.pathname}#/auth/login`); }
   }); };
   const working = busy || auth.pending;
@@ -169,7 +171,7 @@ export default function AuthApplication({ client = supabase, documents = legalDo
       && !auth.recovery && view !== 'reset' && !callbackFailed) {
     const signOut = async () => {
       const ok = await auth.signOut();
-      if (ok) { endSessionMemory(); auth.finishRecovery(); setForm(blank); changeView('login'); }
+      if (ok) { auth.finishRecovery(); setForm(blank); changeView('login'); }
       return ok;
     };
     return <BetaGate key={auth.user.id} client={client} signOut={signOut}>
@@ -181,7 +183,7 @@ export default function AuthApplication({ client = supabase, documents = legalDo
       && !auth.recovery && view !== 'reset' && !callbackFailed && documents && consent === 'accepted') {
     return <>{renderAuthenticated(auth.user, async () => {
       const ok = await auth.signOut();
-      if (ok) { endSessionMemory(); auth.finishRecovery(); setForm(blank); changeView('login'); }
+      if (ok) { auth.finishRecovery(); setForm(blank); changeView('login'); }
       return ok;
     })}</>;
   }
