@@ -1,4 +1,5 @@
 import {
+  within,
   act,
   cleanup,
   fireEvent,
@@ -110,10 +111,25 @@ describe("animaux perdus : validation et publication", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Déclarer une disparition" }),
     );
+    fireEvent.change(screen.getByLabelText("Consignes d’approche", { exact: false }), { target: { value: "Ne pas courir après lui." } });
     fireEvent.click(
       screen.getByRole("button", { name: "Publier l’alerte locale" }),
     );
-    await screen.findByRole("alert");
+    // Résumé avec un lien par champ, focus sur le premier champ en erreur, saisie conservée.
+    const summary = (await screen.findByText("Corrige ces informations avant d’enregistrer")).closest("[role=alert]") as HTMLElement;
+    const links = within(summary).getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(links).toEqual(["#lost-latitude", "#lost-longitude", "#lost-description"]);
+    expect(document.activeElement).toBe(screen.getByLabelText("Latitude de la zone"));
+    expect(screen.getByLabelText("Latitude de la zone").getAttribute("aria-invalid")).toBe("true");
+    expect((screen.getByLabelText("Consignes d’approche", { exact: false }) as HTMLTextAreaElement).value).toBe("Ne pas courir après lui.");
+    // Un lien du résumé amène au champ, sans changer l'adresse de la page.
+    const hash = window.location.hash;
+    fireEvent.click(within(summary).getByRole("link", { name: /Description et signes distinctifs/ }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Description et signes distinctifs"));
+    expect(window.location.hash).toBe(hash);
+    // La frappe ne déplace pas le focus.
+    fireEvent.change(screen.getByLabelText("Description et signes distinctifs"), { target: { value: "Chat roux" } });
+    expect(document.activeElement).toBe(screen.getByLabelText("Description et signes distinctifs"));
     expect(publish).not.toHaveBeenCalled();
   });
   it("garde le même identifiant et le formulaire après une réponse perdue", async () => {
