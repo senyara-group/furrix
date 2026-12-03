@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLeaveGuard } from "../app/tools/LeaveGuard";
-import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
 import {
   Alert,
   Button,
@@ -28,6 +27,7 @@ import { ownProfessional, saveProfessional } from "./service";
 import { ReceivedShortcut } from "./appointments/Received";
 import { slotsHref } from "./appointments/types";
 import { SetupSteps } from "../app/home/SetupSteps";
+import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
 import { CityInput } from "../places/CityInput";
 import { decimalInput, euroCents, phoneError, phoneInput } from "../validation/numbers";
 import {
