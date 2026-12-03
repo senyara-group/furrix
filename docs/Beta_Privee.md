@@ -47,3 +47,15 @@ Utiliser des données fictives uniquement. Aucune garde, prestation vétérinair
 La migration rend les buckets privés. Les anciens liens `getPublicUrl` ne permettront donc plus d'afficher les photos : leur raccordement nécessitera des URL signées de courte durée ou un téléchargement authentifié. Une URL signée déjà délivrée reste utilisable jusqu'à son expiration. La création et l'édition des animaux ne sont pas encore proposées par le nouvel accueil.
 
 Les tests locaux couvrent les refus sans invitation, l'acceptation, l'expiration, la révocation, les restrictions métier conservées et l'isolation du stockage. Les tests SQL utilisent PGlite jetable, pas une stack Supabase complète. L'envoi réel des e-mails, la recette distante et les essais iOS/Android restent à réaliser ; aucun APK ou IPA n'a été compilé dans ce lot.
+
+## Reprise d’une fiche partagée après connexion (3 décembre 2026)
+
+Constat avant correctif :
+- **Déjà couvert** : ouvrir un lien de fiche déconnecté puis se connecter directement gardait l’adresse ; l’espace s’ouvrait sur la fiche après le contrôle bêta. Une fiche gardien retirée affichait « Gardien indisponible » avec « Voir les gardiens » ; une alerte retirée, « Cette alerte a été retirée… » avec « Revenir aux alertes ».
+- **Manquant** : un passage par « Créer un compte », « Mot de passe oublié », l’invitation ou le lien de confirmation (nouvel onglet) remplaçait l’adresse et faisait perdre la fiche ; la fiche professionnelle indisponible n’avait pas de retour.
+
+Correctif (`src/app/returnTarget.ts`) :
+- Cibles acceptées : fiche gardien, fiche professionnelle, alerte d’animal perdu, avec un identifiant UUID et aucun autre paramètre ; l’adresse est reconstruite par Furrix. Tout le reste est ignoré (autres écrans, adresses externes, jetons, liens de paiement).
+- La cible est gardée une heure au plus dans ce navigateur, consommée une seule fois à l’ouverture de l’espace connecté, donc **après** le contrôle bêta (ou les conditions hors bêta). Un accès refusé ne l’ouvre pas.
+- La déconnexion l’efface ; une cible déjà consommée ne revient pas avec un autre compte.
+- Callbacks Stripe, récupération de mot de passe et App Links/Universal Links natifs : inchangés.

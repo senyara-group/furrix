@@ -139,7 +139,15 @@ function ProfessionalDetail({
           back={back}
           showTitleOnPhone
         />
-        <EmptyState icon="search" title="Activité indisponible">
+        <EmptyState
+          icon="search"
+          title="Activité indisponible"
+          action={
+            <Button as="a" href={professionalHref()} variant="out" size="sm">
+              Voir l’annuaire
+            </Button>
+          }
+        >
           Cette activité n’est pas publiée ou n’est plus accessible.
         </EmptyState>
       </>
