@@ -15,6 +15,7 @@ import { chatHref, gardeHref } from './links';
 import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
+import { HelpLink } from '../app/tools/HelpLink';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -41,6 +42,7 @@ export function MySittings({ client }: { client: FurrixClient }) {
   const loose = state.threads.filter((t) => !t.sitting_id);
   return <section aria-label="Mes gardes">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title="Mes gardes" subtitle="Tes demandes de garde, et celles que l’on te confie si tu es gardien." showTitleOnPhone />
+    <HelpLink topic="suivi">Aide : suivre une demande</HelpLink>
     <Row className="gd-shortcuts"><Button as="a" href={gardeHref({ vue: 'profil' })} variant="quiet" size="sm" icon="homeDoor">Mon profil de gardien</Button></Row>
     {state.status === 'loading' ? <Loading label="Chargement de tes gardes…" />
       : state.status === 'error' ? <Alert tone="err" title="Tes gardes n’ont pas pu être chargées." actions={<Button variant="out" size="sm" icon="retry" onClick={() => setAttempt((a) => a + 1)}>Réessayer</Button>} />
@@ -212,6 +214,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
         <Text variant="body-sm">Une demande acceptée n’est réservée qu’après le paiement du propriétaire. La commission Furrix et le moment du versement sont encore à définir.</Text>
         <Text variant="body-sm">Tes jours, ta capacité et tes absences décident des dates où tu apparais. Une demande déjà reçue reste à toi d’accepter ou non.</Text>
         <Text variant="body-sm">Assurance et déclaration d’activité : ces conditions seront précisées avant l’ouverture des paiements.</Text>
+        <HelpLink topic="garde">Aide : proposer une garde, étape par étape</HelpLink>
       </Stack></Card>}
       actions={<ActionBar><Button icon="check" loading={busy} onClick={() => { void save(); }}>{exists ? 'Enregistrer' : 'Publier mon profil'}</Button></ActionBar>}>
       {result === 'saved' ? <Alert tone="ok" title={form.active ? 'Profil enregistré' : 'Profil en pause'}>{form.active ? 'Les propriétaires proches peuvent te trouver dans la recherche.' : 'Tu n’apparais plus dans la recherche. Tes gardes en cours ne changent pas.'}</Alert> : null}

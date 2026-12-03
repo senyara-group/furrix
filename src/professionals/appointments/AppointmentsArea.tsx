@@ -15,6 +15,7 @@ import {
 import type { FurrixClient } from "../../services/supabaseClient";
 import type { PetRow } from "../../types/database";
 import { servicePrice } from "../types";
+import { HelpLink } from "../../app/tools/HelpLink";
 import { CalendarButton, DirectionsLink } from "../../app/tools/DeviceActions";
 import { furrixLink } from "../../platform/deviceActions";
 import AppointmentRequest from "./Request";
@@ -360,6 +361,7 @@ function AppointmentList({ client }: { client: FurrixClient }) {
         <Button variant="quiet" onClick={remote.reload}>
           Actualiser
         </Button>
+        <HelpLink topic="suivi">Aide : suivre une demande</HelpLink>
       </div>
       <AppointmentNotice />
       {remote.data ? (

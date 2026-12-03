@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLeaveGuard } from "../app/tools/LeaveGuard";
+import { HelpLink } from "../app/tools/HelpLink";
 import {
   Alert,
   Button,
@@ -241,6 +242,7 @@ export default function ProfessionalProfile({
         Tu veux proposer des gardes ?{" "}
         <a href="#/garde?vue=profil">Ouvrir mon profil de gardien</a>.
       </Note>
+      <HelpLink topic="services">Aide : proposer mes services, étape par étape</HelpLink>
       {form && existing && <ReceivedShortcut client={client} />}
       {form && !existing && (
         <SetupSteps
