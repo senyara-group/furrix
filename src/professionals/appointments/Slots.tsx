@@ -22,6 +22,7 @@ import { ownProfessional } from "../service";
 import { closeSlot, listSlots, publishSlot } from "./service";
 import { agendaHref, slotLabel, slotsHref, timezone } from "./types";
 import { mutationError, RemoteState, useRemote } from "./shared";
+import { SlotBatch } from "./SlotBatch";
 /** Créneaux publiés par l’établissement, sans horaires fictifs. */
 export function AvailableSlots({
   client,
@@ -250,6 +251,7 @@ export function SlotManager({
       )}
       {closing.error && <Alert tone="err" title={closing.error} />}
       <PublishSlotForm client={client} onPublished={remote.reload} />
+      <SlotBatch client={client} onPublished={remote.reload} />
 
       <h2>Mes créneaux à venir</h2>
       {remote.data.slots.length ? (
