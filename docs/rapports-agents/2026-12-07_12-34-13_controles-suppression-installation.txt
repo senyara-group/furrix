@@ -1,9 +1,115 @@
 FURRIX — RAPPORT DE MISSION
 
-Date et heure (Europe/Paris) : 2026-12-07 12:34:13 (début)
-Sujet / demande reçue : contrôles avant et après installation de la migration 20261202164042_account_deletion_closed_payments ; tests locaux et procédure. Aucune écriture distante.
-État : en cours
+Date et heure (Europe/Paris) : début 2026-12-07 12:34:13, fin 2026-12-07 12:45 environ (horloge du conteneur)
+Sujet / demande reçue : contrôles avant et après installation de 20261202164042_account_deletion_closed_payments ; tests locaux et procédure. Aucune écriture distante.
+État : terminé
 
-NOTE DE PROGRESSION
-- 12:34 : branche chore/suppression-controles-installation créée depuis origin/main fd93ece (PR #86).
-- Étape suivante : lecture des contrôles existants et calcul des empreintes attendues sur base locale.
+1. CONTEXTE ET RÉFÉRENCES
+Chemin absolu du checkout : /home/user/furrix (conteneur cloud Claude Code dédié, éphémère)
+Branche : chore/suppression-controles-installation, créée depuis origin/main fd93ece (PR #86 fusionnée). Elle a été poussée sous ce nom sans préfixe claude/ : la plateforme l'a accepté avec l'autorisation explicite de la mission.
+Commit de départ : fd93ece
+Commits :
+ - note de progression « docs(rapports): note de progression contrôles d'installation suppression » ;
+ - livraison : dernier commit de la branche (voir git log origin/chore/suppression-controles-installation).
+Comparaison : https://github.com/senyara-group/furrix/compare/main...chore/suppression-controles-installation (aucune PR ouverte).
+Fichiers locaux non committés : aucun après le dernier commit.
+Travail préexistant : checkout propre. Migration, worker, paiements et fichiers d'Alexis non modifiés.
+Constat DEV fourni (7 décembre) : utilisé uniquement comme référence. DEV n'a pas été interrogé dans cette mission. Les 4 empreintes fournies sont identiques à celles que j'obtiens localement pour l'état 20261202142831 :
+ - account_deletion_blockers f7e7dbe2… ;
+ - account_deletion_files 6f712037… ;
+ - guard_checkout_account_deletion eb218eb4… ;
+ - guard_sitting_checkout_request ae655781….
+
+2. RÉSULTAT CONCRET
+Fichiers créés ou modifiés :
+ - supabase/checks/account-deletion-closed-payments-preflight.sql (contrôle avant, lecture seule). Vérifie :
+   - tables prérequises et contrainte creation_rejected (clôture 20261202142831 installée) ;
+   - empreintes exactes des 8 fonctions dont la migration dépend sans les modifier ;
+   - détection d'état : aucune des 4 nouvelles fonctions ni du déclencheur → « a_installer », avec les empreintes AVANT des 4 fonctions modifiées ; tout présent → « deja_installee », avec les empreintes APRÈS ; sinon « Installation partielle » ;
+   - historique supabase_migrations (s'il existe) : 20261202142831 présente ; migration enregistrée sans ses définitions, ou l'inverse, refusé ;
+   - propriétaire unique des fonctions et des tables ; le rôle exécutant doit en être membre ;
+   - droits : diagnostic réservé à authenticated, fichiers réservés à service_role, aucune exécution anon, client ou PUBLIC ; tables financières sans accès client et sans écriture service_role ; aucune écriture client sur account_deletions ;
+   - déclencheurs checkout_account_deletion, stripe_account_deletion et sitting_checkout_request : présents, actifs, même fonction, même événement ;
+   - baux actifs (suppression, Checkout, annulation, résolution, inscription Stripe) → arrêt.
+   Affiche ensuite des comptages anonymes. Aucune réparation.
+ - supabase/checks/account-deletion-closed-payments-postflight.sql (contrôle après, lecture seule). Vérifie :
+   - les 15 fonctions concernées : présence et signature exacte, type de retour, langage, volatilité, empreinte du corps, SECURITY DEFINER et proconfig exactement {search_path=""} ;
+   - les 4 fonctions internes : non exécutables par anon, authenticated et service_role ;
+   - aucune exécution PUBLIC ni anon ;
+   - diagnostic accessible au titulaire ; accès serveur du worker conservé ; droits des tables ;
+   - déclencheurs vérifiés par fonction, type exact (BEFORE UPDATE OF cleaned_at, ligne : tgtype 19, colonne cleaned_at), absence de condition, état actif ; blocages conservés ;
+   - historique : exactement un enregistrement de la migration, quelle que soit la version attribuée ;
+   - cohérence des dossiers : chaque clôture attestée satisfait toujours la preuve ; paiements encaissés cohérents ; aucune suppression acceptée avec un blocage financier ;
+   - pour chaque participant (1000 au plus), le total « paiement » du diagnostic du titulaire égale le contrôle réel.
+   Les comptages ne sont jamais exigés à zéro.
+ - supabase/checks/account-deletion-closed-payments-fingerprint.sql : comptage et md5 par table (tentatives, annulations, clôtures, événements, résolutions, opérateurs, gardes ayant une tentative, suppressions, comptes Stripe gardiens). Aucune table de sauvegarde, aucun identifiant affiché.
+ - supabase/tests/account-deletion-closed-payments.test.mjs : nouveau test « contrôles d'installation… » dans ce fichier déjà exécuté par la suite (package.json inchangé). Base PGlite arrêtée à 20261202142831, avec :
+   - un paiement encaissé (événement Stripe) ;
+   - une clôture prouvée (decline) avec un message de garde ;
+   - une tentative en review ;
+   - des comptes Stripe gardiens liés.
+ - docs/Suppression_Installation_Refus_Certain.md : procédure française courte (avant, application seule par le connecteur, version, après, arrêts, limites du retour arrière).
+Comportement de la migration : inchangé.
+
+3. CONTRÔLES EXÉCUTÉS
+ - Empreintes de référence : calculées par un script hors dépôt (PGlite) sur deux bases rejouées, jusqu'à 20261202142831 puis jusqu'à 20261202164042.
+ - node --test --test-name-pattern="contrôles d'installation" account-deletion-closed-payments.test.mjs → code 0, 5 sous-tests.
+   Contrôles exécutés en session forcée en lecture seule (default_transaction_read_only=on).
+   Négatifs AVANT, chacun refusé avec son message propre, puis annulé :
+   - corps altéré d'une fonction modifiée ou d'une dépendance (clean_account_data) ;
+   - déclencheur désactivé ou supprimé ;
+   - EXECUTE ouvert à authenticated ou à PUBLIC ;
+   - SELECT ouvert sur les clôtures ;
+   - installation partielle ;
+   - bail de suppression ou de Checkout actif ;
+   - historique sans 20261202142831, ou migration enregistrée sans définitions ;
+   - fonction remplacée par une ancienne définition après installation.
+   Négatifs APRÈS :
+   - EXECUTE sur une fonction interne pour service_role, authenticated ou PUBLIC ;
+   - diagnostic retiré au titulaire ; accès serveur retiré ;
+   - INSERT service_role sur les tentatives ; UPDATE client sur account_deletions ;
+   - search_path modifié, SECURITY INVOKER, volatilité changée ;
+   - corps altéré (sitting_attempt_closed_unpaid, guard_sitting_checkout_request) ;
+   - déclencheur de nettoyage désactivé, supprimé, ou recréé sans la colonne cleaned_at ; déclencheur Stripe désactivé ;
+   - preuve contredite par un événement ; suppression acceptée malgré une tentative ouverte ; paiement encaissé incohérent ;
+   - double enregistrement de la migration dans l'historique.
+   Positifs :
+   - empreintes des dossiers identiques avant et après l'installation, et après retour arrière ;
+   - contrôle après conforme (3 tentatives, 1 payée, 1 close prouvée, 2 bloquantes, 6 diagnostics comparés), puis encore conforme avec une suppression acceptée en attente pour la clôture prouvée ;
+   - historique enregistré sous une version attribuée différente : reconnu ;
+   - retour arrière → « a_installer » et contrôle après refusé ; réapplication → conforme et « deja_installee ».
+ - Séquence psql sur PostgreSQL 16 local jetable (base vierge rejouée jusqu'à 20261202142831), avec psql -X -v ON_ERROR_STOP=1 :
+   - préinstallation : a_installer, code 0 ;
+   - contrôle après avant installation : refusé (« Fonction absente… ») ;
+   - migration : code 0 ;
+   - empreintes : identiques (diff vide) ;
+   - contrôle après : code 0 ; préinstallation : deja_installee ;
+   - retour arrière : code 0 → a_installer ; réapplication → contrôle après conforme.
+ - npm --prefix supabase/tests test → code 0, 274/274.
+ - FURRIX_TEST_PG_URL=postgres://postgres@127.0.0.1:55432/postgres npm run test:pg → code 0, 47/47 (PostgreSQL 16, pas 18.6).
+ - npm run typecheck → code 0 ; npm run build → code 0.
+ - npm test (UTC) → code 1, un seul échec : F5, src/sitting/availability.test.tsx:54, dépendant du fuseau, préexistant, non lié. TZ=Europe/Paris npm test → code 0, 844/844.
+Mises au point pendant le développement (corrigées avant livraison) :
+ - variable plpgsql « state » ambiguë avec une colonne ;
+ - int2vector converti en tableau à partir de l'indice 0 : comparaison remplacée par la forme texte ;
+ - ordre des messages du contrôle après : l'absence de fonction est désormais signalée en premier.
+Non exécuté : aucun contrôle sur DEV (hors périmètre) ; pas de PostgreSQL 17/18 local.
+
+4. OPÉRATIONS DISTANTES
+Migration : non effectuée. Déploiement : non effectué. Configuration : inchangée. Données : aucune.
+Aucun secret lu, aucun appel Stripe, aucune clôture ni suppression réelle.
+
+5. POINTS DE REVUE
+Risques ou limites :
+ - Les empreintes des 8 fonctions de dépendance n'ont été vérifiées que localement : sur DEV, toute différence (fin de ligne exceptée) arrêtera le contrôle avant, ce qui est voulu, mais demandera une analyse.
+ - Supabase peut accorder par défaut EXECUTE à service_role sur des fonctions de déclencheur : ce n'est pas vérifié pour elles, faute d'effet. Les fonctions internes, elles, sont vérifiées fermées à service_role.
+ - Le diagnostic utilise auth.uid() via request.jwt.claim.sub, positionné localement dans la transaction en lecture seule ; à confirmer sur DEV lors de l'exécution réelle.
+ - Le retour arrière ne retire pas une suppression déjà acceptée, et le nettoyage d'une garde avec message y redeviendrait impossible (P7101) : voir la procédure.
+Dépendances / conflits : aucun fichier d'Alexis ni du diagnostic des paiements touché.
+Décisions attendues : revue, puis autorisation explicite d'appliquer la migration sur DEV avec cette procédure.
+
+6. REPRISE
+Prochaine étape : revue et PR de la branche chore/suppression-controles-installation si souhaité ; puis, après autorisation, suivre docs/Suppression_Installation_Refus_Certain.md.
+Actions utilisateur nécessaires : autorisation d'application (non donnée à ce jour).
+Services/processus laissés actifs : serveur PostgreSQL 16 local jetable dans le conteneur (port 55432, /var/lib/postgresql/furrix-test), sans accès externe.
+Fichiers locaux utiles (hors dépôt, éphémères) : /var/lib/postgresql/sql-ci.log, pg-ci.log, vt4.log, vt4p.log, build4.log ; /var/lib/postgresql/psqlrun/avant.txt et apres.txt.
