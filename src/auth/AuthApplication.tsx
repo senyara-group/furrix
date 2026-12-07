@@ -14,6 +14,7 @@ import './auth.css';
 import BetaGate from '../beta/BetaGate';
 import BetaInvitation from '../beta/BetaInvitation';
 import { deletionNoticeKey } from '../account/deletion';
+import { forgetTarget, rememberTarget, resumeTarget } from '../app/returnTarget';
 
 type View = 'login' | 'signup' | 'confirmation' | 'forgot' | 'reset' | 'callback' | 'invite';
 const blank: RegistrationForm = { email: '', password: '', confirmPassword: '', adult: false, terms: false, privacy: false };
@@ -24,6 +25,12 @@ function initialView(): View {
   if (window.location.hash.startsWith('#/auth/invite')) return 'invite';
   if (window.location.hash.startsWith('#/auth/reset')) return 'reset';
   return window.location.hash.startsWith('#/auth/callback') ? 'callback' : 'login';
+}
+
+/** Espace connecté : la fiche partagée attendue (s'il y en a une) est remise avant le premier rendu. */
+function Resume({ children }: { children: ReactNode }) {
+  useState(resumeTarget);
+  return <>{children}</>;
 }
 
 function Declarations({ form, set, documents }: { form: RegistrationForm; set: (key: keyof RegistrationForm, value: boolean) => void; documents: LegalDocuments }) {
@@ -45,6 +52,9 @@ export default function AuthApplication({ client = supabase, documents = legalDo
 }) {
   const auth = useAuth(client);
   const [view, setView] = useState<View>(initialView);
+  // Lien de fiche partagée ouvert avant la connexion : gardé jusqu'à l'ouverture de l'espace connecté.
+  const [opened] = useState(() => window.location.hash);
+  useEffect(() => { rememberTarget(opened); }, [opened]);
   const [form, setForm] = useState<RegistrationForm>(blank);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -152,7 +162,7 @@ export default function AuthApplication({ client = supabase, documents = legalDo
     });
   };
   const logout = () => { void run(async () => {
-    if (await auth.signOut()) { auth.finishRecovery(); setView('login'); setForm(blank); setCallbackFailed(false);
+    if (await auth.signOut()) { forgetTarget(); auth.finishRecovery(); setView('login'); setForm(blank); setCallbackFailed(false);
       window.history.replaceState(null, '', `${window.location.pathname}#/auth/login`); }
   }); };
   const working = busy || auth.pending;
@@ -168,21 +178,21 @@ export default function AuthApplication({ client = supabase, documents = legalDo
       && !auth.recovery && view !== 'reset' && !callbackFailed) {
     const signOut = async () => {
       const ok = await auth.signOut();
-      if (ok) { auth.finishRecovery(); setForm(blank); changeView('login'); }
+      if (ok) { forgetTarget(); auth.finishRecovery(); setForm(blank); changeView('login'); }
       return ok;
     };
     return <BetaGate key={auth.user.id} client={client} signOut={signOut}>
-      {renderAuthenticated ? renderAuthenticated(auth.user, signOut) : <p>Accès à la bêta confirmé.</p>}
+      <Resume key={auth.user.id}>{renderAuthenticated ? renderAuthenticated(auth.user, signOut) : <p>Accès à la bêta confirmé.</p>}</Resume>
     </BetaGate>;
   }
 
   if (renderAuthenticated && client && auth.user && auth.status === 'signedIn'
       && !auth.recovery && view !== 'reset' && !callbackFailed && documents && consent === 'accepted') {
-    return <>{renderAuthenticated(auth.user, async () => {
+    return <Resume key={auth.user.id}>{renderAuthenticated(auth.user, async () => {
       const ok = await auth.signOut();
-      if (ok) { auth.finishRecovery(); setForm(blank); changeView('login'); }
+      if (ok) { forgetTarget(); auth.finishRecovery(); setForm(blank); changeView('login'); }
       return ok;
-    })}</>;
+    })}</Resume>;
   }
 
   let content;

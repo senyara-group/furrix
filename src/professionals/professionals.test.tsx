@@ -126,6 +126,13 @@ it("une fiche publiée se partage et ouvre l’itinéraire vers sa commune, en l
     Reflect.deleteProperty(navigator, "share");
   }
 });
+it("une fiche partagée retirée affiche son indisponibilité avec un retour vers l’annuaire", async () => {
+  window.history.replaceState(null, "", "/#/services?professionnel=" + professional.professional_id);
+  vi.spyOn(service, "getProfessional").mockResolvedValue(null);
+  render(<ProfessionalsArea client={createFakeSupabase().client} owner={owner} />);
+  expect(await screen.findByText("Activité indisponible")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Voir l’annuaire" }).getAttribute("href")).toBe("#/services");
+});
 it("les liens de site refusent les protocoles actifs et les identifiants", () => {
   expect(safeWebsite("javascript:alert(1)")).toBeNull();
   expect(safeWebsite("https://name:pass@example.org")).toBeNull();
