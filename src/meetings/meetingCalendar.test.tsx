@@ -60,6 +60,20 @@ describe('rencontre acceptée dans l’agenda', () => {
     expect(screen.queryByRole('button', { name: 'Ajouter à mon agenda' })).toBeNull();
   });
 
+  it('iPhone (application) sans partage de fichier : indisponibilité honnête, avec la date et le lieu à noter', async () => {
+    const { Capacitor } = await import('@capacitor/core');
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false });
+    try {
+      open(proposal());
+      fireEvent.click(await screen.findByRole('button', { name: 'Ajouter à mon agenda' }));
+      expect(await screen.findByText(/L’ajout à l’agenda n’est pas disponible sur cet appareil. Note la rencontre : .*Parc de la Citadelle/)).toBeTruthy();
+      expect(screen.queryByText(/téléchargé|Choisis ton agenda/)).toBeNull();
+      expect(files).toHaveLength(0);
+    } finally { Reflect.deleteProperty(navigator, 'canShare'); }
+  });
+
   it('une heure de fin connue reste exportée comme avant', () => {
     const ics = icsFile({ uid: 'x', title: 'Garde', starts: '2027-01-02T10:00:00Z', ends: '2027-01-03T10:00:00Z' });
     expect(ics).toContain('DTEND:20270103T100000Z');
