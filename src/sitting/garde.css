@@ -324,3 +324,7 @@
   max-width: 100%;
 }
 .gd-photoremove p { margin: 0; }
+
+/* Aperçu du profil gardien : la fiche est encadrée pour ne pas la confondre avec la version publiée. */
+.gd-preview { outline: none; padding: 12px; border: 2px dashed var(--fx-color-line-strong); border-radius: var(--fx-radius-lg); min-width: 0; }
+.gd-preview:focus-visible { outline: 2px solid var(--fx-color-ink); outline-offset: 2px; }

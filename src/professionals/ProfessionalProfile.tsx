@@ -27,6 +27,7 @@ import {
 import { ownProfessional, saveProfessional } from "./service";
 import { dropDraft, keepDraft, readDraft, type ProfileDraft } from "./profileDraft";
 import { ReceivedShortcut } from "./appointments/Received";
+import { ProfessionalCard } from "./ProfessionalCard";
 import { slotsHref } from "./appointments/types";
 import { SetupSteps } from "../app/home/SetupSteps";
 import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
@@ -111,6 +112,76 @@ function sameProfile(p: OwnProfessional, a: SaveProfessionalArgs) {
     p.accessibility === a.p_accessibility && (p.phone ?? "") === a.p_phone && (p.website ?? "") === a.p_website &&
     p.active === a.p_active && services(p.services) === services(a.p_services);
 }
+/** Aperçu de la fiche telle que l'annuaire l'affichera, à partir de la saisie en cours (rien n'est enregistré). */
+function ProfilePreview({
+  form,
+  existing,
+  dirty,
+  problems,
+  onBack,
+}: {
+  form: Draft;
+  existing: boolean;
+  dirty: boolean;
+  problems: FieldProblem[];
+  onBack: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  const status = !existing
+    ? "Ton activité n’est pas encore enregistrée : personne ne voit cette fiche."
+    : dirty
+      ? "Tes modifications ne sont pas enregistrées : l’annuaire montre encore ta version enregistrée."
+      : "Aucune modification en cours : c’est la version enregistrée.";
+  const name = form.name.trim() || "Nom de l’activité à indiquer";
+  const city = form.city.trim() || "Commune à indiquer";
+  return (
+    <section className="app-pro-preview" aria-labelledby="pro-preview-title">
+      <Alert
+        tone="info"
+        title="Aperçu non enregistré"
+        actions={<Button size="sm" variant="out" onClick={onBack}>Revenir au formulaire</Button>}
+      >
+        {status} {form.active ? "" : "Ton profil est en pause : il n’apparaîtra pas dans l’annuaire. "}
+        Cet aperçu ne publie rien et ne permet aucune réservation.
+      </Alert>
+      {problems.length > 0 && (
+        <Note>
+          {problems.length === 1 ? "1 point à corriger" : `${problems.length} points à corriger`} avant l’enregistrement :{" "}
+          {[...new Set(problems.map((p) => p.label))].join(", ")}.
+        </Note>
+      )}
+      <div className="app-pro-preview__frame">
+        <p className="app-pro-preview__tag" aria-hidden="true">Aperçu</p>
+        <h2 id="pro-preview-title" ref={heading} tabIndex={-1}>{name}</h2>
+        <p className="app-pro-preview__meta">{[categories[form.category], city].join(" · ")}</p>
+        <Stack gap={5}>
+          <ProfessionalCard
+            preview
+            profile={{
+              bio: form.bio.trim() || "Présentation à rédiger.",
+              species: form.species,
+              hours: form.hours.trim(),
+              accessibility: form.accessibility.trim(),
+              phone: form.phone.trim() || null,
+              website: form.website.trim() || null,
+              services: form.services.map((s) => ({
+                name: s.name.trim() || "Prestation sans nom",
+                unit: s.unit.trim() || "prestation",
+                price_cents: s.price.trim() ? euroCents(s.price) ?? null : null,
+              })),
+            }}
+          />
+          <Note>
+            Sur la fiche publiée, les propriétaires voient aussi tes créneaux publiés et peuvent demander un rendez-vous.
+            Rien ne peut être réservé depuis cet aperçu.
+          </Note>
+        </Stack>
+      </div>
+      <Button variant="out" onClick={onBack}>Revenir au formulaire</Button>
+    </section>
+  );
+}
 const time = (at: number) => new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" }).format(new Date(at));
 
 export default function ProfessionalProfile({
@@ -131,7 +202,10 @@ export default function ProfessionalProfile({
     [problems, setProblems] = useState<FieldProblem[]>([]),
     [tries, setTries] = useState(0),
     /** Brouillon non envoyé retrouvé à l'ouverture : reprendre ou abandonner. */
-    [pending, setPending] = useState<ProfileDraft<Draft> | null>(null);
+    [pending, setPending] = useState<ProfileDraft<Draft> | null>(null),
+    /** Aperçu de la fiche avant enregistrement ; la saisie reste dans `form`. */
+    [preview, setPreview] = useState(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const problem = (id: string) => problems.find((p) => p.id === id)?.message;
   useLeaveGuard(dirty);
   // Chaque modification non enregistrée est gardée en mémoire pour ce compte (pas dans le navigateur).
@@ -290,6 +364,14 @@ export default function ProfessionalProfile({
         ) : (
           <Loading label="Chargement de ton activité…" />
         )
+      ) : preview ? (
+        <ProfilePreview
+          form={form}
+          existing={existing}
+          dirty={dirty}
+          problems={problemsOf(form)}
+          onBack={() => { setPreview(false); requestAnimationFrame(() => previewButton.current?.focus()); }}
+        />
       ) : (
         <form
           onSubmit={(e) => {
@@ -576,9 +658,14 @@ export default function ProfessionalProfile({
               </Card>
             </Stack>
           </fieldset>
-          <Button type="submit" loading={busy} disabled={locating}>
-            Enregistrer mon activité
-          </Button>
+          <div className="app-pro-actions">
+            <Button type="submit" loading={busy} disabled={locating}>
+              Enregistrer mon activité
+            </Button>
+            <Button ref={previewButton} variant="out" disabled={busy || locating} onClick={() => setPreview(true)}>
+              Voir l’aperçu de ma fiche
+            </Button>
+          </div>
           {locating && <Loading label="Recherche du secteur…" />}
           {error && <Alert tone="err" title={error} />}{" "}
           {saved && (

@@ -1,5 +1,5 @@
 import {gardeHref} from './links';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActionBar, Alert, Button, Card, DetailLayout, Facts, Field, Icon, Note, PageHeader, Recap, RecapRow, Select, Separator,
   Stack, StatusBadge, Text, Textarea, Who,
@@ -48,17 +48,26 @@ export function SummaryCard({ client, photo, name, subtitle, service, starts, en
   </Stack></Card>;
 }
 
-/** Fiche d'un gardien (planche « Fiche du gardien »). */
-export function SitterFiche({ client, sitter, service, starts, ends, onBack, onAsk, onWrite }: {
-  client: FurrixClient; sitter: SitterResult; service: SittingService; starts?: string; ends?: string; onBack: () => void; onAsk: () => void; onWrite: () => void;
+/**
+ * Fiche d'un gardien (planche « Fiche du gardien »).
+ * `preview` : la même fiche, montrée au gardien avant d'enregistrer ; aucune demande, aucun message, aucun partage.
+ */
+export function SitterFiche({ client, sitter, service, starts, ends, onBack, onAsk, onWrite, preview }: {
+  client: FurrixClient; sitter: SitterResult; service: SittingService; starts?: string; ends?: string; onBack: () => void;
+  onAsk?: () => void; onWrite?: () => void; preview?: { banner: ReactNode };
 }) {
   const availability = availabilityOf(sitter, starts, ends);
   const name = nameOf(sitter.name);
   const url = usePetPhotoUrl(client, sitter.photo);
   const offered = sitter.services.find((s) => s.service === service) ?? sitter.services[0];
   const accepts = sitter.species.map((s) => speciesPlural[s] ?? s).join(', ');
-  return <section aria-label="Fiche du gardien">
-    <PageHeader back={{ label: 'Résultats', onClick: onBack }} title={name} subtitle={sitterSubtitle(sitter, offered?.service)} showTitleOnPhone />
+  const frame = useRef<HTMLElement>(null);
+  const previewing = !!preview;
+  // En aperçu, le focus et la lecture commencent sur la fiche (et son avertissement), pas en bas du formulaire quitté.
+  useEffect(() => { if (previewing) { frame.current?.focus(); frame.current?.scrollIntoView?.({ block: 'start' }); } }, [previewing]);
+  return <section ref={frame} tabIndex={preview ? -1 : undefined} aria-label={preview ? 'Aperçu de ma fiche de gardien' : 'Fiche du gardien'} className={preview ? 'gd-preview' : undefined}>
+    <PageHeader back={{ label: preview ? 'Revenir au formulaire' : 'Résultats', onClick: onBack }} title={name} subtitle={sitterSubtitle(sitter, offered?.service)} showTitleOnPhone />
+    {preview?.banner}
     <DetailLayout
       aside={<Card calm><Stack gap={3}>
         <Text variant="kicker">Tarif fixé par {name}</Text>
@@ -69,7 +78,7 @@ export function SitterFiche({ client, sitter, service, starts, ends, onBack, onA
         <Separator />
         <p className={availability.ok ? 'fx-t-body-sm' : 'fx-t-body-sm gd-unavailable'}>{availability.ok ? null : <Icon name="warning" size={16} />}{availability.text}</p>
       </Stack></Card>}
-      actions={<ActionBar>
+      actions={preview ? <ActionBar><Button variant="out" onClick={onBack}>Revenir au formulaire</Button></ActionBar> : <ActionBar>
         <Button icon="homeDoor" onClick={onAsk}>Demander une garde</Button>
         <Button variant="out" icon="message" onClick={onWrite}>Écrire à {name}</Button>
       </ActionBar>}>
@@ -86,10 +95,11 @@ export function SitterFiche({ client, sitter, service, starts, ends, onBack, onA
       <Stack gap={2}><Text variant="h2">Ce qui est vérifié</Text>
         <Note>Les informations de cette fiche sont déclarées par {name} et ne sont pas vérifiées par Furrix. La vérification d’identité arrivera avec le paiement.</Note></Stack>
       <Stack gap={2}><Text variant="h2">Avis</Text><Text variant="body">Pas encore d’avis.</Text></Stack>
-      <Stack gap={3}><Text variant="h2">Partager et s’y rendre</Text>
+      {preview ? <Note>Sur ta fiche publiée, les propriétaires voient ici « Demander une garde » et « Écrire ». Rien ne peut être demandé ni envoyé depuis cet aperçu.</Note>
+      : <Stack gap={3}><Text variant="h2">Partager et s’y rendre</Text>
         <ShareLinks title={`${name}, gardien sur Furrix`} url={furrixLink(gardeHref({ vue: 'fiche', gardien: sitter.sitter_id }))} label="Lien de la fiche" what="cette fiche" />
         <DirectionsLink city={sitter.city} detail={`${name} ne communique jamais son adresse sur sa fiche : le lieu de la remise se convient ensemble, dans la conversation.`} />
-      </Stack>
+      </Stack>}
     </DetailLayout>
   </section>;
 }
