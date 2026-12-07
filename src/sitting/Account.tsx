@@ -16,6 +16,7 @@ import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import { HelpLink } from '../app/tools/HelpLink';
+import { ErrorSummary, type FieldProblem } from '../validation/ErrorSummary';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -87,12 +88,12 @@ function AvailabilityFields({ form, set, error }: { form: Form; set: (next: Part
   return <Stack gap={4}>
     <Text variant="h2">Disponibilités</Text>
     <Stack gap={2}><Text variant="label" as="p">Jours proposés</Text>
-      <OptionGroup multiple aria-label="Jours proposés" value={form.weekdays.map(String)} onChange={(list) => set({ weekdays: (list as string[]).map(Number).sort((a, b) => a - b) })}
-        options={WEEKDAYS.map((d) => ({ value: String(d), label: dayLong[d - 1]!.charAt(0).toUpperCase() + dayLong[d - 1]!.slice(1) }))} />
+      <div id="gd-weekdays"><OptionGroup multiple aria-label="Jours proposés" value={form.weekdays.map(String)} onChange={(list) => set({ weekdays: (list as string[]).map(Number).sort((a, b) => a - b) })}
+        options={WEEKDAYS.map((d) => ({ value: String(d), label: dayLong[d - 1]!.charAt(0).toUpperCase() + dayLong[d - 1]!.slice(1) }))} /></div>
       <Text variant="body-sm">Une demande doit tomber entièrement sur ces jours : pour une garde de plusieurs nuits, coche tous les jours où l’animal sera chez toi.</Text>
     </Stack>
     <Field label="Capacité d’accueil" hint={`Nombre de gardes acceptées que tu peux assurer en même temps. ${capacityLabel(Number(form.capacity) || 1)}.`} error={error}>
-      <Input value={form.capacity} inputMode="numeric" maxLength={2} className="fx-num" placeholder="1" onChange={(e) => set({ capacity: digitsOnly(e.target.value, 2) })} />
+      <Input id="gd-capacity" value={form.capacity} inputMode="numeric" maxLength={2} className="fx-num" placeholder="1" onChange={(e) => set({ capacity: digitsOnly(e.target.value, 2) })} />
     </Field>
     <Stack gap={2}><Text variant="label" as="p">Périodes indisponibles</Text>
       <Text variant="body-sm">Vacances, déplacements : tu n’apparais pas dans la recherche sur ces dates. Tu es la seule personne à les voir.</Text>
@@ -120,6 +121,8 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [errors, setErrors] = useState<{ bio?: string; place?: string; species?: string; prices?: string; weight?: string; availability?: string }>({});
   const [busy, setBusy] = useState(false);
+  /** Envois refusés : à chacun, le focus va au premier champ en erreur (téléphone : le bouton est loin des champs). */
+  const [tries, setTries] = useState(0);
   const [result, setResult] = useState<'saved' | 'failed' | null>(null);
   /** Modifications non enregistrées : sur le web, l'inscription Stripe quitterait la page. */
   const [unsaved, setUnsaved] = useState(false);
@@ -194,7 +197,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
     if (!form.weekdays.length) problems.availability = 'Choisis au moins un jour proposé.';
     else if (!Number.isInteger(capacity) || capacity < 1 || capacity > 10) problems.availability = 'Indique une capacité d’accueil entre 1 et 10.';
     setErrors(problems);
-    if (Object.keys(problems).length) return;
+    if (Object.keys(problems).length) { setTries((n) => n + 1); return; }
     setBusy(true); setResult(null);
     try {
       await saveSitterOffer(client, { kind: form.kind, bio: form.bio, city: form.city, latitude: form.place!.latitude, longitude: form.place!.longitude,
@@ -204,6 +207,15 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
     } catch { setResult('failed'); } finally { setBusy(false); }
   };
   const error = (text?: string) => text ? <p className="fx-field__error" role="alert"><Icon name="warning" size={16} />{text}</p> : null;
+  const firstPrice = SERVICES.find((x) => form.prices[x] !== undefined);
+  const summary: FieldProblem[] = [
+    errors.bio && { id: 'gd-bio', label: 'Présentation', message: errors.bio },
+    errors.place && { id: 'gd-city', label: 'Ville', message: errors.place },
+    errors.species && { id: 'gd-species', label: 'Animaux accueillis', message: errors.species },
+    errors.weight && { id: 'gd-weight', label: 'Poids maximum', message: errors.weight },
+    errors.prices && { id: firstPrice ? `gd-price-${firstPrice}` : 'gd-services', label: 'Formules et tarifs', message: errors.prices },
+    errors.availability && { id: form.weekdays.length ? 'gd-capacity' : 'gd-weekdays', label: 'Disponibilités', message: errors.availability },
+  ].filter((p): p is FieldProblem => !!p);
   return <section aria-label="Mon profil de gardien">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title={exists ? 'Mon profil de gardien' : 'Proposer des gardes'}
       status={exists ? <StatusBadge status={form.active ? 'ok' : 'stop'}>{form.active ? 'Visible' : 'En pause'}</StatusBadge> : undefined}
@@ -219,6 +231,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
       actions={<ActionBar><Button icon="check" loading={busy} onClick={() => { void save(); }}>{exists ? 'Enregistrer' : 'Publier mon profil'}</Button></ActionBar>}>
       {result === 'saved' ? <Alert tone="ok" title={form.active ? 'Profil enregistré' : 'Profil en pause'}>{form.active ? 'Les propriétaires proches peuvent te trouver dans la recherche.' : 'Tu n’apparais plus dans la recherche. Tes gardes en cours ne changent pas.'}</Alert> : null}
       {result === 'failed' ? <Alert tone="err" title="Ton profil n’a pas été enregistré">Vérifie les informations et réessaie.</Alert> : null}
+      <ErrorSummary problems={summary} attempt={tries} />
       {exists ? <Stack gap={2}><Text variant="label" as="p">Visibilité</Text>
         <Segmented aria-label="Visibilité" value={form.active ? 'on' : 'off'} onChange={(v) => set({ active: v === 'on' })} options={[{ value: 'on', label: 'Je reçois des demandes' }, { value: 'off', label: 'En pause' }]} /></Stack> : null}
       {exists ? <div className="gd-payout"><PayoutOnboarding client={client} unsaved={unsaved} /></div>
@@ -250,11 +263,11 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
           <OptionGroup aria-label="Statut" value={form.kind} onChange={(kind) => set({ kind })} options={(['particulier', 'professionnel'] as const).map((k) => ({ value: k, label: kindLabel[k] }))} />
           <Text variant="body-sm">« Professionnel » signifie déclaré comme tel : Furrix ne le vérifie pas encore.</Text></Stack>
         <Field label="Présentation" hint="Ton logement, ton rythme, tes balades : ce qui rassure un propriétaire." error={errors.bio}>
-          <Textarea value={form.bio} maxLength={1000} rows={5} placeholder="J’habite une maison avec jardin. Je télétravaille, donc je suis là la journée…" onChange={(e) => set({ bio: e.target.value })} />
+          <Textarea id="gd-bio" value={form.bio} maxLength={1000} rows={5} placeholder="J’habite une maison avec jardin. Je télétravaille, donc je suis là la journée…" onChange={(e) => set({ bio: e.target.value })} />
         </Field>
         <Stack gap={2}>
           <Field label="Ville" hint={form.place ? `Zone enregistrée autour de : ${form.place.label} (environ 1 km).` : 'Seule une zone d’environ 1 km est enregistrée, pour calculer les distances.'}>
-            <CityInput value={form.city} placeholder="Ex. Lambersart" onChange={(v) => {locationVersion.current++;setLocating(null);set({ city: v, place: null });}}
+            <CityInput id="gd-city" value={form.city} placeholder="Ex. Lambersart" onChange={(v) => {locationVersion.current++;setLocating(null);set({ city: v, place: null });}}
               onPick={(c) => { locationVersion.current++; setLocating(null); setLocError(''); set({ city: c.name, place: { latitude: c.latitude, longitude: c.longitude, label: cityLabel(c) } }); }} />
           </Field>
           <Row className="gd-locate">
@@ -264,19 +277,19 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
           {error(locError || errors.place)}
         </Stack>
         <Stack gap={2}><Text variant="label" as="p">Animaux accueillis</Text>
-          <OptionGroup multiple aria-label="Animaux accueillis" value={form.species} onChange={(species) => set({ species })}
-            options={['chien', 'chat', 'lapin', 'rongeur', 'oiseau', 'reptile'].map((s) => ({ value: s, label: speciesPlural[s] }))} />
+          <div id="gd-species"><OptionGroup multiple aria-label="Animaux accueillis" value={form.species} onChange={(species) => set({ species })}
+            options={['chien', 'chat', 'lapin', 'rongeur', 'oiseau', 'reptile'].map((s) => ({ value: s, label: speciesPlural[s] }))} /></div>
           {error(errors.species)}</Stack>
         <Field label="Poids maximum (kg)" optional hint="Pour les chiens, par exemple 15." error={errors.weight}>
-          <Input value={form.maxWeight} inputMode="numeric" maxLength={3} placeholder="15" onChange={(e) => set({ maxWeight: digitsOnly(e.target.value, 3) })} />
+          <Input id="gd-weight" value={form.maxWeight} inputMode="numeric" maxLength={3} placeholder="15" onChange={(e) => set({ maxWeight: digitsOnly(e.target.value, 3) })} />
         </Field>
         <Stack gap={2}><Text variant="label" as="p">Extérieur</Text>
           <OptionGroup aria-label="Extérieur" value={form.outdoor} onChange={(outdoor) => set({ outdoor })} options={(['jardin_clos', 'jardin', 'sans_jardin'] as const).map((o) => ({ value: o, label: outdoorLabel[o] }))} /></Stack>
         <Stack gap={3}><Text variant="label" as="p">Formules et tarifs</Text>
-          <OptionGroup multiple aria-label="Formules proposées" value={SERVICES.filter((s) => form.prices[s] !== undefined)}
-            onChange={(list) => set({ prices: Object.fromEntries((list as SittingService[]).map((s) => [s, form.prices[s] ?? ''])) })} options={SERVICES.map((s) => ({ value: s, label: serviceLabel[s] }))} />
+          <div id="gd-services"><OptionGroup multiple aria-label="Formules proposées" value={SERVICES.filter((s) => form.prices[s] !== undefined)}
+            onChange={(list) => set({ prices: Object.fromEntries((list as SittingService[]).map((s) => [s, form.prices[s] ?? ''])) })} options={SERVICES.map((s) => ({ value: s, label: serviceLabel[s] }))} /></div>
           {SERVICES.filter((s) => form.prices[s] !== undefined).map((s) => <Field key={s} label={`${serviceLabel[s]} : tarif par ${unitLabel[s][0]} (€)`}>
-            <Input value={form.prices[s]} inputMode="decimal" maxLength={7} placeholder="20" className="fx-num" onChange={(e) => set({ prices: { ...form.prices, [s]: decimalInput(e.target.value, { integers: 4 }) } })} />
+            <Input id={`gd-price-${s}`} value={form.prices[s]} inputMode="decimal" maxLength={7} placeholder="20" className="fx-num" onChange={(e) => set({ prices: { ...form.prices, [s]: decimalInput(e.target.value, { integers: 4 }) } })} />
           </Field>)}
           {error(errors.prices)}
           <Note>La commission Furrix sera retenue sur tes tarifs. Son montant et les frais de paiement seront précisés avant l’activation du paiement.</Note>

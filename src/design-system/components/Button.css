@@ -200,3 +200,17 @@
   cursor: progress;
   transform: none;
 }
+
+/*
+ * Téléphone : un libellé trop long pour la largeur (texte agrandi, nom long) passe à la ligne
+ * au lieu de déborder de l'écran. Un bouton qui tient reste sur une seule ligne.
+ */
+@media (max-width: 899.98px) {
+  .fx-btn {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: break-word;
+    padding-block: 6px;
+  }
+}

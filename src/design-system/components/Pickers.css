@@ -221,3 +221,14 @@
 .fx-cal__custom label { font: var(--fx-type-label); }
 .fx-cal__custom button { grid-column: 1 / -1; margin-top: 0; }
 .fx-cal__custom button:disabled { color: var(--fx-color-ink-muted); cursor: not-allowed; }
+
+/* Téléphone : le choix affiché passe à la ligne plutôt que d'être tronqué (texte agrandi, libellé long). */
+@media (max-width: 899.98px) {
+  .fx-select__value,
+  .fx-datefield__btn > span {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+  }
+}
