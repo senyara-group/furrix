@@ -5,6 +5,7 @@ import {
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
 import { approximateLocation, locateTown, LocationError, locationMessage } from '../meetings/location';
+import { ErrorSummary, type FieldProblem } from '../validation/ErrorSummary';
 import { CityInput } from '../places/CityInput';
 import { cityLabel } from '../places/cities';
 import { decimalInput, digitsOnly, euroCents } from '../validation/numbers';
@@ -16,7 +17,6 @@ import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import { HelpLink } from '../app/tools/HelpLink';
-import { ErrorSummary, type FieldProblem } from '../validation/ErrorSummary';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -70,6 +70,20 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
 /** « sam. 20 déc. 2026 → dim. 28 déc. 2026 » ; un seul jour : « sam. 20 déc. 2026 ». */
 const absenceLabel = (a: SitterAbsence) => { const from = dayFmt.format(new Date(`${a.starts_on}T12:00:00`)); return a.starts_on === a.ends_on ? from : `${from} → ${dayFmt.format(new Date(`${a.ends_on}T12:00:00`))}`; };
 const MAX_ABSENCES = 30;
+
+type SitterErrors = { bio?: string; place?: string; species?: string; prices?: string; weight?: string; availability?: string };
+/** Erreurs du profil gardien, dans l'ordre du formulaire, chacune reliée au champ à corriger. */
+function summaryOf(errors: SitterErrors, form: Form): FieldProblem[] {
+  const firstPrice = SERVICES.find((x) => form.prices[x] !== undefined);
+  return [
+    errors.bio && { id: 'gd-bio', label: 'Présentation', message: errors.bio },
+    errors.place && { id: 'gd-city', label: 'Ville', message: errors.place },
+    errors.species && { id: 'gd-species', label: 'Animaux accueillis', message: errors.species },
+    errors.weight && { id: 'gd-weight', label: 'Poids maximum', message: errors.weight },
+    errors.prices && { id: firstPrice ? `gd-price-${firstPrice}` : 'gd-services', label: 'Formules et tarifs', message: errors.prices },
+    errors.availability && { id: form.weekdays.length ? 'gd-capacity' : 'gd-weekdays', label: 'Disponibilités', message: errors.availability },
+  ].filter((p): p is FieldProblem => !!p);
+}
 
 /** Jours proposés, capacité et absences : ce qui fait apparaître (ou non) le gardien pour des dates. */
 function AvailabilityFields({ form, set, error }: { form: Form; set: (next: Partial<Form>) => void; error?: string }) {
@@ -207,15 +221,6 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
     } catch { setResult('failed'); } finally { setBusy(false); }
   };
   const error = (text?: string) => text ? <p className="fx-field__error" role="alert"><Icon name="warning" size={16} />{text}</p> : null;
-  const firstPrice = SERVICES.find((x) => form.prices[x] !== undefined);
-  const summary: FieldProblem[] = [
-    errors.bio && { id: 'gd-bio', label: 'Présentation', message: errors.bio },
-    errors.place && { id: 'gd-city', label: 'Ville', message: errors.place },
-    errors.species && { id: 'gd-species', label: 'Animaux accueillis', message: errors.species },
-    errors.weight && { id: 'gd-weight', label: 'Poids maximum', message: errors.weight },
-    errors.prices && { id: firstPrice ? `gd-price-${firstPrice}` : 'gd-services', label: 'Formules et tarifs', message: errors.prices },
-    errors.availability && { id: form.weekdays.length ? 'gd-capacity' : 'gd-weekdays', label: 'Disponibilités', message: errors.availability },
-  ].filter((p): p is FieldProblem => !!p);
   return <section aria-label="Mon profil de gardien">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title={exists ? 'Mon profil de gardien' : 'Proposer des gardes'}
       status={exists ? <StatusBadge status={form.active ? 'ok' : 'stop'}>{form.active ? 'Visible' : 'En pause'}</StatusBadge> : undefined}
@@ -231,7 +236,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
       actions={<ActionBar><Button icon="check" loading={busy} onClick={() => { void save(); }}>{exists ? 'Enregistrer' : 'Publier mon profil'}</Button></ActionBar>}>
       {result === 'saved' ? <Alert tone="ok" title={form.active ? 'Profil enregistré' : 'Profil en pause'}>{form.active ? 'Les propriétaires proches peuvent te trouver dans la recherche.' : 'Tu n’apparais plus dans la recherche. Tes gardes en cours ne changent pas.'}</Alert> : null}
       {result === 'failed' ? <Alert tone="err" title="Ton profil n’a pas été enregistré">Vérifie les informations et réessaie.</Alert> : null}
-      <ErrorSummary problems={summary} attempt={tries} />
+      <ErrorSummary problems={summaryOf(errors, form)} attempt={tries} />
       {exists ? <Stack gap={2}><Text variant="label" as="p">Visibilité</Text>
         <Segmented aria-label="Visibilité" value={form.active ? 'on' : 'off'} onChange={(v) => set({ active: v === 'on' })} options={[{ value: 'on', label: 'Je reçois des demandes' }, { value: 'off', label: 'En pause' }]} /></Stack> : null}
       {exists ? <div className="gd-payout"><PayoutOnboarding client={client} unsaved={unsaved} /></div>
