@@ -5,6 +5,7 @@ import type { PetRow } from '../types/database';
 import type { FurrixClient } from '../services/supabaseClient';
 import { Button, FurrixScope } from '../design-system';
 import { downloadPrivatePetPhoto } from './privatePhotos';
+import './petViewer.css';
 
 export function PetPhoto({ client, pet }: { client: FurrixClient; pet: PetRow }) {
   const path = pet.photos?.[0];
