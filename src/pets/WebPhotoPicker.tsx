@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button } from '../design-system';
 import { preparePhoto, PhotoPreparationError, type PreparedPhoto } from './webPhoto';
+import './webPhotoPicker.css';
 
 /** Issue d'un envoi : `retry` garde le choix (état connu, rien d'enregistré) ; `uncertain` l'abandonne. */
 export type PhotoSend = 'saved' | 'retry' | 'uncertain';
@@ -10,9 +11,16 @@ type Choice = PreparedPhoto & { url: string };
  * Choix d'une photo sur le web : préparation locale, aperçu, puis confirmer, changer de fichier ou annuler.
  * Rien n'est envoyé avant la confirmation ; l'aperçu est libéré à la fermeture.
  */
-export function WebPhotoPicker({ petName, hasPhoto, busy, onConfirm }: {
-  petName: string; hasPhoto: boolean; busy: boolean; onConfirm: (file: File) => Promise<PhotoSend>;
+export type PickerLabels = { input: string; change: string; section: string; preview: string; add: string; replace: string };
+export const petLabels = (name: string): PickerLabels => ({
+  input: `Photo de ${name}`, change: `Changer la photo de ${name}`, section: `Nouvelle photo de ${name}`,
+  preview: `Aperçu de la nouvelle photo de ${name}`, add: 'Ajouter une photo', replace: 'Remplacer la photo',
+});
+export function WebPhotoPicker({ petName, labels: given, hasPhoto, busy, onConfirm }: {
+  /** Animal : libellés « Photo de … ». Autre portrait (gardien) : `labels`. */
+  petName?: string; labels?: PickerLabels; hasPhoto: boolean; busy: boolean; onConfirm: (file: File) => Promise<PhotoSend>;
 }) {
+  const labels = given ?? petLabels(petName ?? 'ton animal');
   const [choice, setChoice] = useState<Choice | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState('');
@@ -47,13 +55,13 @@ export function WebPhotoPicker({ petName, hasPhoto, busy, onConfirm }: {
   };
   const input = (label: string, variant: 'ink' | 'out') => <label className={`pet-upload fx-btn fx-btn--${variant} fx-btn--sm`} aria-busy={preparing || undefined}>
     {preparing ? 'Préparation…' : label}
-    <input aria-label={choice ? `Changer la photo de ${petName}` : `Photo de ${petName}`} type="file" accept="image/jpeg,image/png,image/webp"
+    <input aria-label={choice ? labels.change : labels.input} type="file" accept="image/jpeg,image/png,image/webp"
       disabled={busy || preparing} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void pick(file); }} />
   </label>;
 
-  if (!choice) return <>{input(hasPhoto ? 'Remplacer la photo' : 'Ajouter une photo', 'ink')}{error && <Alert tone="err" title={error} />}</>;
-  return <section className="pet-photo-preview" aria-label={`Nouvelle photo de ${petName}`}>
-    <img src={choice.url} alt={`Aperçu de la nouvelle photo de ${petName}`} />
+  if (!choice) return <>{input(hasPhoto ? labels.replace : labels.add, 'ink')}{error && <Alert tone="err" title={error} />}</>;
+  return <section className="pet-photo-preview" aria-label={labels.section}>
+    <img src={choice.url} alt={labels.preview} />
     <p className="app-small">
       Aperçu : rien n’est envoyé avant ta confirmation.
       {choice.resized ? ` Réduite à ${choice.width} × ${choice.height} px pour un envoi plus léger.` : ''}

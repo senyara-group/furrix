@@ -84,17 +84,6 @@
   gap: var(--fx-space-3);
   max-width: 420px;
 }
-.gd-upload {
-  position: relative;
-  overflow: hidden;
-  cursor: pointer;
-}
-.gd-upload input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
 .gd-photo--empty {
   display: grid;
   place-items: center;

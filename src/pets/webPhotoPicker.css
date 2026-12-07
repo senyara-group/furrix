@@ -1,0 +1,9 @@
+/* Sélecteur de photo avec aperçu (animaux, portrait de gardien). */
+.pet-upload{position:relative;overflow:hidden}
+.pet-upload input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.pet-upload:focus-within{outline:3px solid var(--fx-color-ink);outline-offset:2px}
+.pet-upload:has(input:disabled){cursor:progress}
+.pet-photo-preview{display:grid;gap:12px;width:100%}
+.pet-photo-preview img{width:100%;max-width:320px;aspect-ratio:1;object-fit:cover;border-radius:var(--fx-radius-md);background:var(--fx-color-surface-sand)}
+.pet-photo-preview .pet-actions{margin:0}
+.pet-photo-preview .pet-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
