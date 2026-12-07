@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js';
 import type { FurrixClient } from '../services/supabaseClient';
 import { destinations, headerNav, moreNav, routeFromHash, tabNav } from './navigation';
 import { HelpPage } from './tools/Help';
+import { ConnectionNotice } from './ConnectionNotice';
 import { LeaveGuardHost } from './tools/LeaveGuard';
 import { useAccountOverview, type OverviewState } from './useAccountOverview';
 import { PhoneBarContext, type PhoneBarOverride } from './phoneBar';
@@ -110,6 +111,7 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
     {menuOpen&&<FurrixScope><nav onClick={(event) => { if ((event.target as HTMLElement).closest('a')) setMenuOpen(false); }} id="app-account-menu" className="app-account-menu" aria-label="Menu du compte"><a href="#/animaux" aria-current={route==='animaux'?'page':undefined}>Mes animaux</a><a href="#/compte" aria-current={route==='compte'?'page':undefined}>Mon compte</a><a href="#/animaux-perdus" aria-current={route==='animaux-perdus'?'page':undefined}>Animaux perdus</a><a href="#/animaux-perdus?notifications">Notifications animaux perdus</a><a href="#/aide" aria-current={route==='aide'?'page':undefined}>Aide</a></nav></FurrixScope>}
     <PhoneBarContext.Provider value={setPhoneBar}><main id="app-content" tabIndex={-1} ref={title}>
       {overview.status === 'error' && <div className="app-load-error" role="alert">Ton espace n’a pas pu être chargé. <button onClick={retry}>Réessayer</button></div>}
+      <ConnectionNotice onRefresh={preview ? undefined : retry} />
       {localNotice}
       {route === 'accueil' ? <Home overview={overview} activity={activityContent} firstSteps={firstStepsContent} />
         : route === 'plus' ? <section className="app-page"><h1>Plus</h1><p>Retrouve tes animaux, ton compte et les alertes de ton secteur.</p><nav className="app-more-links" aria-label="Plus de destinations">{moreNav.map((item) => <a className="app-outline" key={item.id} href={item.href}>{item.label}<ArrowRight size={18} aria-hidden /></a>)}</nav></section>

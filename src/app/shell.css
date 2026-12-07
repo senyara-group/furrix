@@ -129,3 +129,11 @@ body:has(.furrix-shell) { margin: 0; }
   justify-content: space-between;
   min-height: var(--fx-size-button);
 }
+
+/* Coupure réseau signalée par l'appareil : discrète, sous l'en-tête. */
+.app-connection { display: block; margin: 0 0 var(--fx-space-4); }
+.app-connection__box { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3) var(--fx-space-4); border-radius: var(--fx-radius-md); }
+.app-connection__box p { margin: 0; }
+.app-connection__box--offline { background: var(--fx-color-alert-warn-bg, var(--fx-color-surface-sand)); color: var(--fx-color-alert-warn-fg, var(--fx-color-ink)); }
+.app-connection__box--back { background: var(--fx-color-alert-info-bg); color: var(--fx-color-alert-info-fg); }
+.app-connection__actions { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
