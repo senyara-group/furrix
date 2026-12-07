@@ -6,48 +6,43 @@ import type { PetRow } from "../types/database";
 import type { LostForm, PublishLostArgs } from "./types";
 import { cityTextError } from "../places/cities";
 
+export type LostField = "petId" | "city" | "seenAt" | "radius" | "latitude" | "longitude" | "description" | "instructions";
+/**
+ * Les règles de validation, champ par champ, dans l'ordre du formulaire : la même source sert au résumé
+ * des erreurs et au refus avant envoi. Le serveur vérifie à nouveau.
+ */
+export function lostFormProblems(values: LostForm, now = Date.now()): { field: LostField; message: string }[] {
+  const list: { field: LostField; message: string }[] = [];
+  const lat = Number(values.latitude), lng = Number(values.longitude), date = new Date(values.seenAt), radius = Number(values.radius);
+  if (!values.petId) list.push({ field: "petId", message: "Choisis ton animal." });
+  const city = values.city.trim();
+  if (!city) list.push({ field: "city", message: "Indique la ville ou commune." });
+  else if (city.length > 80) list.push({ field: "city", message: "80 caractères au plus." });
+  else { const problem = cityTextError(values.city); if (problem) list.push({ field: "city", message: problem }); }
+  if (!Number.isFinite(date.getTime()) || date.getTime() > now + 5 * 60_000)
+    list.push({ field: "seenAt", message: "Indique une date passée pour la dernière observation." });
+  if (!Number.isInteger(radius) || radius < 1 || radius > 50) list.push({ field: "radius", message: "Choisis un rayon entre 1 et 50 km." });
+  if (!values.latitude.trim() || !Number.isFinite(lat) || Math.abs(lat) > 90)
+    list.push({ field: "latitude", message: "Indique une latitude entre -90 et 90, ou utilise une des aides de position." });
+  if (!values.longitude.trim() || !Number.isFinite(lng) || Math.abs(lng) > 180)
+    list.push({ field: "longitude", message: "Indique une longitude entre -180 et 180, ou utilise une des aides de position." });
+  if (!values.description.trim()) list.push({ field: "description", message: "Décris ton animal et ses signes distinctifs." });
+  else if (values.description.trim().length > 1500) list.push({ field: "description", message: "1 500 caractères au plus." });
+  if (values.instructions.length > 500) list.push({ field: "instructions", message: "500 caractères au plus." });
+  return list;
+}
+
 /** Validation avant toute requête, dont la copie de la photo. Le serveur vérifie à nouveau. */
 export function validateLostForm(
   values: LostForm,
   now = Date.now(),
 ): Omit<PublishLostArgs, "p_id" | "p_photo"> {
+  const problems = lostFormProblems(values, now);
+  if (problems.length) throw new AppError("validation", problems[0]!.message);
   const lat = Number(values.latitude),
     lng = Number(values.longitude),
     date = new Date(values.seenAt),
     radius = Number(values.radius);
-  if (
-    !values.petId ||
-    !values.city.trim() ||
-    values.city.trim().length > 80 ||
-    cityTextError(values.city) !== null ||
-    !values.latitude.trim() ||
-    !values.longitude.trim() ||
-    !Number.isFinite(lat) ||
-    !Number.isFinite(lng) ||
-    Math.abs(lat) > 90 ||
-    Math.abs(lng) > 180
-  )
-    throw new AppError(
-      "validation",
-      "Choisis ton animal, une ville et une zone valide.",
-    );
-  if (!Number.isFinite(date.getTime()) || date.getTime() > now + 5 * 60_000)
-    throw new AppError(
-      "validation",
-      "Indique une date passée pour la dernière observation.",
-    );
-  if (
-    !values.description.trim() ||
-    values.description.trim().length > 1500 ||
-    values.instructions.length > 500 ||
-    !Number.isInteger(radius) ||
-    radius < 1 ||
-    radius > 50
-  )
-    throw new AppError(
-      "validation",
-      "Complète la description et vérifie les longueurs et le rayon.",
-    );
   return {
     p_pet: values.petId,
     p_city: values.city.trim(),

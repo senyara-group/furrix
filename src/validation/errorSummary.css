@@ -1,0 +1,10 @@
+/* Résumé des champs à corriger : même ton que les alertes d'erreur du design system. */
+.app-error-summary {
+  display: grid; gap: var(--fx-space-2);
+  padding: var(--fx-space-4); border-radius: var(--fx-radius-md);
+  background: var(--fx-color-alert-err-bg);
+  color: var(--fx-color-alert-err-fg);
+}
+.app-error-summary__title { display: flex; align-items: center; gap: var(--fx-space-2); margin: 0; font-weight: 600; }
+.app-error-summary ul { margin: 0; padding-left: 1.25rem; display: grid; gap: var(--fx-space-1); }
+.app-error-summary a { color: inherit; text-decoration: underline; min-height: 32px; display: inline-flex; align-items: center; overflow-wrap: anywhere; }

@@ -151,7 +151,9 @@ it("enregistre son profil sans changer de compte, avec tarifs convertis et secte
   fireEvent.click(
     screen.getByRole("button", { name: "Enregistrer mon activité" }),
   );
-  await screen.findByText(/Renseigne le nom/);
+  // Le message figure dans le résumé et sous le champ, qui reçoit le focus.
+  expect(await screen.findAllByText(/Indique le nom de l’établissement/)).toHaveLength(2);
+  expect(document.activeElement).toBe(screen.getByLabelText("Nom de l’établissement ou de l’activité"));
   expect(save).not.toHaveBeenCalled();
   fireEvent.change(
     screen.getByLabelText("Nom de l’établissement ou de l’activité"),
@@ -212,6 +214,6 @@ it("une ville modifiée invalide le secteur précédent", async () => {
   fireEvent.click(
     screen.getByRole("button", { name: "Enregistrer mon activité" }),
   );
-  await screen.findByText(/Confirme le secteur/);
+  expect(await screen.findAllByText(/Confirme le secteur/)).toHaveLength(2);
   expect(save).not.toHaveBeenCalled();
 });

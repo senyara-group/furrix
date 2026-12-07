@@ -28,6 +28,7 @@ import { ownProfessional, saveProfessional } from "./service";
 import { ReceivedShortcut } from "./appointments/Received";
 import { slotsHref } from "./appointments/types";
 import { SetupSteps } from "../app/home/SetupSteps";
+import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
 import { CityInput } from "../places/CityInput";
 import { decimalInput, euroCents, phoneError, phoneInput } from "../validation/numbers";
 import {
@@ -77,6 +78,28 @@ const fromProfile = (p: OwnProfessional): Draft => ({
   })),
 });
 /** Édition de sa seule activité professionnelle, sans changer son compte personnel. */
+/** Les règles d'enregistrement de l'activité, champ par champ, dans l'ordre du formulaire. */
+function problemsOf(form: Draft): FieldProblem[] {
+  const list: FieldProblem[] = [];
+  if (form.name.trim().length < 2) list.push({ id: "pro-name", label: "Nom", message: "Indique le nom de l’établissement ou de l’activité (2 caractères au moins)." });
+  if (form.bio.trim().length < 10) list.push({ id: "pro-bio", label: "Présentation", message: "Présente ton activité en 10 caractères au moins." });
+  if (!form.species.length) list.push({ id: "pro-species", label: "Animaux accueillis", message: "Choisis au moins un type d’animal." });
+  if (form.city.trim().length < 2) list.push({ id: "pro-city", label: "Ville ou commune", message: "Indique ta ville ou commune." });
+  else if (!form.position) list.push({ id: "pro-city", label: "Ville ou commune", message: "Confirme le secteur en recherchant ta ville ou avec ta position." });
+  form.services.forEach((s, i) => {
+    const n = i + 1;
+    if (s.name.trim().length < 2) list.push({ id: `pro-service-${i}-name`, label: `Prestation ${n}`, message: "Donne un nom à la prestation (2 caractères au moins)." });
+    if (s.price.trim() && (!/^\d{1,5}([,.]\d{1,2})?$/.test(s.price.trim()) || Number(s.price.replace(",", ".")) > 10000))
+      list.push({ id: `pro-service-${i}-price`, label: `Tarif ${n}`, message: "Indique un tarif entre 0 et 10 000 €, ou laisse vide." });
+    if (!s.unit.trim()) list.push({ id: `pro-service-${i}-unit`, label: `Unité ${n}`, message: "Indique l’unité, par exemple « séance »." });
+  });
+  const phone = phoneError(form.phone);
+  if (phone) list.push({ id: "pro-phone", label: "Téléphone professionnel", message: phone });
+  if (form.website.trim() && safeWebsite(form.website.trim()) === null)
+    list.push({ id: "pro-website", label: "Site professionnel", message: "Indique une adresse de site en https, sans identifiant ni mot de passe." });
+  return list;
+}
+
 export default function ProfessionalProfile({
   client,
   owner,
@@ -91,7 +114,10 @@ export default function ProfessionalProfile({
     [busy, setBusy] = useState(false),
     [locating, setLocating] = useState(false),
     [existing, setExisting] = useState(false),
-    [dirty, setDirty] = useState(false);
+    [dirty, setDirty] = useState(false),
+    [problems, setProblems] = useState<FieldProblem[]>([]),
+    [tries, setTries] = useState(0);
+  const problem = (id: string) => problems.find((p) => p.id === id)?.message;
   useLeaveGuard(dirty);
   const alive = useRef(true),
     operation = useRef(false),
@@ -149,47 +175,11 @@ export default function ProfessionalProfile({
     if (!form || operation.current) return;
     setError("");
     setSaved(false);
-    if (
-      form.name.trim().length < 2 ||
-      form.city.trim().length < 2 ||
-      form.bio.trim().length < 10 ||
-      !form.species.length
-    ) {
-      setError(
-        "Renseigne le nom, la ville, une présentation d’au moins 10 caractères et les animaux accueillis.",
-      );
-      return;
-    }
-    if (!form.position) {
-      setError(
-        "Confirme le secteur en recherchant ta ville ou avec ta position.",
-      );
-      return;
-    }
     const website = form.website.trim() ? safeWebsite(form.website.trim()) : "";
-    if (website === null) {
-      setError(
-        "Indique une adresse de site en https, sans identifiant ni mot de passe.",
-      );
-      return;
-    }
-    const phoneProblem = phoneError(form.phone);
-    if (phoneProblem) {
-      setError(phoneProblem);
-      return;
-    }
-    if (
-      form.services.some(
-        (s) =>
-          s.name.trim().length < 2 ||
-          !s.unit.trim() ||
-          (s.price.trim() && !/^\d{1,5}([,.]\d{1,2})?$/.test(s.price.trim())) ||
-          Number(s.price.replace(",", ".")) > 10000,
-      )
-    ) {
-      setError(
-        "Vérifie les prestations : nom, unité et tarif entre 0 et 10 000 €, ou laisse le tarif vide.",
-      );
+    const found = problemsOf(form);
+    setProblems(found);
+    if (found.length || !form.position || website === null) {
+      setTries((n) => n + 1);
       return;
     }
     operation.current = true;
@@ -275,13 +265,15 @@ export default function ProfessionalProfile({
           }}
           noValidate
         >
+          <ErrorSummary problems={problems} attempt={tries} />
           <fieldset disabled={busy || locating} className="app-pro-fieldset">
             <Stack gap={5}>
               <Card>
                 <Stack gap={3}>
                   <h2>Présentation</h2>
-                  <Field label="Nom de l’établissement ou de l’activité">
+                  <Field label="Nom de l’établissement ou de l’activité" error={problem("pro-name")}>
                     <Input
+                      id="pro-name"
                       value={form.name}
                       maxLength={100}
                       onChange={(e) => change({ name: e.target.value })}
@@ -301,15 +293,16 @@ export default function ProfessionalProfile({
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Présentation">
+                  <Field label="Présentation" error={problem("pro-bio")}>
                     <Textarea
+                      id="pro-bio"
                       value={form.bio}
                       maxLength={2000}
                       rows={4}
                       onChange={(e) => change({ bio: e.target.value })}
                     />
                   </Field>
-                  <div>
+                  <div id="pro-species">
                     <p>Animaux accueillis</p>
                     <OptionGroup
                       multiple
@@ -328,8 +321,9 @@ export default function ProfessionalProfile({
               <Card>
                 <Stack gap={3}>
                   <h2>Ton secteur</h2>
-                  <Field label="Ville ou commune">
+                  <Field label="Ville ou commune" error={problem("pro-city")}>
                     <CityInput
+                      id="pro-city"
                       value={form.city}
                       maxLength={80}
                       placeholder="Ex. Lille"
@@ -401,8 +395,9 @@ export default function ProfessionalProfile({
                   </Note>
                   {form.services.map((service, i) => (
                     <div className="app-pro-service-edit" key={i}>
-                      <Field label={"Prestation " + (i + 1)}>
+                      <Field label={"Prestation " + (i + 1)} error={problem(`pro-service-${i}-name`)}>
                         <Input
+                          id={`pro-service-${i}-name`}
                           maxLength={100}
                           value={service.name}
                           onChange={(e) =>
@@ -414,8 +409,9 @@ export default function ProfessionalProfile({
                           }
                         />
                       </Field>
-                      <Field label={"Tarif " + (i + 1) + " (€)"} optional>
+                      <Field label={"Tarif " + (i + 1) + " (€)"} optional error={problem(`pro-service-${i}-price`)}>
                         <Input
+                          id={`pro-service-${i}-price`}
                           inputMode="decimal"
                           maxLength={8}
                           value={service.price}
@@ -428,8 +424,9 @@ export default function ProfessionalProfile({
                           }
                         />
                       </Field>
-                      <Field label={"Unité " + (i + 1)}>
+                      <Field label={"Unité " + (i + 1)} error={problem(`pro-service-${i}-unit`)}>
                         <Input
+                          id={`pro-service-${i}-unit`}
                           value={service.unit}
                           maxLength={30}
                           onChange={(e) =>
@@ -481,8 +478,9 @@ export default function ProfessionalProfile({
                     testeurs quand ton profil sera publié. Ton e-mail personnel
                     et les données de tes animaux ne sont pas affichés.
                   </Note>
-                  <Field label="Téléphone professionnel" optional>
+                  <Field label="Téléphone professionnel" optional error={problem("pro-phone")}>
                     <Input
+                      id="pro-phone"
                       type="tel"
                       value={form.phone}
                       maxLength={26}
@@ -496,8 +494,10 @@ export default function ProfessionalProfile({
                     label="Site professionnel"
                     optional
                     hint="Adresse complète commençant par https://"
+                    error={problem("pro-website")}
                   >
                     <Input
+                      id="pro-website"
                       type="url"
                       value={form.website}
                       maxLength={300}
