@@ -25,6 +25,7 @@ import {
   type ApproximatePosition,
 } from "../meetings/location";
 import { ownProfessional, saveProfessional } from "./service";
+import { dropDraft, keepDraft, readDraft, type ProfileDraft } from "./profileDraft";
 import { ReceivedShortcut } from "./appointments/Received";
 import { slotsHref } from "./appointments/types";
 import { SetupSteps } from "../app/home/SetupSteps";
@@ -36,6 +37,7 @@ import {
   safeWebsite,
   type Category,
   type OwnProfessional,
+  type SaveProfessionalArgs,
 } from "./types";
 export type ServiceDraft = { name: string; price: string; unit: string };
 type Draft = {
@@ -100,6 +102,17 @@ function problemsOf(form: Draft): FieldProblem[] {
   return list;
 }
 
+/** Le profil relu correspond-il à ce qui vient d'être envoyé ? (réponse perdue : on relit avant d'annoncer un succès) */
+function sameProfile(p: OwnProfessional, a: SaveProfessionalArgs) {
+  const services = (list: { name: string; unit: string; price_cents: number | null }[]) =>
+    JSON.stringify(list.map((x) => [x.name, x.unit, x.price_cents]));
+  return p.name === a.p_name && p.category === a.p_category && p.city === a.p_city && p.bio === a.p_bio &&
+    [...p.species].sort().join() === [...a.p_species].sort().join() && p.hours === a.p_hours &&
+    p.accessibility === a.p_accessibility && (p.phone ?? "") === a.p_phone && (p.website ?? "") === a.p_website &&
+    p.active === a.p_active && services(p.services) === services(a.p_services);
+}
+const time = (at: number) => new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" }).format(new Date(at));
+
 export default function ProfessionalProfile({
   client,
   owner,
@@ -116,9 +129,15 @@ export default function ProfessionalProfile({
     [existing, setExisting] = useState(false),
     [dirty, setDirty] = useState(false),
     [problems, setProblems] = useState<FieldProblem[]>([]),
-    [tries, setTries] = useState(0);
+    [tries, setTries] = useState(0),
+    /** Brouillon non envoyé retrouvé à l'ouverture : reprendre ou abandonner. */
+    [pending, setPending] = useState<ProfileDraft<Draft> | null>(null);
   const problem = (id: string) => problems.find((p) => p.id === id)?.message;
   useLeaveGuard(dirty);
+  // Chaque modification non enregistrée est gardée en mémoire pour ce compte (pas dans le navigateur).
+  useEffect(() => {
+    if (dirty && form) { keepDraft(owner, form); setPending(null); }
+  }, [dirty, form, owner]);
   const alive = useRef(true),
     operation = useRef(false),
     locVersion = useRef(0);
@@ -132,6 +151,7 @@ export default function ProfessionalProfile({
         if (!current) return;
         setForm(p ? fromProfile(p) : { ...empty });
         setDirty(false);
+        setPending(readDraft<Draft>(owner));
         setExisting(p !== null);
       })
       .catch(() => {
@@ -184,8 +204,9 @@ export default function ProfessionalProfile({
     }
     operation.current = true;
     setBusy(true);
+    let sent: SaveProfessionalArgs | null = null;
     try {
-      await saveProfessional(client, {
+      const args: SaveProfessionalArgs = {
         p_name: form.name.trim(),
         p_category: form.category,
         p_city: form.city.trim(),
@@ -203,12 +224,23 @@ export default function ProfessionalProfile({
           price_cents: s.price.trim() ? euroCents(s.price) : null,
         })),
         p_active: form.active,
-      });
+      };
+      sent = args;
+      await saveProfessional(client, args);
+      dropDraft(owner);
       if (alive.current) { setSaved(true); setExisting(true); setDirty(false); }
     } catch {
-      if (alive.current)
+      // Réponse perdue ou refus : relire le profil avant d'annoncer quoi que ce soit, sans rien renvoyer.
+      let confirmed = false;
+      if (sent) {
+        try { const now = await ownProfessional(client, owner); confirmed = !!now && sameProfile(now, sent); } catch { /* relecture impossible */ }
+      }
+      if (confirmed) dropDraft(owner);
+      if (!alive.current) return;
+      if (confirmed) { setSaved(true); setExisting(true); setDirty(false); }
+      else
         setError(
-          "Ton activité n’a pas été enregistrée. Vérifie les informations et réessaie.",
+          "Ton activité n’a pas été enregistrée. Vérifie les informations et réessaie : ta saisie reste sur cet écran.",
         );
     } finally {
       operation.current = false;
@@ -265,6 +297,26 @@ export default function ProfessionalProfile({
           }}
           noValidate
         >
+          {pending && (
+            <Alert
+              tone="info"
+              title="Brouillon non enregistré"
+              actions={
+                <>
+                  <Button size="sm" onClick={() => { setForm(pending.form); setDirty(true); setSaved(false); setPending(null); }}>
+                    Reprendre le brouillon
+                  </Button>
+                  <Button size="sm" variant="quiet" onClick={() => { dropDraft(owner); setPending(null); }}>
+                    Abandonner le brouillon
+                  </Button>
+                </>
+              }
+            >
+              Tu avais commencé des modifications à {time(pending.at)} sans les enregistrer. Le formulaire ci-dessous montre
+              {existing ? " ton profil enregistré" : " un profil vide"}. Ce brouillon est gardé seulement pendant que Furrix reste
+              ouvert : recharger ou fermer la page le perd.
+            </Alert>
+          )}
           <ErrorSummary problems={problems} attempt={tries} />
           <fieldset disabled={busy || locating} className="app-pro-fieldset">
             <Stack gap={5}>

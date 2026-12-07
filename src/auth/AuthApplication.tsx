@@ -11,6 +11,7 @@ import { legalDocuments, validateRegistration, type LegalDocuments, type Registr
 import { acceptDocuments, hasAcceptedDocuments } from './consentService';
 import { Alert, Button, Checkbox, Field, FurrixScope, Input } from '../design-system';
 import './auth.css';
+import { endSessionMemory } from '../app/sessionMemory';
 import BetaGate from '../beta/BetaGate';
 import BetaInvitation from '../beta/BetaInvitation';
 import { deletionNoticeKey } from '../account/deletion';
@@ -72,6 +73,8 @@ export default function AuthApplication({ client = supabase, documents = legalDo
     setForm((old) => ({ ...old, password: '', confirmPassword: '' }));
   };
   useEffect(() => { heading.current?.focus(); }, [view]);
+  // Fin de session (déconnexion, session expirée) : les données gardées en mémoire pour ce compte sont effacées.
+  useEffect(() => { if (auth.status === 'signedOut') endSessionMemory(); }, [auth.status]);
   useEffect(() => {
     if (!client) return;
     let disposed = false, stop: (() => void) | undefined;

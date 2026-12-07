@@ -39,3 +39,11 @@ Profil professionnel puis déclaration d’animal perdu :
 - le focus va au premier champ en erreur, son étiquette centrée à l’écran (sous l’en-tête, loin du clavier) ; il ne bouge plus pendant la frappe ;
 - chaque message est relié à son champ par `Field` (`aria-describedby`, `aria-invalid`) ; toutes les saisies restent en place ;
 - les règles ne sont pas dupliquées : le profil pro découpe les contrôles qui existaient déjà, la déclaration d’animal perdu utilise `lostFormProblems`, dont `validateLostForm` dépend aussi. Le serveur vérifie toujours.
+
+## Brouillon du profil professionnel (3 décembre 2026)
+
+En complément de la confirmation de sortie : une modification non enregistrée du profil professionnel est gardée **en mémoire** pour le compte connecté (`src/professionals/profileDraft.ts`).
+- Au retour sur l’écran, un encadré « Brouillon non enregistré » le distingue du profil enregistré : « Reprendre le brouillon » ou « Abandonner le brouillon ».
+- Jamais dans localStorage, sessionStorage ni en base ; ni photo, ni jeton, ni donnée financière. Un rechargement ou la fermeture le perd, et l’encadré le dit.
+- Un seul compte à la fois : ouvrir l’écran avec un autre compte détruit le brouillon ; la déconnexion l’efface (`endSessionMemory`).
+- Un enregistrement confirmé l’efface. Si la réponse se perd, le profil est relu : succès annoncé seulement s’il correspond à l’envoi, sinon erreur et saisie conservée ; aucun renvoi automatique.
