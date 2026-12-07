@@ -107,3 +107,7 @@ Dans « Mes créneaux », en plus de la création unitaire (inchangée) : « Plu
 - Publication un par un avec `publishSlot` et une progression. Chaque créneau garde son identifiant : le serveur reconnaît un identifiant déjà publié avec les mêmes horaires, donc une reprise ne crée pas de doublon.
 - Après un échec partiel : « Publié », « À vérifier » (réponse perdue, repris avec le même identifiant), « Refusé » (chevauchement ou horaire invalide, jamais rejoué), « Non envoyé ». « Reprendre la publication » n’envoie que les créneaux à vérifier ou non envoyés. Une nouvelle préparation est bloquée tant qu’un créneau reste à vérifier.
 - Les contrôles de chevauchement, d’indisponibilité et d’accès restent ceux du serveur ; aucune modification SQL.
+
+## Reprise après une actualisation — 7 décembre 2026
+
+Le gestionnaire conserve le lot de créneaux en mémoire pendant ses relectures : résultats partiels et identifiants de reprise restent présents, sans conserver une ancienne liste serveur à l'écran. Un envoi interrompu est marqué « À vérifier » et se reprend avec le même identifiant. Le changement de compte détruit le lot ; une réponse tardive d'un écran quitté ne relance pas le gestionnaire.

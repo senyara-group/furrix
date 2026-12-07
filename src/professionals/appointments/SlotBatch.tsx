@@ -59,17 +59,36 @@ const badge: Record<Status, { status: "ok" | "todo" | "draft" | "wait" | "stop";
 /** Un refus du serveur (chevauchement, horaire invalide, droits) ne se rejoue pas ; une réponse perdue, si. */
 const refusedBy = (e: unknown) => e instanceof AppError && ["invalid_data", "forbidden", "rate_limited"].includes(e.code);
 
+/** Le gestionnaire garde le lot pendant ses relectures, sans conserver les données d'une ancienne réponse serveur. */
+export function useSlotBatchState() {
+  const [plan, setPlan] = useState<Plan>({ date: "", start: "09:00", end: "12:00", duration: "30" });
+  const [items, setItems] = useState<Item[]>([]);
+  const [error, setError] = useState(""), [note, setNote] = useState("");
+  return { plan, setPlan, items, setItems, error, setError, note, setNote };
+}
+
 /**
  * Préparer plusieurs créneaux sur une journée, les vérifier, puis les publier un par un avec la fonction
  * de publication existante. Chaque créneau garde son identifiant : une reprise ne crée pas de doublon.
  */
-export function SlotBatch({ client, onPublished }: { client: FurrixClient; onPublished: () => void }) {
-  const [plan, setPlan] = useState<Plan>({ date: "", start: "09:00", end: "12:00", duration: "30" });
-  const [items, setItems] = useState<Item[]>([]);
-  const [error, setError] = useState(""), [note, setNote] = useState("");
+export function SlotBatch({ client, onPublished, state }: {
+  client: FurrixClient; onPublished: () => void;
+  state?: ReturnType<typeof useSlotBatchState>;
+}) {
+  const local = useSlotBatchState();
+  const { plan, setPlan, items, setItems, error, setError, note, setNote } = state ?? local;
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const running = useRef(false), alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      // Une relecture peut démonter l'écran pendant un envoi : conserver l'identifiant et vérifier à la reprise.
+      if (running.current) setItems((list) => list.map((item) => item.status === "sending"
+        ? { ...item, status: "unknown", reason: "Envoi interrompu : reprends pour vérifier ce créneau sans le dupliquer." }
+        : item));
+    };
+  }, [setItems]);
   const set = (next: Partial<Plan>) => setPlan((p) => ({ ...p, ...next }));
   const open = items.filter((i) => i.status === "unknown");
   const sent = items.some((i) => i.status !== "ready");
@@ -107,7 +126,7 @@ export function SlotBatch({ client, onPublished }: { client: FurrixClient; onPub
     }
     running.current = false;
     if (alive.current) setProgress(null);
-    if (confirmed) onPublished();
+    if (alive.current && confirmed) onPublished();
   };
 
   const counts = (s: Status) => items.filter((i) => i.status === s).length;

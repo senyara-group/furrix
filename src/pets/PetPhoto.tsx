@@ -29,7 +29,7 @@ export function PetPhoto({ client, pet }: { client: FurrixClient; pet: PetRow })
     <button ref={opener} type="button" className="pet-photo__zoom" onClick={() => setLarge(true)} aria-label={`Agrandir la photo de ${pet.name}`}>
       <img src={current.url} alt={`Portrait de ${pet.name}`} />
     </button>
-    {large && <PhotoViewer url={current.url} name={pet.name} onClosed={() => { setLarge(false); opener.current?.focus(); }} />}
+    {large && <PhotoViewer url={current.url} name={pet.name} returnFocus={opener.current} onClosed={() => setLarge(false)} />}
   </div>;
   return <div className="pet-photo"><PawPrint size={48} strokeWidth={1.3} aria-hidden /><span>{path ? current?.failed ? 'Photo indisponible' : 'Chargement de la photo…' : 'Sa petite bouille, bientôt ici'}</span></div>;
 }
@@ -38,17 +38,25 @@ export function PetPhoto({ client, pet }: { client: FurrixClient; pet: PetRow })
  * Photo en grand, au-dessus de la page : bouton « Fermer » visible, Échap, clic hors de la photo,
  * et le retour du navigateur ou du téléphone ferment la photo et ramènent sur la fiche.
  */
-function PhotoViewer({ url, name, onClosed }: { url: string; name: string; onClosed: () => void }) {
+function PhotoViewer({ url, name, returnFocus, onClosed }: { url: string; name: string; returnFocus: HTMLElement | null; onClosed: () => void }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const box = useRef<HTMLDivElement>(null), closeButton = useRef<HTMLButtonElement>(null);
   const done = useRef(onClosed);
   done.current = onClosed;
   const ours = useRef(false);
+  const entry = useRef<string>();
+  if (!entry.current) entry.current = crypto.randomUUID();
+  const generation = useRef(0), closing = useRef(false);
   useEffect(() => {
+    const active = ++generation.current;
+    const token = entry.current!;
+    const address = window.location.href;
     // Une entrée d'historique propre à la photo : « Retour » la ferme au lieu de quitter Mes animaux.
-    window.history.pushState({ ...(window.history.state ?? {}), furrixPhoto: true }, '', window.location.href);
+    // StrictMode réinstalle l'effet : réutiliser cette même entrée, pas en ajouter une seconde.
+    if (window.history.state?.furrixPhotoId !== token)
+      window.history.pushState({ ...(window.history.state ?? {}), furrixPhoto: true, furrixPhotoId: token }, '', address);
     ours.current = true;
-    const onPop = () => { ours.current = false; done.current(); };
+    const onPop = () => { ours.current = false; closing.current = true; done.current(); };
     window.addEventListener('popstate', onPop);
     const layer = box.current?.closest('.pet-viewer');
     const siblings = Array.from(document.body.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el !== layer && !el.contains(layer ?? null));
@@ -64,10 +72,21 @@ function PhotoViewer({ url, name, onClosed }: { url: string; name: string; onClo
       window.removeEventListener('popstate', onPop);
       document.removeEventListener('keydown', keys);
       siblings.forEach((el, i) => { el.inert = inert[i] ?? false; });
+      // Attendre un éventuel remontage de StrictMode avant de retirer l'entrée d'un écran réellement quitté.
+      queueMicrotask(() => {
+        if (generation.current !== active) return;
+        if (ours.current && !closing.current && window.history.state?.furrixPhotoId === token && window.location.href === address) {
+          ours.current = false;
+          window.history.back();
+        }
+        if (returnFocus?.isConnected) returnFocus.focus();
+      });
     };
   }, []);
   const close = () => {
-    if (ours.current && window.history.state?.furrixPhoto) window.history.back(); // le retour d'historique ferme la photo
+    if (closing.current) return;
+    closing.current = true;
+    if (ours.current && window.history.state?.furrixPhotoId === entry.current) window.history.back(); // le retour d'historique ferme la photo
     else done.current();
   };
   return createPortal(<FurrixScope className="pet-viewer">

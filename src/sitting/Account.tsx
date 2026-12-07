@@ -169,8 +169,11 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   const upload = async (file: File): Promise<PhotoSend> => {
     setPhotoBusy(true); setPhotoMessage(null); setPhotoUnsure(false);
     try {
-      setPhoto(await setSitterPhoto(client, userId, file));
-      setPhotoMessage({ ok: true, text: 'Photo enregistrée : elle s’affiche sur ta fiche.' });
+      const saved = await setSitterPhoto(client, userId, file);
+      setPhoto(saved.path);
+      setPhotoMessage({ ok: true, text: saved.cleanupPending
+        ? 'Photo enregistrée : elle s’affiche sur ta fiche. Le nettoyage de l’ancienne photo n’a pas pu être confirmé.'
+        : 'Photo enregistrée : elle s’affiche sur ta fiche.' });
       return 'saved';
     } catch (e) {
       if (e instanceof PhotoUnconfirmed) {

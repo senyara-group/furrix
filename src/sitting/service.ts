@@ -130,7 +130,7 @@ export async function removeSitterPhoto(client: FurrixClient, userId: string): P
 export class PhotoUnconfirmed extends AppError {
   constructor(cause: unknown) { super('network', 'L’enregistrement de la photo n’a pas pu être confirmé.', cause); }
 }
-export async function setSitterPhoto(client: FurrixClient, userId: string, file: File | Blob): Promise<string> {
+export async function setSitterPhoto(client: FurrixClient, userId: string, file: File | Blob): Promise<{ path: string; cleanupPending: boolean }> {
   const problem = validatePhotoFile(file);
   if (problem) throw new AppError('validation', problem);
   const path = `${userId}/gardien/${crypto.randomUUID()}.${PET_PHOTO_TYPES[file.type as PetPhotoMime]}`;
@@ -140,12 +140,18 @@ export async function setSitterPhoto(client: FurrixClient, userId: string, file:
   if (error) {
     // Une réponse réseau perdue ne prouve pas que l’enregistrement a échoué.
     const check=await client.from('sitter_profiles').select('photo').eq('user_id',userId).maybeSingle();
-    if(!check.error&&check.data?.photo===path)return path;
+    if(!check.error&&check.data?.photo===path)return {path,cleanupPending:true};
     const refused=!check.error&&/^(22|23|42|P000)/.test(error.code??'');
-    if(refused&&check.data)await client.storage.from(PET_PHOTO_BUCKET).remove([path]);
+    if(refused&&check.data) {
+      try { await client.storage.from(PET_PHOTO_BUCKET).remove([path]); } catch { /* Le refus confirmé reste le résultat du remplacement. */ }
+    }
     // Refus certain : l'ancienne photo reste en place. Sinon, rien ne prouve ni le remplacement ni son absence.
     throw refused?toDataError(error):new PhotoUnconfirmed(error);
   }
-  if (previous) await client.storage.from(PET_PHOTO_BUCKET).remove([previous]);
-  return path;
+  let cleanupPending=false;
+  if (previous) {
+    try { cleanupPending=!!(await client.storage.from(PET_PHOTO_BUCKET).remove([previous])).error; }
+    catch { cleanupPending=true; }
+  }
+  return {path,cleanupPending};
 }

@@ -1,5 +1,11 @@
 # Outils pratiques
 
+## Corrections des photos — 7 décembre 2026
+
+La visionneuse réutilise son entrée d'historique lors de la réinstallation de l'effet par StrictMode. Fermer, appuyer deux fois sur Fermer ou démonter réellement la visionneuse ne laisse pas de retour supplémentaire ; son nettoyage ne doit pas annuler une navigation déjà effectuée. Le focus est rendu après réactivation de l'arrière-plan.
+
+Le remplacement d'une photo gardien est confirmé indépendamment de la suppression de l'ancien fichier. Une erreur de nettoyage, renvoyée par Storage ou rejetée par le réseau, conserve le succès du remplacement et fait afficher que le nettoyage n'est pas confirmé. Aucun nouvel upload n'est proposé pour réparer ce seul nettoyage. Ce lot n'ajoute pas de tâche de nettoyage automatique.
+
 Le lot ajoute le partage des profils, les itinéraires vers une commune, l’export des rendez-vous confirmés vers un agenda, une aide et la confirmation de sortie des formulaires modifiés.
 
 ## Corrections de la revue
