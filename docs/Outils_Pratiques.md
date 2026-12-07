@@ -15,3 +15,22 @@ Le lot ajoute le partage des profils, les itinéraires vers une commune, l’exp
 844 tests automatisés réussis, contrôle des types et compilation web réussis. Compilation Java Android réussie. Les tests couvrent notamment les retours successifs, le choix de rester, le focus, Retour Android et le nettoyage de photo en échec.
 
 La vérification dans le navigateur local n’a pas abouti à l’ouverture de la page : elle ne vaut pas validation manuelle. Aucun essai sur téléphone Android ou iPhone n’a été effectué dans cette revue. Aucun changement de base de données ni déploiement distant.
+
+## Aide contextuelle (3 décembre 2026)
+
+La page Aide existante (`#/aide`) gagne une recherche et un accès direct par rubrique ; aucun second centre d’aide.
+
+- **Recherche** : dans les titres et les étapes, sans tenir compte des accents ni des majuscules ; tous les mots tapés doivent être présents. Le nombre de rubriques trouvées est annoncé, « Effacer la recherche » (ou Échap) vide le champ, un état « Aucune rubrique ne correspond » s’affiche sinon.
+- **Accès direct** : `#/aide?rubrique=<id>` affiche la page entière, fait défiler jusqu’à la rubrique et place le focus sur son titre ; une valeur inconnue est ignorée. Rubriques : `trouver-garde`, `garde`, `rendez-vous`, `services`, `suivi`, `messages`, `perdu` (`src/app/tools/helpLinks.ts`).
+- **Liens ajoutés** (`HelpLink`) :
+
+| Écran | Lien | Rubrique |
+| --- | --- | --- |
+| Garde, recherche | Aide : trouver une garde | `trouver-garde` |
+| Garde, Mes gardes | Aide : suivre une demande | `suivi` |
+| Garde, profil de gardien (encadré « Bon à savoir ») | Aide : proposer une garde, étape par étape | `garde` |
+| Services, annuaire | Aide : prendre rendez-vous | `rendez-vous` |
+| Services, Mes rendez-vous | Aide : suivre une demande | `suivi` |
+| Services, Mon activité | Aide : proposer mes services, étape par étape | `services` |
+
+Le contenu décrit seulement ce qui est disponible : aucun remboursement, aucun paiement annoncé comme actif, aucune garantie sur l’import dans un agenda (un test le vérifie). Aucun changement de base.

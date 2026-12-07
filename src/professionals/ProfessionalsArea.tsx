@@ -47,6 +47,7 @@ import {
   type Professional,
 } from "./types";
 import ProfessionalProfile from "./ProfessionalProfile";
+import { HelpLink } from "../app/tools/HelpLink";
 import { DirectionsLink, ShareLinks } from "../app/tools/DeviceActions";
 import { furrixLink } from "../platform/deviceActions";
 import AppointmentsArea from './appointments/AppointmentsArea';
@@ -381,6 +382,7 @@ function Directory({
         <Button as="a" href="#/garde" variant="quiet">
           Trouver une garde
         </Button>
+        <HelpLink topic="rendez-vous">Aide : prendre rendez-vous</HelpLink>
       </div>
       <Card>
         <Stack gap={3}>

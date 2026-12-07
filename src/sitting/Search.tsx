@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { HelpLink } from '../app/tools/HelpLink';
 import {
   Alert, Button, Card, ChipGroup, EmptyState, Field, Input, ListHeader, Loading, Note, OptionGroup,
   PageHeader, ResultList, ResultRow, Row, SearchLayout, Segmented, Stack, Tag, Text, useBreakpoint, WhenBar,
@@ -174,6 +175,7 @@ export function SearchView({ client, pets, criteria, setCriteria, onOpen }: {
       <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out" size="sm" icon="calendar">Mes gardes</Button>
       {/* Toujours visible : c'est l'entrée des gardiens, qu'ils aient un animal ou non. */}
       <Button as="a" href={gardeHref({ vue: 'profil' })} variant="out" size="sm" icon="homeDoor">Proposer des gardes</Button>
+      <HelpLink topic="trouver-garde">Aide : trouver une garde</HelpLink>
     </Row>
   </>;
   if (!pets.length) return <section aria-label="Recherche">{head}
