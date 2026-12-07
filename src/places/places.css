@@ -47,3 +47,8 @@ fieldset:disabled .app-city__list {
   font-size: var(--fx-type-caption-size);
   color: var(--fx-color-ink-muted);
 }
+
+/* Communes récentes de la session : choix rapides sous le champ ville. */
+.fx-recent-towns { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.fx-recent-towns__title { color: var(--fx-color-ink-muted); font-size: 0.875rem; }
+.fx-recent-towns .fx-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
