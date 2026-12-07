@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { HelpLink } from '../app/tools/HelpLink';
 import {
   Alert, Button, Card, ChipGroup, EmptyState, Field, Input, ListHeader, Loading, Note, OptionGroup,
   PageHeader, ResultList, ResultRow, Row, SearchLayout, Segmented, Stack, Tag, Text, useBreakpoint, WhenBar,
@@ -7,6 +8,8 @@ import type { PetRow } from '../types/database';
 import type { FurrixClient } from '../services/supabaseClient';
 import { approximateLocation, locateTown, LocationError, locationMessage } from '../meetings/location';
 import { CityInput } from '../places/CityInput';
+import { RecentTowns } from '../places/RecentTowns';
+import { addRecentTown } from '../places/recentTownsStore';
 import { cityLabel } from '../places/cities';
 import { dayKey, SlotField } from '../meetings/SlotField';
 import { searchSitters } from './service';
@@ -18,12 +21,14 @@ import type { SitterKind, SitterResult, SittingService } from './types';
 
 /** Critères de recherche, gardés dans l'onglet (jamais envoyés ailleurs qu'à la recherche). */
 export type Criteria = { pet: string | null; service: SittingService; starts: string; ends: string; radius: number; place: { label: string; latitude: number; longitude: number } | null };
-const KEY = 'furrix:garde-search';
+/** Propre à chaque compte : un autre compte ouvert dans le même onglet ne retrouve ni la commune ni la position. */
+export const criteriaKey = (owner: string) => `furrix:garde-search:${owner}`;
 const at = (days: number, hour: number) => `${dayKey(new Date(Date.now() + days * 86400_000))}T${String(hour).padStart(2, '0')}:00`;
 const fresh = (pet: string | null): Criteria => ({ pet, service: 'chez_gardien', starts: at(2, 18), ends: at(4, 18), radius: 10, place: null });
 const future = (local: string) => !!local && new Date(local).getTime() > Date.now();
 
-export function useCriteria(pets: PetRow[]) {
+export function useCriteria(pets: PetRow[], owner: string) {
+  const KEY = criteriaKey(owner);
   const [criteria, setCriteria] = useState<Criteria>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Criteria | null;
@@ -34,7 +39,7 @@ export function useCriteria(pets: PetRow[]) {
     } catch { /* Sans stockage local : critères par défaut. */ }
     return fresh(pets[0]?.id ?? null);
   });
-  useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify(criteria)); } catch { /* Sans stockage local. */ } }, [criteria]);
+  useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify(criteria)); } catch { /* Sans stockage local. */ } }, [criteria, KEY]);
   return [criteria, setCriteria] as const;
 }
 export const isoOf = (local: string) => new Date(local).toISOString();
@@ -50,7 +55,7 @@ function SitterRow({ client, sitter, service, onOpen, hot, onHot }: { client: Fu
     price={cents ? { value: price(cents), unit: `/ ${unitLabel[service][0]}` } : undefined} /></li>;
 }
 
-function CriteriaPanel({ pets, criteria, onApply, onClose }: { pets: PetRow[]; criteria: Criteria; onApply: (c: Criteria) => void; onClose?: () => void }) {
+function CriteriaPanel({ owner, pets, criteria, onApply, onClose }: { owner: string; pets: PetRow[]; criteria: Criteria; onApply: (c: Criteria) => void; onClose?: () => void }) {
   const [draft, setDraft] = useState(criteria);
   const [town, setTown] = useState(criteria.place?.label.split(' · ')[0] ?? '');
   const [locating, setLocating] = useState<'town' | 'device' | null>(null);
@@ -66,6 +71,8 @@ function CriteriaPanel({ pets, criteria, onApply, onClose }: { pets: PetRow[]; c
       const found = how === 'town' ? await locateTown(town,AbortSignal.timeout(15000)) : { ...(await approximateLocation()), label: 'Autour de ma position' };
       if(version===locationVersion.current) {
         if (how === 'device') setTown(found.label);
+        // Seule une commune cherchée à la main rejoint les récentes, jamais la position de l'appareil.
+        else addRecentTown(owner, { label: found.label, latitude: found.latitude, longitude: found.longitude });
         set({ place: { label: found.label, latitude: found.latitude, longitude: found.longitude } });
       }
     } catch (e) { if(version===locationVersion.current)setError(e instanceof LocationError ? locationMessage[e.reason] : 'Le lieu n’a pas pu être trouvé. Réessaie.'); }
@@ -89,9 +96,10 @@ function CriteriaPanel({ pets, criteria, onApply, onClose }: { pets: PetRow[]; c
     <Stack gap={2}>
       <Field label="Ville ou code postal" hint={draft.place ? `Recherche autour de : ${draft.place.label}` : 'Seule une zone d’environ 1 km sert à la recherche ; elle n’est pas enregistrée.'}>
         <CityInput value={town} placeholder="Ex. Lille ou 59000" onChange={(v) => {locationVersion.current++;setLocating(null);setTown(v);set({place:null});}}
-          onPick={(c) => { locationVersion.current++; setLocating(null); setError(''); set({ place: { label: cityLabel(c), latitude: c.latitude, longitude: c.longitude } }); }}
+          onPick={(c) => { locationVersion.current++; setLocating(null); setError(''); addRecentTown(owner, { label: cityLabel(c), latitude: c.latitude, longitude: c.longitude }); set({ place: { label: cityLabel(c), latitude: c.latitude, longitude: c.longitude } }); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void locate('town'); } }} />
       </Field>
+      <RecentTowns owner={owner} disabled={!!locating} onPick={(t) => { locationVersion.current++; setLocating(null); setError(''); setTown(t.label.split(' · ')[0] ?? t.label); set({ place: { ...t } }); }} />
       <Row className="gd-locate">
         <Button variant="out" size="sm" icon="search" loading={locating === 'town'} disabled={!!locating || town.trim().length < 2 || (town === 'Autour de ma position' && !!draft.place)} onClick={() => { void locate('town'); }}>Trouver la ville</Button>
         <Button variant="quiet" size="sm" icon="pin" loading={locating === 'device'} disabled={!!locating} onClick={() => { void locate('device'); }}>Utiliser ma position</Button>
@@ -142,8 +150,8 @@ function FilterPanel({ filters, onChange, onClose }: { filters: Filters; onChang
 }
 
 /** Recherche de garde : dates et lieu, formule, résultats et carte illustrative (planche « Recherche »). */
-export function SearchView({ client, pets, criteria, setCriteria, onOpen }: {
-  client: FurrixClient; pets: PetRow[]; criteria: Criteria; setCriteria: (c: Criteria) => void; onOpen: (s: SitterResult) => void;
+export function SearchView({ client, owner, pets, criteria, setCriteria, onOpen }: {
+  client: FurrixClient; owner: string; pets: PetRow[]; criteria: Criteria; setCriteria: (c: Criteria) => void; onOpen: (s: SitterResult) => void;
 }) {
   const pet = pets.find((p) => p.id === criteria.pet) ?? pets[0];
   const [editing, setEditing] = useState(!criteria.place);
@@ -174,6 +182,7 @@ export function SearchView({ client, pets, criteria, setCriteria, onOpen }: {
       <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out" size="sm" icon="calendar">Mes gardes</Button>
       {/* Toujours visible : c'est l'entrée des gardiens, qu'ils aient un animal ou non. */}
       <Button as="a" href={gardeHref({ vue: 'profil' })} variant="out" size="sm" icon="homeDoor">Proposer des gardes</Button>
+      <HelpLink topic="trouver-garde">Aide : trouver une garde</HelpLink>
     </Row>
   </>;
   if (!pets.length) return <section aria-label="Recherche">{head}
@@ -210,7 +219,7 @@ export function SearchView({ client, pets, criteria, setCriteria, onOpen }: {
       <ChipGroup aria-label="Formule de garde" value={criteria.service} onChange={(service) => setCriteria({ ...criteria, service })}
         options={SERVICES.map((s) => ({ value: s, label: serviceLabel[s] }))} />
     </div>
-    {editing ? <CriteriaPanel pets={pets} criteria={criteria} onClose={criteria.place ? () => setEditing(false) : undefined}
+    {editing ? <CriteriaPanel owner={owner} pets={pets} criteria={criteria} onClose={criteria.place ? () => setEditing(false) : undefined}
       onApply={(c) => { setCriteria(c); setEditing(false); list.current?.scrollIntoView?.({ block: 'start' }); }} /> : null}
     {!ready ? (editing ? null : <EmptyState icon={missing.icon} title={missing.title}
         action={<Button variant="ink" size="sm" onClick={() => setEditing(true)}>{missing.action}</Button>}>{missing.text}</EmptyState>)

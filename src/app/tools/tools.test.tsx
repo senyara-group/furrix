@@ -163,7 +163,7 @@ describe('sortie d’un formulaire modifié', () => {
 });
 
 describe('aide', () => {
-  it('explique les cinq parcours avec un lien vers chaque écran', () => {
+  it('explique les parcours avec un lien vers chaque écran', () => {
     render(<HelpPage />);
     expect(screen.getByRole('heading', { level: 1, name: 'Comment faire ?' })).toBeTruthy();
     for (const t of topics) expect(screen.getByRole('heading', { level: 2, name: t.title })).toBeTruthy();

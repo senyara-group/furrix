@@ -40,3 +40,14 @@ Recette à réaliser avec les comptes bêta une fois les invitations opérationn
 
 Aucune migration, configuration distante, invitation ou modification de compte. Aucun build APK/IPA ni test sur appareil réel ; la vérification mobile porte sur la mise en page web.
 
+
+## Photos sur le web : aperçu et préparation (3 décembre 2026)
+
+Sur le web (Mes animaux uniquement ; l’application mobile garde son sélecteur natif, qui redimensionne déjà) :
+- après le choix d’un fichier, un **aperçu** s’affiche avec « Confirmer la photo », « Changer de fichier » et « Annuler ». Rien n’est envoyé avant la confirmation ; annuler garde la photo existante ;
+- la photo est **préparée sur l’appareil** (`src/pets/webPhoto.ts`) quand le navigateur sait lire et réécrire une image (`createImageBitmap` et canvas, vérifiés avant usage) : côté le plus long ramené à 1 600 px, orientation de l’appareil photo appliquée, même format si le navigateur sait l’écrire, sinon JPEG. Une image déjà raisonnable est envoyée telle quelle. Aucun service externe, aucune nouvelle bibliothèque ;
+- refus clairs : format autre que JPEG, PNG ou WebP (le HEIC n’est pas lu sur le web), fichier vide ou illisible, image trop lourde quand le navigateur ne peut pas la réduire. Les limites serveur (5 Mo, formats) et l’accès Storage sont inchangés ;
+- après une erreur dont l’état est connu (rien d’enregistré), le même choix peut être renvoyé ; après une erreur incertaine, le choix est abandonné et il faut recharger la liste ;
+- les aperçus (`URL.createObjectURL`) sont libérés à l’annulation, au changement de fichier, après l’envoi et à la fermeture de la fiche (changement de compte compris).
+
+Vérifié dans Chromium : 4 000 × 3 000 px en JPEG, PNG et WebP réduits à 1 600 × 1 200 dans le même format ; fichier abîmé refusé. Orientation EXIF : à vérifier avec une vraie photo de téléphone sur Safari et Firefox.

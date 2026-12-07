@@ -37,6 +37,8 @@ import {
 } from "../meetings/location";
 import { getProfessional, searchProfessionals } from "./service";
 import { CityInput } from "../places/CityInput";
+import { RecentTowns } from "../places/RecentTowns";
+import { addRecentTown } from "../places/recentTownsStore";
 import { cityLabel } from "../places/cities";
 import {
   categories,
@@ -47,6 +49,7 @@ import {
   type Professional,
 } from "./types";
 import ProfessionalProfile from "./ProfessionalProfile";
+import { HelpLink } from "../app/tools/HelpLink";
 import { DirectionsLink, ShareLinks } from "../app/tools/DeviceActions";
 import { furrixLink } from "../platform/deviceActions";
 import AppointmentsArea from './appointments/AppointmentsArea';
@@ -139,7 +142,15 @@ function ProfessionalDetail({
           back={back}
           showTitleOnPhone
         />
-        <EmptyState icon="search" title="Activité indisponible">
+        <EmptyState
+          icon="search"
+          title="Activité indisponible"
+          action={
+            <Button as="a" href={professionalHref()} variant="out" size="sm">
+              Voir l’annuaire
+            </Button>
+          }
+        >
           Cette activité n’est pas publiée ou n’est plus accessible.
         </EmptyState>
       </>
@@ -266,12 +277,14 @@ function ProfessionalDetail({
 }
 function Directory({
   client,
+  owner,
   search,
   onSearch,
   display,
   onDisplay,
 }: {
   client: FurrixClient;
+  owner: string;
   search: Search;
   onSearch: Dispatch<SetStateAction<Search>>;
   display: Display;
@@ -349,6 +362,8 @@ function Directory({
       if (alive.current && version === request.current) {
         const label = gps ? "Autour de ma position" : "label" in position ? String(position.label) : town;
         if (gps) setTown(label);
+        // Seule une commune cherchée à la main rejoint les récentes, jamais la position de l'appareil.
+        else addRecentTown(owner, { label, latitude: position.latitude, longitude: position.longitude });
         onSearch((current) => ({
           ...current,
           position,
@@ -381,6 +396,7 @@ function Directory({
         <Button as="a" href="#/garde" variant="quiet">
           Trouver une garde
         </Button>
+        <HelpLink topic="rendez-vous">Aide : prendre rendez-vous</HelpLink>
       </div>
       <Card>
         <Stack gap={3}>
@@ -399,6 +415,7 @@ function Directory({
                   onPick={(c) => {
                     request.current++;
                     setLocationError("");
+                    addRecentTown(owner, { label: cityLabel(c), latitude: c.latitude, longitude: c.longitude });
                     onSearch((current) => ({ ...current, position: { latitude: c.latitude, longitude: c.longitude }, label: cityLabel(c) }));
                   }}
                   onChange={(value) => {
@@ -421,6 +438,16 @@ function Directory({
               </Button>
             </div>
           </form>
+          <RecentTowns
+            owner={owner}
+            disabled={locating}
+            onPick={(t) => {
+              request.current++;
+              setLocationError("");
+              setTown(t.label);
+              onSearch((current) => ({ ...current, position: { latitude: t.latitude, longitude: t.longitude }, label: t.label }));
+            }}
+          />
           <Note>
             La recherche par ville fonctionne sans autoriser ta localisation. Le
             nom saisi est envoyé au service public de géocodage.
@@ -625,7 +652,7 @@ export default function ProfessionalsArea({
         ) : id ? (
           <ProfessionalDetail key={id} client={client} id={id} owner={owner} />
         ) : (
-          <Directory client={client} search={search} onSearch={setSearch} display={display} onDisplay={setDisplay} />
+          <Directory client={client} owner={owner} search={search} onSearch={setSearch} display={display} onDisplay={setDisplay} />
         )}
       </Page>
     </FurrixScope>

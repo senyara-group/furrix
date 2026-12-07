@@ -8,13 +8,15 @@ import { approximateLocation, locateTown, LocationError, locationMessage } from 
 import { CityInput } from '../places/CityInput';
 import { cityLabel } from '../places/cities';
 import { decimalInput, digitsOnly, euroCents } from '../validation/numbers';
-import { listMySittings, listSittingThreads, mySitterProfile, removeSitterPhoto, saveSitterOffer, setSitterPhoto } from './service';
+import { listMySittings, listSittingThreads, mySitterProfile, PhotoUnconfirmed, removeSitterPhoto, saveSitterOffer, setSitterPhoto } from './service';
+import { WebPhotoPicker, type PhotoSend } from '../pets/WebPhotoPicker';
 import { usePetPhotoUrl } from '../meetings/usePetPhotoUrl';
 import { capacityLabel, dayLong, kindLabel, nameOf, outdoorLabel, phaseOf, SERVICES, serviceLabel, shortPeriod, speciesPlural, statusOf, unitLabel, WEEKDAYS } from './format';
 import { chatHref, gardeHref } from './links';
 import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
+import { HelpLink } from '../app/tools/HelpLink';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -41,6 +43,7 @@ export function MySittings({ client }: { client: FurrixClient }) {
   const loose = state.threads.filter((t) => !t.sitting_id);
   return <section aria-label="Mes gardes">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title="Mes gardes" subtitle="Tes demandes de garde, et celles que l’on te confie si tu es gardien." showTitleOnPhone />
+    <HelpLink topic="suivi">Aide : suivre une demande</HelpLink>
     <Row className="gd-shortcuts"><Button as="a" href={gardeHref({ vue: 'profil' })} variant="quiet" size="sm" icon="homeDoor">Mon profil de gardien</Button></Row>
     {state.status === 'loading' ? <Loading label="Chargement de tes gardes…" />
       : state.status === 'error' ? <Alert tone="err" title="Tes gardes n’ont pas pu être chargées." actions={<Button variant="out" size="sm" icon="retry" onClick={() => setAttempt((a) => a + 1)}>Réessayer</Button>} />
@@ -125,6 +128,8 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   const locationVersion=useRef(0);
   useEffect(()=>()=>{locationVersion.current++;},[]);
   const [locError, setLocError] = useState('');
+  /** Remplacement de photo ni confirmé ni écarté : proposer de relire la photo réellement enregistrée. */
+  const [photoUnsure, setPhotoUnsure] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMessage, setPhotoMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -160,11 +165,35 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
     } catch (e) { if(version===locationVersion.current)setLocError(e instanceof LocationError ? locationMessage[e.reason] : 'La zone n’a pas pu être trouvée. Réessaie.'); }
     finally { if(version===locationVersion.current)setLocating(null); }
   };
-  const upload = async (file?: File) => {
-    if (!file) return;
-    setPhotoBusy(true); setPhotoMessage(null);
-    try { setPhoto(await setSitterPhoto(client, userId, file)); setPhotoMessage({ ok: true, text: 'Photo enregistrée : elle s’affiche sur ta fiche.' }); }
-    catch (e) { setPhotoMessage({ ok: false, text: e instanceof Error && e.message ? e.message : 'La photo n’a pas été enregistrée. Réessaie.' }); }
+  /** Envoi d'une photo choisie et confirmée dans l'aperçu ; dit seulement ce qui est connu du remplacement. */
+  const upload = async (file: File): Promise<PhotoSend> => {
+    setPhotoBusy(true); setPhotoMessage(null); setPhotoUnsure(false);
+    try {
+      const saved = await setSitterPhoto(client, userId, file);
+      setPhoto(saved.path);
+      setPhotoMessage({ ok: true, text: saved.cleanupPending
+        ? 'Photo enregistrée : elle s’affiche sur ta fiche. Le nettoyage de l’ancienne photo n’a pas pu être confirmé.'
+        : 'Photo enregistrée : elle s’affiche sur ta fiche.' });
+      return 'saved';
+    } catch (e) {
+      if (e instanceof PhotoUnconfirmed) {
+        setPhotoUnsure(true);
+        setPhotoMessage({ ok: false, text: 'Le remplacement de ta photo n’a pas pu être confirmé : elle a peut-être été remplacée, ou non. Vérifie la photo affichée avant de réessayer.' });
+        return 'uncertain';
+      }
+      const why = e instanceof Error && e.message ? e.message : 'La photo n’a pas été enregistrée.';
+      setPhotoMessage({ ok: false, text: `${why} Ta photo actuelle est conservée ; tu peux réessayer avec la même image.` });
+      return 'retry';
+    } finally { setPhotoBusy(false); }
+  };
+  /** Relit seulement la photo enregistrée (sans toucher au formulaire en cours). */
+  const checkPhoto = async () => {
+    setPhotoBusy(true);
+    try {
+      const data = await mySitterProfile(client, userId);
+      setPhoto(data?.profile.photo ?? null); setPhotoUnsure(false);
+      setPhotoMessage({ ok: true, text: 'Photo vérifiée : celle affichée ci-dessus est celle de ta fiche.' });
+    } catch { setPhotoMessage({ ok: false, text: 'La vérification n’a pas abouti. Réessaie dans un instant.' }); }
     finally { setPhotoBusy(false); }
   };
   const remove = async () => {
@@ -212,6 +241,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
         <Text variant="body-sm">Une demande acceptée n’est réservée qu’après le paiement du propriétaire. La commission Furrix et le moment du versement sont encore à définir.</Text>
         <Text variant="body-sm">Tes jours, ta capacité et tes absences décident des dates où tu apparais. Une demande déjà reçue reste à toi d’accepter ou non.</Text>
         <Text variant="body-sm">Assurance et déclaration d’activité : ces conditions seront précisées avant l’ouverture des paiements.</Text>
+        <HelpLink topic="garde">Aide : proposer une garde, étape par étape</HelpLink>
       </Stack></Card>}
       actions={<ActionBar><Button icon="check" loading={busy} onClick={() => { void save(); }}>{exists ? 'Enregistrer' : 'Publier mon profil'}</Button></ActionBar>}>
       {result === 'saved' ? <Alert tone="ok" title={form.active ? 'Profil enregistré' : 'Profil en pause'}>{form.active ? 'Les propriétaires proches peuvent te trouver dans la recherche.' : 'Tu n’apparais plus dans la recherche. Tes gardes en cours ne changent pas.'}</Alert> : null}
@@ -228,9 +258,11 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
         <Stack gap={2}><Text variant="label" as="p">Photo de ta fiche</Text>
           {exists ? <div className="gd-photoedit">
             {photoUrl ? <img className="gd-photo" src={photoUrl} alt="Ta photo de gardien" /> : <div className="gd-photo gd-photo--empty" role="img" aria-label="Pas encore de photo"><Icon name="paw" size={40} /></div>}
-            <label className="gd-upload fx-btn fx-btn--out fx-btn--sm" aria-busy={photoBusy || undefined}>{photoBusy ? 'Envoi…' : photo ? 'Changer la photo' : 'Ajouter une photo'}
-              <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Photo de ta fiche de gardien" disabled={photoBusy}
-                onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void upload(file); }} /></label>
+            {/* Même parcours que les photos d'animaux : préparation locale, aperçu, puis confirmer, changer ou annuler. */}
+            <WebPhotoPicker hasPhoto={!!photo} busy={photoBusy} onConfirm={upload} labels={{
+              input: 'Photo de ta fiche de gardien', change: 'Changer la nouvelle photo de ta fiche', section: 'Nouvelle photo de ta fiche',
+              preview: 'Aperçu de ta nouvelle photo de gardien', add: 'Ajouter une photo', replace: 'Changer la photo',
+            }} />
             {photo && !removing ? <Button variant="quiet" size="sm" disabled={photoBusy} onClick={() => { setRemoving(true); setPhotoMessage(null); }}>Retirer la photo</Button> : null}
             {photo && removing ? <div className="gd-photoremove" role="group" aria-label="Retirer ta photo ?">
               <p className="fx-t-body-sm" aria-live="polite"><b>Retirer ta photo ?</b> Ta fiche affichera l’illustration par défaut. Tu pourras en ajouter une autre.</p>
@@ -241,6 +273,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
             </div> : null}
             <Text variant="body-sm">Toi, ton jardin, un animal que tu gardes… JPEG, PNG ou WebP, 5 Mo maximum. Visible seulement des membres connectés.</Text>
             {photoMessage ? <p role="status" className={photoMessage.ok ? 'fx-hint' : 'fx-field__error'}>{photoMessage.text}</p> : null}
+            {photoUnsure ? <Button variant="out" size="sm" icon="retry" loading={photoBusy} onClick={() => { void checkPhoto(); }}>Vérifier ma photo</Button> : null}
           </div> : <Text variant="body-sm">Tu pourras ajouter ta photo juste après avoir publié ton profil.</Text>}
         </Stack>
         <Stack gap={2}><Text variant="label" as="p">Tu es</Text>

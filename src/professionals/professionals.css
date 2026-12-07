@@ -308,3 +308,11 @@
     gap: var(--fx-space-2);
   }
 }
+
+/* Créneaux préparés par lot : champs sur deux colonnes dès que la place le permet. */
+.app-slot-batch { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--fx-space-3); border: 0; margin: 0; padding: 0; min-width: 0; }
+.app-slot-batch__legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-slot-batch__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--fx-space-2); }
+.app-slot-batch__list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--fx-space-2); padding: var(--fx-space-2) 0; border-bottom: 1px solid var(--fx-color-line-subtle); }
+.app-slot-batch__list li > span { overflow-wrap: anywhere; }
+.app-slot-batch__list li > p { grid-column: 1 / -1; margin: 0; }

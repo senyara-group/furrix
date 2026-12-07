@@ -33,7 +33,7 @@ const open = (hash: string) => {
   render(<GardeArea client={fake.client} ownerId={me} pets={pets} />);
   return fake;
 };
-const criteria = (over: Record<string, unknown> = {}) => sessionStorage.setItem('furrix:garde-search', JSON.stringify({ pet: 'pepite', service: 'chez_gardien',
+const criteria = (over: Record<string, unknown> = {}) => sessionStorage.setItem(`furrix:garde-search:${me}`, JSON.stringify({ pet: 'pepite', service: 'chez_gardien',
   starts: local(3, 18), ends: local(5, 18), radius: 10, place: { label: 'Lille · 59000', latitude: 50.63, longitude: 3.06 }, ...over }));
 
 beforeEach(() => { sessionStorage.clear(); vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); });
@@ -46,12 +46,25 @@ describe('disponibilités : libellés et jours manquants', () => {
     expect(weekdaysLabel([7, 6])).toBe('Le week-end');
     expect(weekdaysLabel([1, 3, 6])).toBe('Lun., mer., sam.');
   });
+  // Dates écrites avec leur décalage de Paris (le fuseau de missingDays) : le résultat ne dépend pas du fuseau de la machine.
+  const without = (day: number) => ALL.filter((d) => d !== day);
   it('liste les jours de la période que le gardien ne propose pas', () => {
-    const missing = ALL.filter((d) => d !== isoDay(4));
-    expect(missingDays(missing, iso(3, 18), iso(5, 18))).toHaveLength(1);
-    expect(missingDays(ALL, iso(3, 18), iso(5, 18))).toEqual([]);
-    // Une fin à minuit ne compte pas le jour qui commence.
-    expect(missingDays(ALL.filter((d) => d !== isoDay(5)), iso(3, 18), new Date(local(5, 0)).toISOString())).toEqual([]);
+    // Du mercredi 24 mars 2027 à 18 h au vendredi 26 à 18 h, heure de Paris (hiver, +01:00).
+    const from = '2027-03-24T18:00:00+01:00', to = '2027-03-26T18:00:00+01:00';
+    expect(missingDays(without(4), from, to)).toEqual(['jeudi']);
+    expect(missingDays(without(6), from, to)).toEqual([]);
+    expect(missingDays(ALL, from, to)).toEqual([]);
+    // Une fin à minuit (heure de Paris) ne compte pas le jour qui commence.
+    expect(missingDays(without(5), from, '2027-03-26T00:00:00+01:00')).toEqual([]);
+    expect(missingDays(without(5), from, '2027-03-26T00:01:00+01:00')).toEqual(['vendredi']);
+  });
+  it('reste juste lors des changements d’heure', () => {
+    // Passage à l’heure d’été dans la nuit du 27 au 28 mars 2027 : minuit du lundi est à +02:00.
+    expect(missingDays(without(1), '2027-03-27T18:00:00+01:00', '2027-03-29T00:00:00+02:00')).toEqual([]);
+    expect(missingDays(without(7), '2027-03-27T18:00:00+01:00', '2027-03-29T00:00:00+02:00')).toEqual(['dimanche']);
+    // Retour à l’heure d’hiver dans la nuit du 30 au 31 octobre 2027 : minuit du lundi est à +01:00.
+    expect(missingDays(without(1), '2027-10-30T18:00:00+02:00', '2027-11-01T00:00:00+01:00')).toEqual([]);
+    expect(missingDays(without(6), '2027-10-30T18:00:00+02:00', '2027-11-01T00:00:00+01:00')).toEqual(['samedi']);
   });
   it('une demande sans suite avant son début n’est plus active', () => {
     expect(phaseOf({ status: 'pending', starts_at: iso(-1, 9), ends_at: iso(1, 9) })).toBe('expired');

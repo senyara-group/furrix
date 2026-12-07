@@ -98,3 +98,16 @@ L’agenda respecte `available=false` même lorsque le rendez-vous confirmé ne 
 Les branches des demandes/agendas et des champs maison sont réunies : le calendrier est branché dans le formulaire partagé de publication, sans réintroduire un second formulaire. Les horaires professionnels restent libres à la minute sur toute la journée ; aucune limite de 7 h à 21 h 30 n’est appliquée.
 
 Aucune modification de base ou de serveur, aucun changement des paiements. La validation sur appareil Android/iOS reste à faire après intégration.
+
+## Créneaux préparés par lot (3 décembre 2026)
+
+Dans « Mes créneaux », en plus de la création unitaire (inchangée) : « Plusieurs créneaux sur une journée » (`SlotBatch.tsx`).
+- Jour, début, fin et durée ; la liste proposée s’affiche avant toute publication, avec le fuseau de l’appareil. Chaque créneau peut être retiré.
+- 20 créneaux au plus par lot, uniquement sur action explicite ; aucun calendrier récurrent, aucune réservation automatique. Les créneaux déjà passés ne sont pas proposés.
+- Publication un par un avec `publishSlot` et une progression. Chaque créneau garde son identifiant : le serveur reconnaît un identifiant déjà publié avec les mêmes horaires, donc une reprise ne crée pas de doublon.
+- Après un échec partiel : « Publié », « À vérifier » (réponse perdue, repris avec le même identifiant), « Refusé » (chevauchement ou horaire invalide, jamais rejoué), « Non envoyé ». « Reprendre la publication » n’envoie que les créneaux à vérifier ou non envoyés. Une nouvelle préparation est bloquée tant qu’un créneau reste à vérifier.
+- Les contrôles de chevauchement, d’indisponibilité et d’accès restent ceux du serveur ; aucune modification SQL.
+
+## Reprise après une actualisation — 7 décembre 2026
+
+Le gestionnaire conserve le lot de créneaux en mémoire pendant ses relectures : résultats partiels et identifiants de reprise restent présents, sans conserver une ancienne liste serveur à l'écran. Un envoi interrompu est marqué « À vérifier » et se reprend avec le même identifiant. Le changement de compte détruit le lot ; une réponse tardive d'un écran quitté ne relance pas le gestionnaire.

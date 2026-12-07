@@ -31,3 +31,19 @@ Types et compilation ; 301 tests Vitest ; 153 tests SQL PGlite, incluant la supp
 Dans le navigateur, les vrais composants ont été affichés avec un client simulé à 390 et 1280 px : compte, création d'animal, profil de gardien, profil professionnel, déclaration de disparition. Sélection au toucher sur téléphone et à la souris sur ordinateur ; un titre principal, pas de débordement horizontal ni erreur JS, champs et boutons d'au moins 44 px. Les suggestions sont simulées pour ces contrôles reproductibles. Le support temporaire est supprimé.
 
 Restent à recetter avec les comptes bêta et le prochain build mobile : accès réseau aux suggestions sur appareil réel, clavier natif, sauvegardes réelles des formulaires et éventuelles données anciennes à corriger. Pas de nouveau test de concurrence PostgreSQL pour ce lot : les mécanismes de réservation et de suppression ne sont pas modifiés.
+
+## Guidage vers le premier champ en erreur (3 décembre 2026)
+
+Profil professionnel puis déclaration d’animal perdu :
+- après un envoi refusé, un résumé court (`src/validation/ErrorSummary.tsx`) liste les champs à corriger, chacun avec un lien qui amène au champ sans changer l’adresse de la page ;
+- le focus va au premier champ en erreur, son étiquette centrée à l’écran (sous l’en-tête, loin du clavier) ; il ne bouge plus pendant la frappe ;
+- chaque message est relié à son champ par `Field` (`aria-describedby`, `aria-invalid`) ; toutes les saisies restent en place ;
+- les règles ne sont pas dupliquées : le profil pro découpe les contrôles qui existaient déjà, la déclaration d’animal perdu utilise `lostFormProblems`, dont `validateLostForm` dépend aussi. Le serveur vérifie toujours.
+
+## Brouillon du profil professionnel (3 décembre 2026)
+
+En complément de la confirmation de sortie : une modification non enregistrée du profil professionnel est gardée **en mémoire** pour le compte connecté (`src/professionals/profileDraft.ts`).
+- Au retour sur l’écran, un encadré « Brouillon non enregistré » le distingue du profil enregistré : « Reprendre le brouillon » ou « Abandonner le brouillon ».
+- Jamais dans localStorage, sessionStorage ni en base ; ni photo, ni jeton, ni donnée financière. Un rechargement ou la fermeture le perd, et l’encadré le dit.
+- Un seul compte à la fois : ouvrir l’écran avec un autre compte détruit le brouillon ; la déconnexion l’efface (`endSessionMemory`).
+- Un enregistrement confirmé l’efface. Si la réponse se perd, le profil est relu : succès annoncé seulement s’il correspond à l’envoi, sinon erreur et saisie conservée ; aucun renvoi automatique.

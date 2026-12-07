@@ -10,10 +10,6 @@
 .pet-card-body{padding:24px}.pet-card h2{margin:8px 0;font:700 30px/1.15 var(--fx-font-display)}.pet-card-body p{overflow-wrap:anywhere}
 .pet-bio{white-space:pre-wrap;overflow-wrap:anywhere}
 .pet-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:20px 0}
-.pet-upload{position:relative;overflow:hidden}
-.pet-upload input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-.pet-upload:focus-within{outline:3px solid var(--fx-color-ink);outline-offset:2px}
-.pet-upload:has(input:disabled){cursor:progress}
 .pet-message{font:var(--fx-type-body-sm);color:var(--fx-color-ink-soft)}
 .pet-reload{margin-top:16px}
 .pet-editor{padding:32px 0}.pet-editor>.app-eyebrow{margin-top:24px}

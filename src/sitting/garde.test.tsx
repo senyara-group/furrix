@@ -34,7 +34,7 @@ const open = (hash: string) => {
   render(<GardeArea client={fake.client} ownerId={me} pets={pets} />);
   return fake;
 };
-const withPlace = () => sessionStorage.setItem('furrix:garde-search', JSON.stringify({ pet: 'pepite', service: 'chez_gardien', starts: local(3, 18), ends: local(5, 18), radius: 10,
+const withPlace = () => sessionStorage.setItem(`furrix:garde-search:${me}`, JSON.stringify({ pet: 'pepite', service: 'chez_gardien', starts: local(3, 18), ends: local(5, 18), radius: 10,
   place: { label: 'Lille · 59000', latitude: 50.63, longitude: 3.06 } }));
 
 beforeEach(() => { sessionStorage.clear(); vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); });

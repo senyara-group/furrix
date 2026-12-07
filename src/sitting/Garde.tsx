@@ -93,7 +93,7 @@ function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; v
 /** Espace garde (parcours 2) : rechercher, demander, répondre, payer (design seul), suivre, annuler, signaler. */
 export default function GardeArea({ client, ownerId, pets }: { client: FurrixClient; ownerId: string; pets: PetRow[] }) {
   const params = useGardeParams();
-  const [criteria, setCriteria] = useCriteria(pets);
+  const [criteria, setCriteria] = useCriteria(pets, ownerId);
   const [opened, setOpened] = useState<SitterResult | null>(null);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [params.vue, params.gardien, params.demande]);
   const fromMessages = params.vue === 'conversation' && params.depuis === 'messages';
@@ -107,7 +107,7 @@ export default function GardeArea({ client, ownerId, pets }: { client: FurrixCli
   else if (params.vue === 'conversation' && params.gardien) content = <SittingChat key={`${params.proprio ?? ownerId}:${params.gardien}`} client={client} me={ownerId} owner={params.proprio ?? ownerId} sitter={params.gardien} fromMessages={params.depuis === 'messages'} />;
   else if (params.demande) content = <SittingSpace key={params.demande} client={client} id={params.demande} vue={params.vue} />;
   else if (params.gardien) content = <SitterSpace key={params.gardien} client={client} pets={pets} sitterId={params.gardien} vue={params.vue} cached={opened} criteria={criteria} />;
-  else content = <SearchView client={client} pets={pets} criteria={criteria} setCriteria={setCriteria}
+  else content = <SearchView client={client} owner={ownerId} pets={pets} criteria={criteria} setCriteria={setCriteria}
     onOpen={(s) => { setOpened(s); go({ vue: 'fiche', gardien: s.sitter_id }); }} />;
   return <FurrixScope className="gd-root"><Page>{content}</Page></FurrixScope>;
 }

@@ -19,6 +19,7 @@ import { PetPhoto } from "../pets/PetPhoto";
 import { approximateLocation, locateTown } from "../meetings/location";
 import { CityInput } from "../places/CityInput";
 import { decimalInput } from "../validation/numbers";
+import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
 import { toDataError } from "../services/errors";
 import * as api from "./service";
 import type {
@@ -30,6 +31,11 @@ import type {
 } from "./types";
 import { lostHref, lostShareUrl, readLostRoute, type LostTab } from "./links";
 import "./lost-pets.css";
+/** Libellés des champs de la déclaration, repris dans le résumé des erreurs. */
+const lostLabels: Record<api.LostField, string> = {
+  petId: "Animal", city: "Ville ou commune", seenAt: "Vu pour la dernière fois", radius: "Rayon de diffusion",
+  latitude: "Latitude de la zone", longitude: "Longitude de la zone", description: "Description et signes distinctifs", instructions: "Consignes d’approche",
+};
 
 const localTime = () => {
   const d = new Date();
@@ -76,6 +82,9 @@ function NewAlert({
     radius: "25",
     photo: true,
   });
+  const [problems, setProblems] = useState<FieldProblem[]>([]),
+    [tries, setTries] = useState(0);
+  const problem = (field: api.LostField) => problems.find((p) => p.id === "lost-" + field)?.message;
   const [busy, setBusy] = useState(false),
     [locating, setLocating] = useState(false),
     [error, setError] = useState("");
@@ -138,6 +147,12 @@ function NewAlert({
     e.preventDefault();
     if (running.current) return;
     setError("");
+    const found = api.lostFormProblems(values).map((p) => ({ id: "lost-" + p.field, label: lostLabels[p.field], message: p.message }));
+    setProblems(found);
+    if (found.length) {
+      setTries((n) => n + 1);
+      return;
+    }
     try {
       const args = api.validateLostForm(values),
         pet = pets.find((p) => p.id === args.p_pet);
@@ -199,10 +214,12 @@ function NewAlert({
             void submit(e);
           }}
         >
+          <ErrorSummary problems={problems} attempt={tries} />
           <fieldset disabled={busy || locating} className="app-lost-fields">
             <legend>Dernière zone connue</legend>
-            <Field label="Animal">
+            <Field label="Animal" error={problem("petId")}>
               <Select
+                id="lost-petId"
                 value={values.petId}
                 onChange={(e) => change("petId", e.target.value)}
               >
@@ -213,8 +230,9 @@ function NewAlert({
                 ))}
               </Select>
             </Field>
-            <Field label="Ville ou commune">
+            <Field label="Ville ou commune" error={problem("city")}>
               <CityInput
+                id="lost-city"
                 value={values.city}
                 maxLength={80}
                 placeholder="Ex. Lille"
@@ -235,8 +253,9 @@ function NewAlert({
                 required
               />
             </Field>
-            <Field label="Vu pour la dernière fois">
+            <Field label="Vu pour la dernière fois" error={problem("seenAt")}>
               <DateField
+                id="lost-seenAt"
                 label="Vu pour la dernière fois"
                 value={values.seenAt}
                 max={localTime()}
@@ -244,8 +263,9 @@ function NewAlert({
                 onChange={(v) => change("seenAt", v)}
               />
             </Field>
-            <Field label="Rayon de diffusion">
+            <Field label="Rayon de diffusion" error={problem("radius")}>
               <Select
+                id="lost-radius"
                 value={values.radius}
                 onChange={(e) => change("radius", e.target.value)}
               >
@@ -287,8 +307,9 @@ function NewAlert({
                 zone publiée reste approximative.
               </p>
             </div>
-            <Field label="Latitude de la zone">
+            <Field label="Latitude de la zone" error={problem("latitude")}>
               <Input
+                id="lost-latitude"
                 inputMode="decimal"
                 placeholder="Ex. 50.63"
                 value={values.latitude}
@@ -296,8 +317,9 @@ function NewAlert({
                 required
               />
             </Field>
-            <Field label="Longitude de la zone">
+            <Field label="Longitude de la zone" error={problem("longitude")}>
               <Input
+                id="lost-longitude"
                 inputMode="decimal"
                 placeholder="Ex. 3.06"
                 value={values.longitude}
@@ -306,8 +328,9 @@ function NewAlert({
               />
             </Field>
             <div className="app-lost-wide">
-              <Field label="Description et signes distinctifs">
+              <Field label="Description et signes distinctifs" error={problem("description")}>
                 <Textarea
+                  id="lost-description"
                   value={values.description}
                   maxLength={1500}
                   rows={4}
@@ -317,8 +340,9 @@ function NewAlert({
               </Field>
             </div>
             <div className="app-lost-wide">
-              <Field label="Consignes d’approche" optional>
+              <Field label="Consignes d’approche" optional error={problem("instructions")}>
                 <Textarea
+                  id="lost-instructions"
                   value={values.instructions}
                   maxLength={500}
                   rows={3}

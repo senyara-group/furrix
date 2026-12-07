@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLeaveGuard } from "../app/tools/LeaveGuard";
+import { HelpLink } from "../app/tools/HelpLink";
 import {
   Alert,
   Button,
@@ -24,9 +25,11 @@ import {
   type ApproximatePosition,
 } from "../meetings/location";
 import { ownProfessional, saveProfessional } from "./service";
+import { dropDraft, keepDraft, readDraft, type ProfileDraft } from "./profileDraft";
 import { ReceivedShortcut } from "./appointments/Received";
 import { slotsHref } from "./appointments/types";
 import { SetupSteps } from "../app/home/SetupSteps";
+import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
 import { CityInput } from "../places/CityInput";
 import { decimalInput, euroCents, phoneError, phoneInput } from "../validation/numbers";
 import {
@@ -34,6 +37,7 @@ import {
   safeWebsite,
   type Category,
   type OwnProfessional,
+  type SaveProfessionalArgs,
 } from "./types";
 export type ServiceDraft = { name: string; price: string; unit: string };
 type Draft = {
@@ -76,6 +80,39 @@ const fromProfile = (p: OwnProfessional): Draft => ({
   })),
 });
 /** Édition de sa seule activité professionnelle, sans changer son compte personnel. */
+/** Les règles d'enregistrement de l'activité, champ par champ, dans l'ordre du formulaire. */
+function problemsOf(form: Draft): FieldProblem[] {
+  const list: FieldProblem[] = [];
+  if (form.name.trim().length < 2) list.push({ id: "pro-name", label: "Nom", message: "Indique le nom de l’établissement ou de l’activité (2 caractères au moins)." });
+  if (form.bio.trim().length < 10) list.push({ id: "pro-bio", label: "Présentation", message: "Présente ton activité en 10 caractères au moins." });
+  if (!form.species.length) list.push({ id: "pro-species", label: "Animaux accueillis", message: "Choisis au moins un type d’animal." });
+  if (form.city.trim().length < 2) list.push({ id: "pro-city", label: "Ville ou commune", message: "Indique ta ville ou commune." });
+  else if (!form.position) list.push({ id: "pro-city", label: "Ville ou commune", message: "Confirme le secteur en recherchant ta ville ou avec ta position." });
+  form.services.forEach((s, i) => {
+    const n = i + 1;
+    if (s.name.trim().length < 2) list.push({ id: `pro-service-${i}-name`, label: `Prestation ${n}`, message: "Donne un nom à la prestation (2 caractères au moins)." });
+    if (s.price.trim() && (!/^\d{1,5}([,.]\d{1,2})?$/.test(s.price.trim()) || Number(s.price.replace(",", ".")) > 10000))
+      list.push({ id: `pro-service-${i}-price`, label: `Tarif ${n}`, message: "Indique un tarif entre 0 et 10 000 €, ou laisse vide." });
+    if (!s.unit.trim()) list.push({ id: `pro-service-${i}-unit`, label: `Unité ${n}`, message: "Indique l’unité, par exemple « séance »." });
+  });
+  const phone = phoneError(form.phone);
+  if (phone) list.push({ id: "pro-phone", label: "Téléphone professionnel", message: phone });
+  if (form.website.trim() && safeWebsite(form.website.trim()) === null)
+    list.push({ id: "pro-website", label: "Site professionnel", message: "Indique une adresse de site en https, sans identifiant ni mot de passe." });
+  return list;
+}
+
+/** Le profil relu correspond-il à ce qui vient d'être envoyé ? (réponse perdue : on relit avant d'annoncer un succès) */
+function sameProfile(p: OwnProfessional, a: SaveProfessionalArgs) {
+  const services = (list: { name: string; unit: string; price_cents: number | null }[]) =>
+    JSON.stringify(list.map((x) => [x.name, x.unit, x.price_cents]));
+  return p.name === a.p_name && p.category === a.p_category && p.city === a.p_city && p.bio === a.p_bio &&
+    [...p.species].sort().join() === [...a.p_species].sort().join() && p.hours === a.p_hours &&
+    p.accessibility === a.p_accessibility && (p.phone ?? "") === a.p_phone && (p.website ?? "") === a.p_website &&
+    p.active === a.p_active && services(p.services) === services(a.p_services);
+}
+const time = (at: number) => new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" }).format(new Date(at));
+
 export default function ProfessionalProfile({
   client,
   owner,
@@ -90,8 +127,17 @@ export default function ProfessionalProfile({
     [busy, setBusy] = useState(false),
     [locating, setLocating] = useState(false),
     [existing, setExisting] = useState(false),
-    [dirty, setDirty] = useState(false);
+    [dirty, setDirty] = useState(false),
+    [problems, setProblems] = useState<FieldProblem[]>([]),
+    [tries, setTries] = useState(0),
+    /** Brouillon non envoyé retrouvé à l'ouverture : reprendre ou abandonner. */
+    [pending, setPending] = useState<ProfileDraft<Draft> | null>(null);
+  const problem = (id: string) => problems.find((p) => p.id === id)?.message;
   useLeaveGuard(dirty);
+  // Chaque modification non enregistrée est gardée en mémoire pour ce compte (pas dans le navigateur).
+  useEffect(() => {
+    if (dirty && form) { keepDraft(owner, form); setPending(null); }
+  }, [dirty, form, owner]);
   const alive = useRef(true),
     operation = useRef(false),
     locVersion = useRef(0);
@@ -105,6 +151,7 @@ export default function ProfessionalProfile({
         if (!current) return;
         setForm(p ? fromProfile(p) : { ...empty });
         setDirty(false);
+        setPending(readDraft<Draft>(owner));
         setExisting(p !== null);
       })
       .catch(() => {
@@ -148,53 +195,18 @@ export default function ProfessionalProfile({
     if (!form || operation.current) return;
     setError("");
     setSaved(false);
-    if (
-      form.name.trim().length < 2 ||
-      form.city.trim().length < 2 ||
-      form.bio.trim().length < 10 ||
-      !form.species.length
-    ) {
-      setError(
-        "Renseigne le nom, la ville, une présentation d’au moins 10 caractères et les animaux accueillis.",
-      );
-      return;
-    }
-    if (!form.position) {
-      setError(
-        "Confirme le secteur en recherchant ta ville ou avec ta position.",
-      );
-      return;
-    }
     const website = form.website.trim() ? safeWebsite(form.website.trim()) : "";
-    if (website === null) {
-      setError(
-        "Indique une adresse de site en https, sans identifiant ni mot de passe.",
-      );
-      return;
-    }
-    const phoneProblem = phoneError(form.phone);
-    if (phoneProblem) {
-      setError(phoneProblem);
-      return;
-    }
-    if (
-      form.services.some(
-        (s) =>
-          s.name.trim().length < 2 ||
-          !s.unit.trim() ||
-          (s.price.trim() && !/^\d{1,5}([,.]\d{1,2})?$/.test(s.price.trim())) ||
-          Number(s.price.replace(",", ".")) > 10000,
-      )
-    ) {
-      setError(
-        "Vérifie les prestations : nom, unité et tarif entre 0 et 10 000 €, ou laisse le tarif vide.",
-      );
+    const found = problemsOf(form);
+    setProblems(found);
+    if (found.length || !form.position || website === null) {
+      setTries((n) => n + 1);
       return;
     }
     operation.current = true;
     setBusy(true);
+    let sent: SaveProfessionalArgs | null = null;
     try {
-      await saveProfessional(client, {
+      const args: SaveProfessionalArgs = {
         p_name: form.name.trim(),
         p_category: form.category,
         p_city: form.city.trim(),
@@ -212,12 +224,23 @@ export default function ProfessionalProfile({
           price_cents: s.price.trim() ? euroCents(s.price) : null,
         })),
         p_active: form.active,
-      });
+      };
+      sent = args;
+      await saveProfessional(client, args);
+      dropDraft(owner);
       if (alive.current) { setSaved(true); setExisting(true); setDirty(false); }
     } catch {
-      if (alive.current)
+      // Réponse perdue ou refus : relire le profil avant d'annoncer quoi que ce soit, sans rien renvoyer.
+      let confirmed = false;
+      if (sent) {
+        try { const now = await ownProfessional(client, owner); confirmed = !!now && sameProfile(now, sent); } catch { /* relecture impossible */ }
+      }
+      if (confirmed) dropDraft(owner);
+      if (!alive.current) return;
+      if (confirmed) { setSaved(true); setExisting(true); setDirty(false); }
+      else
         setError(
-          "Ton activité n’a pas été enregistrée. Vérifie les informations et réessaie.",
+          "Ton activité n’a pas été enregistrée. Vérifie les informations et réessaie : ta saisie reste sur cet écran.",
         );
     } finally {
       operation.current = false;
@@ -241,6 +264,7 @@ export default function ProfessionalProfile({
         Tu veux proposer des gardes ?{" "}
         <a href="#/garde?vue=profil">Ouvrir mon profil de gardien</a>.
       </Note>
+      <HelpLink topic="services">Aide : proposer mes services, étape par étape</HelpLink>
       {form && existing && <ReceivedShortcut client={client} />}
       {form && !existing && (
         <SetupSteps
@@ -273,13 +297,35 @@ export default function ProfessionalProfile({
           }}
           noValidate
         >
+          {pending && (
+            <Alert
+              tone="info"
+              title="Brouillon non enregistré"
+              actions={
+                <>
+                  <Button size="sm" onClick={() => { setForm(pending.form); setDirty(true); setSaved(false); setPending(null); }}>
+                    Reprendre le brouillon
+                  </Button>
+                  <Button size="sm" variant="quiet" onClick={() => { dropDraft(owner); setPending(null); }}>
+                    Abandonner le brouillon
+                  </Button>
+                </>
+              }
+            >
+              Tu avais commencé des modifications à {time(pending.at)} sans les enregistrer. Le formulaire ci-dessous montre
+              {existing ? " ton profil enregistré" : " un profil vide"}. Ce brouillon est gardé seulement pendant que Furrix reste
+              ouvert : recharger ou fermer la page le perd.
+            </Alert>
+          )}
+          <ErrorSummary problems={problems} attempt={tries} />
           <fieldset disabled={busy || locating} className="app-pro-fieldset">
             <Stack gap={5}>
               <Card>
                 <Stack gap={3}>
                   <h2>Présentation</h2>
-                  <Field label="Nom de l’établissement ou de l’activité">
+                  <Field label="Nom de l’établissement ou de l’activité" error={problem("pro-name")}>
                     <Input
+                      id="pro-name"
                       value={form.name}
                       maxLength={100}
                       onChange={(e) => change({ name: e.target.value })}
@@ -299,15 +345,16 @@ export default function ProfessionalProfile({
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Présentation">
+                  <Field label="Présentation" error={problem("pro-bio")}>
                     <Textarea
+                      id="pro-bio"
                       value={form.bio}
                       maxLength={2000}
                       rows={4}
                       onChange={(e) => change({ bio: e.target.value })}
                     />
                   </Field>
-                  <div>
+                  <div id="pro-species">
                     <p>Animaux accueillis</p>
                     <OptionGroup
                       multiple
@@ -326,8 +373,9 @@ export default function ProfessionalProfile({
               <Card>
                 <Stack gap={3}>
                   <h2>Ton secteur</h2>
-                  <Field label="Ville ou commune">
+                  <Field label="Ville ou commune" error={problem("pro-city")}>
                     <CityInput
+                      id="pro-city"
                       value={form.city}
                       maxLength={80}
                       placeholder="Ex. Lille"
@@ -399,8 +447,9 @@ export default function ProfessionalProfile({
                   </Note>
                   {form.services.map((service, i) => (
                     <div className="app-pro-service-edit" key={i}>
-                      <Field label={"Prestation " + (i + 1)}>
+                      <Field label={"Prestation " + (i + 1)} error={problem(`pro-service-${i}-name`)}>
                         <Input
+                          id={`pro-service-${i}-name`}
                           maxLength={100}
                           value={service.name}
                           onChange={(e) =>
@@ -412,8 +461,9 @@ export default function ProfessionalProfile({
                           }
                         />
                       </Field>
-                      <Field label={"Tarif " + (i + 1) + " (€)"} optional>
+                      <Field label={"Tarif " + (i + 1) + " (€)"} optional error={problem(`pro-service-${i}-price`)}>
                         <Input
+                          id={`pro-service-${i}-price`}
                           inputMode="decimal"
                           maxLength={8}
                           value={service.price}
@@ -426,8 +476,9 @@ export default function ProfessionalProfile({
                           }
                         />
                       </Field>
-                      <Field label={"Unité " + (i + 1)}>
+                      <Field label={"Unité " + (i + 1)} error={problem(`pro-service-${i}-unit`)}>
                         <Input
+                          id={`pro-service-${i}-unit`}
                           value={service.unit}
                           maxLength={30}
                           onChange={(e) =>
@@ -479,8 +530,9 @@ export default function ProfessionalProfile({
                     testeurs quand ton profil sera publié. Ton e-mail personnel
                     et les données de tes animaux ne sont pas affichés.
                   </Note>
-                  <Field label="Téléphone professionnel" optional>
+                  <Field label="Téléphone professionnel" optional error={problem("pro-phone")}>
                     <Input
+                      id="pro-phone"
                       type="tel"
                       value={form.phone}
                       maxLength={26}
@@ -494,8 +546,10 @@ export default function ProfessionalProfile({
                     label="Site professionnel"
                     optional
                     hint="Adresse complète commençant par https://"
+                    error={problem("pro-website")}
                   >
                     <Input
+                      id="pro-website"
                       type="url"
                       value={form.website}
                       maxLength={300}
