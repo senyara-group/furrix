@@ -16,6 +16,7 @@ import type { FurrixClient } from "../../services/supabaseClient";
 import type { PetRow } from "../../types/database";
 import { servicePrice } from "../types";
 import { HelpLink } from "../../app/tools/HelpLink";
+import { ListSearch, matches, useRememberedSearch } from "../../app/listSearch";
 import { CalendarButton, DirectionsLink } from "../../app/tools/DeviceActions";
 import { furrixLink } from "../../platform/deviceActions";
 import AppointmentRequest from "./Request";
@@ -345,8 +346,24 @@ export function AppointmentDetail({
     </Stack>
   );
 }
-function AppointmentList({ client }: { client: FurrixClient }) {
+/** Ce que la recherche peut lire : seulement ce que la liste ou le détail montre déjà à ce participant. */
+export function searchableAppointment(item: Appointment) {
+  return [
+    item.professional_name,
+    item.service_name,
+    item.pet_name,
+    ...(item.role === "professional"
+      ? [item.owner_name, ...(item.share_pet ? [item.pet_species, item.pet_breed] : [])]
+      : []),
+  ];
+}
+const LIMIT = 100;
+function AppointmentList({ client, owner }: { client: FurrixClient; owner: string }) {
   const remote = useRemote(() => listAppointments(client), [client]);
+  const [query, setQuery] = useRememberedSearch(owner, "rendez-vous");
+  const all = remote.data ?? [];
+  const shown = all.filter((item) => matches(query, searchableAppointment(item)));
+  const pro = all.some((a) => a.role === "professional");
   return (
     <Stack gap={4}>
       <div className="app-pro-actions">
@@ -364,9 +381,25 @@ function AppointmentList({ client }: { client: FurrixClient }) {
         <HelpLink topic="suivi">Aide : suivre une demande</HelpLink>
       </div>
       <AppointmentNotice />
+      {remote.data && remote.data.length > 0 && (
+        <ListSearch
+          id="rendez-vous-recherche"
+          label="Rechercher dans mes rendez-vous"
+          hint={pro ? "Établissement, prestation, propriétaire ou animal." : "Établissement, prestation ou animal."}
+          value={query}
+          onChange={setQuery}
+          found={shown.length}
+          total={all.length}
+        />
+      )}
+      {remote.data && remote.data.length >= LIMIT && (
+        <Note>
+          Seuls les {LIMIT} rendez-vous les plus récents sont chargés : la recherche porte sur eux, pas sur tout l’historique.
+        </Note>
+      )}
       {remote.data ? (
         remote.data.length ? (
-          remote.data.map((item) => (
+          shown.length ? shown.map((item) => (
             <Card key={item.id}>
               <Stack gap={3}>
                 <Badge item={item} />
@@ -385,7 +418,15 @@ function AppointmentList({ client }: { client: FurrixClient }) {
                 </Button>
               </Stack>
             </Card>
-          ))
+          )) : (
+            <EmptyState
+              icon="search"
+              title="Aucun rendez-vous ne correspond à ta recherche"
+              action={<Button variant="out" size="sm" onClick={() => setQuery("")}>Effacer la recherche</Button>}
+            >
+              Vérifie l’orthographe ou essaie un autre mot.
+            </EmptyState>
+          )
         ) : (
           <EmptyState icon="calendar" title="Aucun rendez-vous pour le moment">
             Choisis un créneau sur une fiche professionnelle pour envoyer ta
@@ -394,9 +435,6 @@ function AppointmentList({ client }: { client: FurrixClient }) {
         )
       ) : (
         <RemoteState {...remote} />
-      )}
-      {remote.data?.length === 100 && (
-        <Note>Les 100 demandes les plus récentes sont affichées.</Note>
       )}
     </Stack>
   );
@@ -503,7 +541,7 @@ export default function AppointmentsArea({
       ) : id ? (
         <AppointmentDetail key={id} client={client} id={id} origin={origin} />
       ) : (
-        <AppointmentList client={client} />
+        <AppointmentList client={client} owner={owner} />
       )}
     </>
   );

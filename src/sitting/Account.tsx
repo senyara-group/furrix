@@ -16,6 +16,7 @@ import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import { HelpLink } from '../app/tools/HelpLink';
+import { ListSearch, matches, useRememberedSearch } from '../app/listSearch';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -28,7 +29,11 @@ function SittingRow({ s }: { s: MySitting }) {
 }
 
 /** Mes gardes : celles que je demande et celles que l'on me confie, puis les conversations sans demande. */
-export function MySittings({ client }: { client: FurrixClient }) {
+/** Interlocuteur, animal et formule, tels qu'affichés ; jamais le texte des conversations ni un montant. */
+export const searchableSitting = (s: MySitting) => [s.other_name, s.pet_name, serviceLabel[s.service]];
+const SITTINGS_LIMIT = 100;
+export function MySittings({ client, owner }: { client: FurrixClient; owner: string }) {
+  const [query, setQuery] = useRememberedSearch(owner, 'gardes');
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; sittings: MySitting[]; threads: SittingThread[] }>({ status: 'loading', sittings: [], threads: [] });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -37,9 +42,12 @@ export function MySittings({ client }: { client: FurrixClient }) {
       .catch(() => { if (current) setState({ status: 'error', sittings: [], threads: [] }); });
     return () => { current = false; };
   }, [client, attempt]);
-  const asOwner = state.sittings.filter((s) => s.role === 'owner');
-  const asSitter = state.sittings.filter((s) => s.role === 'sitter');
-  const loose = state.threads.filter((t) => !t.sitting_id);
+  const found = state.sittings.filter((s) => matches(query, searchableSitting(s)));
+  const asOwner = found.filter((s) => s.role === 'owner');
+  const asSitter = found.filter((s) => s.role === 'sitter');
+  const allLoose = state.threads.filter((t) => !t.sitting_id);
+  const loose = allLoose.filter((t) => matches(query, [t.other_name]));
+  const total = state.sittings.length + allLoose.length, shown = found.length + loose.length;
   return <section aria-label="Mes gardes">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title="Mes gardes" subtitle="Tes demandes de garde, et celles que l’on te confie si tu es gardien." showTitleOnPhone />
     <HelpLink topic="suivi">Aide : suivre une demande</HelpLink>
@@ -50,6 +58,13 @@ export function MySittings({ client }: { client: FurrixClient }) {
           Tes demandes et leurs réponses s’afficheront ici.
         </EmptyState>
       : <Stack gap={8}>
+          <Stack gap={2}>
+            <ListSearch id="gardes-recherche" label="Rechercher dans mes gardes" hint="Prénom de l’interlocuteur, animal ou formule. Les messages ne sont pas parcourus."
+              value={query} onChange={setQuery} found={shown} total={total} />
+            {state.sittings.length >= SITTINGS_LIMIT ? <Note>Seules les {SITTINGS_LIMIT} gardes les plus récentes sont chargées : la recherche porte sur elles, pas sur tout l’historique.</Note> : null}
+          </Stack>
+          {!shown ? <EmptyState icon="search" title="Aucune garde ne correspond à ta recherche"
+            action={<Button variant="out" size="sm" onClick={() => setQuery('')}>Effacer la recherche</Button>}>Vérifie l’orthographe ou essaie un autre mot.</EmptyState> : null}
           {asSitter.length ? <Stack gap={2}><ListHeader title="On te confie" /><ResultList>{asSitter.map((s) => <SittingRow key={s.id} s={s} />)}</ResultList></Stack> : null}
           {asOwner.length ? <Stack gap={2}><ListHeader title="Tes demandes" /><ResultList>{asOwner.map((s) => <SittingRow key={s.id} s={s} />)}</ResultList></Stack> : null}
           {loose.length ? <Stack gap={2}><ListHeader title="Conversations" /><ResultList>{loose.map((t) => <li key={t.owner_id + t.sitter_id}>
