@@ -13,6 +13,7 @@ import { toDataError } from '../services/errors';
 import type { FurrixClient } from '../services/supabaseClient';
 import PetRetirement from './PetRetirement';
 import { PetPhoto } from './PetPhoto';
+import { WebPhotoPicker, type PhotoSend } from './WebPhotoPicker';
 import { Alert, Button, EmptyState, Field, FurrixScope, Input, Select, Textarea } from '../design-system';
 import './pets.css';
 import { CityInput } from '../places/CityInput';
@@ -70,19 +71,24 @@ function PetCard({ client, pet, ownerId, edit, retire, onSaved }: { client: Furr
   const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const alive = useRef(true), uploading = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const upload = async (file?: File) => {
-    if (!file || uploading.current) return;
-    const problem = validatePhotoFile(file); if (problem) { setMessage(problem); return; }
+  /** `retry` : rien n'a été enregistré et l'état est connu, le même choix peut être renvoyé. */
+  const upload = async (file?: File): Promise<PhotoSend> => {
+    if (!file || uploading.current) return 'uncertain';
+    const problem = validatePhotoFile(file); if (problem) { setMessage(problem); return 'retry'; }
     uploading.current = true; setBusy(true); setMessage('');
     try {
       const result = await replacePetPhoto(client, { userId: ownerId, pet, file });
-      if (!alive.current) return;
+      if (!alive.current) return result.status === 'saved' ? 'saved' : 'uncertain';
       onSaved(result.pet);
-      setMessage(result.status === 'saved' ? 'Photo enregistrée.' : `${result.error.message} La photo précédente est conservée lorsque son état est confirmé.`);
-    } catch { if (alive.current) setMessage('La photo n’a pas pu être enregistrée. Recharge la liste avant de réessayer.'); }
+      if (result.status === 'saved') { setMessage('Photo enregistrée.'); return 'saved'; }
+      const known = result.orphan !== 'kept';
+      setMessage(known ? `${result.error.message} La photo précédente est conservée ; tu peux réessayer avec la même image.`
+        : `${result.error.message} L’envoi n’a pas pu être confirmé : recharge la liste avant de réessayer.`);
+      return known ? 'retry' : 'uncertain';
+    } catch { if (alive.current) setMessage('La photo n’a pas pu être enregistrée. Recharge la liste avant de réessayer.'); return 'uncertain'; }
     finally { uploading.current = false; if (alive.current) setBusy(false); }
   };
-  return <article className="pet-card" id={`pet-${pet.id}`} tabIndex={-1}><PetPhoto client={client} pet={pet} /><div className="pet-card-body"><p className="app-eyebrow">{labels[pet.species] || pet.species}{pet.age ? ` · ${pet.age}` : ''}</p><h2>{pet.name}</h2><p>{pet.breed || 'Race non renseignée'} · {pet.city || 'Ville non renseignée'}</p>{pet.bio && <p className="pet-bio">{pet.bio}</p>}<p className="app-small">{pet.purpose ? `Objectif : ${labels[pet.purpose] || pet.purpose}` : 'Objectif non renseigné'}</p><div className="pet-actions"><Button variant="out" size="sm" disabled={busy} onClick={edit}>Modifier le profil de {pet.name}</Button><Button variant="quiet" size="sm" disabled={busy} onClick={retire}>Retirer le profil de {pet.name}</Button>{Capacitor.isNativePlatform() ? <NativePhotoActions busy={busy} onPhoto={upload} /> : <label className="pet-upload fx-btn fx-btn--ink fx-btn--sm" aria-busy={busy || undefined}>{busy ? 'Envoi…' : pet.photos?.length ? 'Remplacer la photo' : 'Ajouter une photo'}<input aria-label={`Photo de ${pet.name}`} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void upload(file); }} /></label>}</div><p className="app-small">Photo principale privée · JPEG, PNG ou WebP · 5 Mo maximum. HEIC non pris en charge. Le remplacement retire les anciennes photos de ce profil.</p>{message && <p role="status" className="pet-message">{message}</p>}</div></article>;
+  return <article className="pet-card" id={`pet-${pet.id}`} tabIndex={-1}><PetPhoto client={client} pet={pet} /><div className="pet-card-body"><p className="app-eyebrow">{labels[pet.species] || pet.species}{pet.age ? ` · ${pet.age}` : ''}</p><h2>{pet.name}</h2><p>{pet.breed || 'Race non renseignée'} · {pet.city || 'Ville non renseignée'}</p>{pet.bio && <p className="pet-bio">{pet.bio}</p>}<p className="app-small">{pet.purpose ? `Objectif : ${labels[pet.purpose] || pet.purpose}` : 'Objectif non renseigné'}</p><div className="pet-actions"><Button variant="out" size="sm" disabled={busy} onClick={edit}>Modifier le profil de {pet.name}</Button><Button variant="quiet" size="sm" disabled={busy} onClick={retire}>Retirer le profil de {pet.name}</Button>{Capacitor.isNativePlatform() ? <NativePhotoActions busy={busy} onPhoto={async (file) => { await upload(file); }} /> : <WebPhotoPicker petName={pet.name} hasPhoto={!!pet.photos?.length} busy={busy} onConfirm={upload} />}</div><p className="app-small">Photo principale privée · JPEG, PNG ou WebP · 5 Mo maximum après préparation (les grandes images sont réduites sur ton appareil). HEIC non pris en charge. Le remplacement retire les anciennes photos de ce profil.</p>{message && <p role="status" className="pet-message">{message}</p>}</div></article>;
 }
 
 export default function PetsWorkspace({ client, ownerId, pets, onSaved, onRetired, reload }: { client: FurrixClient; ownerId: string; pets: PetRow[]; onSaved: (pet: PetRow) => void; onRetired?: (id: string) => void; reload: () => void }) {

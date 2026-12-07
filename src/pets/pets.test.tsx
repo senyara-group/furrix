@@ -47,10 +47,12 @@ describe('Mes animaux', () => {
   it('refuse HEIC sans téléversement et transmet une photo valide au flux existant', async () => {
     const fake = createFakeSupabase(), saved = vi.fn();
     render(<PetsWorkspace client={fake.client} ownerId={ownerId} pets={[pet]} onSaved={saved} reload={vi.fn()} />);
+    for (const [k, v] of Object.entries({ createObjectURL: vi.fn(() => 'blob:apercu'), revokeObjectURL: vi.fn() })) Object.defineProperty(URL, k, { configurable: true, writable: true, value: v });
     fireEvent.change(screen.getByLabelText('Photo de Luna'), { target: { files: [new File(['x'], 'photo.heic', { type: 'image/heic' })] } });
-    expect(screen.getByText('Format non accepté (JPEG, PNG ou WebP)')).toBeTruthy(); expect(fake.bucket.upload).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Format non pris en charge/)).toBeTruthy(); expect(fake.bucket.upload).not.toHaveBeenCalled();
     fake.respond(() => ({ data: { ...pet, photos: [fake.lastUploadedPath()] }, error: null }));
     fireEvent.change(screen.getByLabelText('Photo de Luna'), { target: { files: [new File(['x'], 'photo.jpg', { type: 'image/jpeg' })] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmer la photo' }));
     await screen.findByText('Photo enregistrée.'); expect(saved).toHaveBeenCalled(); expect(fake.lastUploadedPath()).toContain(`${ownerId}/${id}/`);
   });
   it('ne publie pas une réponse tardive après démontage du formulaire', async () => {
