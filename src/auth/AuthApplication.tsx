@@ -73,8 +73,14 @@ export default function AuthApplication({ client = supabase, documents = legalDo
     setForm((old) => ({ ...old, password: '', confirmPassword: '' }));
   };
   useEffect(() => { heading.current?.focus(); }, [view]);
-  // Fin de session (déconnexion, session expirée) : les données gardées en mémoire pour ce compte sont effacées.
-  useEffect(() => { if (auth.status === 'signedOut') endSessionMemory(); }, [auth.status]);
+  // Fin de session (déconnexion, session expirée) ou passage direct à un autre compte :
+  // les données gardées en mémoire pour le compte précédent sont effacées.
+  const sessionUser = auth.status === 'signedIn' ? auth.user?.id ?? null : null;
+  const lastUser = useRef<string | null>(null);
+  useEffect(() => {
+    if (auth.status === 'signedOut' || (lastUser.current && sessionUser && sessionUser !== lastUser.current)) endSessionMemory();
+    if (auth.status !== 'loading') lastUser.current = sessionUser;
+  }, [auth.status, sessionUser]);
   useEffect(() => {
     if (!client) return;
     let disposed = false, stop: (() => void) | undefined;

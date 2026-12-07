@@ -21,12 +21,14 @@ import type { SitterKind, SitterResult, SittingService } from './types';
 
 /** Critères de recherche, gardés dans l'onglet (jamais envoyés ailleurs qu'à la recherche). */
 export type Criteria = { pet: string | null; service: SittingService; starts: string; ends: string; radius: number; place: { label: string; latitude: number; longitude: number } | null };
-const KEY = 'furrix:garde-search';
+/** Propre à chaque compte : un autre compte ouvert dans le même onglet ne retrouve ni la commune ni la position. */
+export const criteriaKey = (owner: string) => `furrix:garde-search:${owner}`;
 const at = (days: number, hour: number) => `${dayKey(new Date(Date.now() + days * 86400_000))}T${String(hour).padStart(2, '0')}:00`;
 const fresh = (pet: string | null): Criteria => ({ pet, service: 'chez_gardien', starts: at(2, 18), ends: at(4, 18), radius: 10, place: null });
 const future = (local: string) => !!local && new Date(local).getTime() > Date.now();
 
-export function useCriteria(pets: PetRow[]) {
+export function useCriteria(pets: PetRow[], owner: string) {
+  const KEY = criteriaKey(owner);
   const [criteria, setCriteria] = useState<Criteria>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Criteria | null;
@@ -37,7 +39,7 @@ export function useCriteria(pets: PetRow[]) {
     } catch { /* Sans stockage local : critères par défaut. */ }
     return fresh(pets[0]?.id ?? null);
   });
-  useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify(criteria)); } catch { /* Sans stockage local. */ } }, [criteria]);
+  useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify(criteria)); } catch { /* Sans stockage local. */ } }, [criteria, KEY]);
   return [criteria, setCriteria] as const;
 }
 export const isoOf = (local: string) => new Date(local).toISOString();

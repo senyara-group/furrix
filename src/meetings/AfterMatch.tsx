@@ -223,9 +223,10 @@ function StepsCard({ reached, stopped }: { reached: number; stopped?: boolean })
   return <Card calm><Stack gap={3}><Text variant="kicker">Où en est la rencontre</Text><Steps label="Étapes" steps={steps(reached, stopped)} /></Stack></Card>;
 }
 
-function ProposalForm({ client, match, onSent }: { client: FurrixClient; match: MyMatch; onSent: (p: MeetingProposal) => void }) {
+function ProposalForm({ client, match, ownerId, onSent }: { client: FurrixClient; match: MyMatch; ownerId: string; onSent: (p: MeetingProposal) => void }) {
   const owner = ownerOf(match);
-  const storage = `furrix:proposal-draft:${match.match_id}`;
+  // Propre au compte connecté : l'autre membre du même match ne retrouve jamais ce brouillon dans cet onglet.
+  const storage = `furrix:proposal-draft:${ownerId}:${match.match_id}`;
   // Brouillon gardé sur cet appareil jusqu'à l'envoi confirmé.
   const [draft, setDraft] = useState<ProposalDraft & { request: string }>(() => {
     try { const saved = sessionStorage.getItem(storage); if (saved) return JSON.parse(saved); } catch { /* sans stockage local */ }
@@ -553,7 +554,7 @@ function MatchSpace({ client, ownerId, matchId, view }: { client: FurrixClient; 
   const open = proposal && (proposal.status === 'pending' || proposal.status === 'accepted') ? proposal : null;
   if (view === 'terminer') return <EndMatchView client={client} match={match} onEnded={() => setEnded(true)} />;
   if (view === 'signaler') return <ReportView client={client} match={match} />;
-  if (view === 'proposer' && !open) return <ProposalForm client={client} match={match} onSent={(p) => { setProposal(p); go(matchId, 'rencontre'); }} />;
+  if (view === 'proposer' && !open) return <ProposalForm client={client} match={match} ownerId={ownerId} onSent={(p) => { setProposal(p); go(matchId, 'rencontre'); }} />;
   if (view === 'annuler' && proposal?.status === 'accepted') return <CancelView client={client} match={match} proposal={proposal} onChange={setProposal} />;
   if ((view === 'rencontre' || view === 'proposer' || view === 'annuler') && proposal) return <ProposalView key={proposal.id + proposal.status} client={client} match={match} proposal={proposal} ownerId={ownerId} onChange={setProposal} />;
   return <Conversation client={client} match={match} proposal={proposal} ownerId={ownerId} />;

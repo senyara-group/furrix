@@ -93,7 +93,7 @@ function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; v
 /** Espace garde (parcours 2) : rechercher, demander, répondre, payer (design seul), suivre, annuler, signaler. */
 export default function GardeArea({ client, ownerId, pets }: { client: FurrixClient; ownerId: string; pets: PetRow[] }) {
   const params = useGardeParams();
-  const [criteria, setCriteria] = useCriteria(pets);
+  const [criteria, setCriteria] = useCriteria(pets, ownerId);
   const [opened, setOpened] = useState<SitterResult | null>(null);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [params.vue, params.gardien, params.demande]);
   const fromMessages = params.vue === 'conversation' && params.depuis === 'messages';

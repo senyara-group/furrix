@@ -139,8 +139,8 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
 function AppShellContent({ client, user, onSignOut }: { client: FurrixClient; user: User; onSignOut: () => Promise<boolean> }) {
   const push = useAndroidPush();
   const signOut = () => push ? push.signOut(onSignOut) : onSignOut();
-  // Retire les demandes non envoyées de ce compte quand sa session quitte l’application.
-  useEffect(()=>()=>{try{const prefix='furrix:garde-draft:'+user.id+':';for(const key of Object.keys(sessionStorage))if(key.startsWith(prefix))sessionStorage.removeItem(key);}catch{}},[user.id]);
+  // Retire les brouillons et critères de ce compte gardés dans l’onglet quand sa session quitte l’application.
+  useEffect(()=>()=>{try{const prefixes=['furrix:garde-draft:'+user.id+':','furrix:proposal-draft:'+user.id+':','furrix:garde-search:'+user.id];for(const key of Object.keys(sessionStorage))if(prefixes.some((p)=>key.startsWith(p)))sessionStorage.removeItem(key);}catch{}},[user.id]);
   const overview = useAccountOverview(client, user.id);
   const unread=(useNotifications()?.unread ?? 0)>0;
   const petsContent = overview.status === 'ready' && overview.data
