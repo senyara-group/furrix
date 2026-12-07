@@ -170,4 +170,3 @@ export function HelpPage() {
     <Note>Furrix est en bêta privée : certaines fonctions évoluent encore. Cette aide décrit seulement ce qui est disponible aujourd’hui.</Note>
   </section></FurrixScope>;
 }
-
