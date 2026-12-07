@@ -34,3 +34,11 @@ La page Aide existante (`#/aide`) gagne une recherche et un accès direct par ru
 | Services, Mon activité | Aide : proposer mes services, étape par étape | `services` |
 
 Le contenu décrit seulement ce qui est disponible : aucun remboursement, aucun paiement annoncé comme actif, aucune garantie sur l’import dans un agenda (un test le vérifie). Aucun changement de base.
+
+## Rencontre acceptée dans l’agenda (7 décembre 2026)
+
+- **Quand :** seulement pour une rencontre au statut `accepted` dont le créneau choisi est à venir. Rien pour une proposition en attente, retirée, déclinée, annulée, passée ou qui ne se charge pas.
+- **Contenu du fichier :** horaire choisi (UTC, l’agenda l’affiche à l’heure locale), titre « Rencontre : <animal> et <animal> », lieu convenu tel qu’affiché, lien vers la rencontre dans Furrix. Jamais la conversation, le message de la proposition, le nom ou une coordonnée d’un propriétaire.
+- **Durée :** elle n’est jamais convenue entre les membres. Aucune durée n’est inventée : le fichier n’a pas de `DTEND` (RFC 5545 : l’événement se termine à son début) et l’écran le dit sous le bouton. Sur Android, l’agenda s’ouvre avec la même heure de début et de fin.
+- **Appareil sans ajout possible** (application iOS sans partage de fichier) : message d’indisponibilité qui rappelle la date et le lieu à noter. Rien n’est annoncé comme ajouté.
+- `CalendarEvent.ends` devient facultatif ; les gardes et rendez-vous Services gardent leur heure de fin.

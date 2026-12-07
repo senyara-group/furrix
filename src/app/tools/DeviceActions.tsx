@@ -12,7 +12,13 @@ function useAlive() {
 }
 
 /** « Ajouter à mon agenda » : un fichier .ics avec seulement ce que l'écran affiche déjà. */
-export function CalendarButton({ event, filename }: { event: CalendarEvent; filename: string }) {
+export function CalendarButton({ event, filename, note, unavailable }: {
+  event: CalendarEvent; filename: string;
+  /** Précision toujours affichée (ex. durée non convenue). */
+  note?: string;
+  /** Ce que la personne peut faire si l'appareil ne permet pas l'ajout (ex. la date à noter). */
+  unavailable?: string;
+}) {
   const [state, setState] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const alive = useAlive();
@@ -21,7 +27,7 @@ export function CalendarButton({ event, filename }: { event: CalendarEvent; file
     try {
       const result = await addToCalendar(event, filename);
       if (!alive.current) return;
-      setState(result === 'unavailable' ? { ok:false,text:'L’ajout à l’agenda n’est pas disponible dans cette version sur ton appareil. Note les horaires affichés.' } : result === 'cancelled' ? { ok: true, text: 'Ajout à l’agenda annulé.' }
+      setState(result === 'unavailable' ? { ok:false,text: unavailable ?? 'L’ajout à l’agenda n’est pas disponible dans cette version sur ton appareil. Note les horaires affichés.' } : result === 'cancelled' ? { ok: true, text: 'Ajout à l’agenda annulé.' }
         : result === 'downloaded' ? { ok: true, text: 'Fichier d’agenda téléchargé : ouvre-le pour ajouter l’événement à ton agenda.' }
         : result === 'opened' ? { ok: true, text: 'Choisis ton agenda pour enregistrer l’événement.' }
         : { ok: true, text: 'Choisis ton agenda dans le partage pour enregistrer l’événement.' });
@@ -31,6 +37,7 @@ export function CalendarButton({ event, filename }: { event: CalendarEvent; file
   };
   return <div className="app-tool">
     <Button variant="out" icon="calendar" loading={busy} onClick={() => { void run(); }}>Ajouter à mon agenda</Button>
+    {note && <p className="fx-hint">{note}</p>}
     {state && <p role="status" className={state.ok ? 'fx-hint' : 'fx-field__error'}>{state.text}</p>}
   </div>;
 }

@@ -24,7 +24,11 @@ export type CalendarEvent = {
   uid: string;
   title: string;
   starts: string;
-  ends: string;
+  /**
+   * Fin connue. Absente (durée jamais convenue, comme pour une rencontre) : aucune durée n'est inventée,
+   * l'événement n'a pas d'heure de fin (RFC 5545 : il se termine à son début) et l'écran le dit.
+   */
+  ends?: string | null;
   location?: string | null;
   description?: string | null;
   url?: string | null;
@@ -53,7 +57,7 @@ export function icsFile(event: CalendarEvent, now = new Date()) {
     `UID:${event.uid}@furrix.fr`,
     `DTSTAMP:${utc(now.toISOString())}`,
     `DTSTART:${utc(event.starts)}`,
-    `DTEND:${utc(event.ends)}`,
+    ...(event.ends ? [`DTEND:${utc(event.ends)}`] : []),
     `SUMMARY:${escapeText(event.title)}`,
     ...(event.location ? [`LOCATION:${escapeText(event.location)}`] : []),
     ...(event.description ? [`DESCRIPTION:${escapeText(event.description)}`] : []),
@@ -73,7 +77,7 @@ export async function addToCalendar(event: CalendarEvent, filename: string): Pro
   const ics = icsFile(event);
   const name = filename.endsWith('.ics') ? filename : filename + '.ics';
   if (androidApp()) {
-    await device().openCalendar({ ics, filename: name, title: event.title, begin: Date.parse(event.starts), end: Date.parse(event.ends), location: event.location ?? undefined });
+    await device().openCalendar({ ics, filename: name, title: event.title, begin: Date.parse(event.starts), end: Date.parse(event.ends ?? event.starts), location: event.location ?? undefined });
     return 'opened';
   }
   if (Capacitor.isNativePlatform()) {

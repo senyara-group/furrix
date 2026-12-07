@@ -19,6 +19,8 @@ import { appointmentChatHref, labels as appointmentLabels, type ProThread } from
 import { chatHref } from '../sitting/links';
 import type { SittingThread } from '../sitting/types';
 import { phaseOf as sittingPhase, shortPeriod, statusOf as sittingStatus } from '../sitting/format';
+import { CalendarButton } from '../app/tools/DeviceActions';
+import { furrixLink } from '../platform/deviceActions';
 import './after-match.css';
 
 const activityLabel = { balade: 'Balade', jeu: 'Jeu au parc' } as const;
@@ -333,6 +335,7 @@ function ProposalView({ client, match, proposal, ownerId, onChange }: { client: 
     body = <>
       <Alert tone="ok" title={`Rendez-vous ${longSlot(proposal.chosen_slot!).toLowerCase()}`}>{mine ? `${owner} a accepté.` : 'Tu as accepté.'} {match.my_pet_name} et {match.name} se retrouvent : {proposal.place}.</Alert>
       <StepsCard reached={3} />
+      {proposal.chosen_slot && new Date(proposal.chosen_slot).getTime() > Date.now() ? <MeetingCalendar match={match} proposal={proposal} /> : null}
       <Card><Stack gap={3}><Text variant="h2">Pour une première rencontre</Text>
         <CheckList items={['Restez dans un lieu public et gardez les chiens en laisse le temps qu’ils fassent connaissance.', `Un empêchement ? Préviens ${owner} depuis la conversation.`]} /></Stack></Card>
     </>;
@@ -350,6 +353,30 @@ function ProposalView({ client, match, proposal, ownerId, onChange }: { client: 
       {body}
     </DetailLayout>
   </section>;
+}
+
+/**
+ * Rencontre réellement acceptée et à venir : ajout à l'agenda personnel.
+ * Seuls l'horaire choisi, le lieu convenu et les prénoms des animaux partent dans le fichier ;
+ * jamais la conversation, le message de la proposition ni un nom ou une coordonnée de propriétaire.
+ * La durée n'a jamais été convenue : aucune heure de fin n'est inventée.
+ */
+function MeetingCalendar({ match, proposal }: { match: MyMatch; proposal: MeetingProposal }) {
+  const when = longSlot(proposal.chosen_slot!).toLowerCase();
+  return <div className="app-tools">
+    <CalendarButton filename="furrix-rencontre"
+      event={{
+        uid: 'rencontre-' + proposal.id,
+        title: `Rencontre : ${match.my_pet_name} et ${match.name}`,
+        starts: proposal.chosen_slot!,
+        ends: null,
+        location: proposal.place.trim() || null,
+        description: 'Rencontre confirmée dans Furrix. Un changement ou une annulation se fait dans Furrix, pas dans ce fichier.',
+        url: furrixLink(messagesHref(match.match_id, 'rencontre')),
+      }}
+      note="La durée de la rencontre n’a pas été convenue : l’événement est ajouté à l’heure de début, sans heure de fin. Ajuste-la dans ton agenda si besoin."
+      unavailable={`L’ajout à l’agenda n’est pas disponible sur cet appareil. Note la rencontre : ${when}, ${proposal.place.trim()}.`} />
+  </div>;
 }
 
 function CancelView({ client, match, proposal, onChange }: { client: FurrixClient; match: MyMatch; proposal: MeetingProposal; onChange: (p: MeetingProposal) => void }) {
