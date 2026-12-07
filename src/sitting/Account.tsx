@@ -128,11 +128,12 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   const locationVersion=useRef(0);
   useEffect(()=>()=>{locationVersion.current++;},[]);
   const [locError, setLocError] = useState('');
+  /** Remplacement de photo ni confirmé ni écarté : proposer de relire la photo réellement enregistrée. */
+  const [photoUnsure, setPhotoUnsure] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMessage, setPhotoMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [photoUnsure, setPhotoUnsure] = useState(false);
   const photoUrl = usePetPhotoUrl(client, photo);
   useLeaveGuard(unsaved);
   useEffect(() => {
