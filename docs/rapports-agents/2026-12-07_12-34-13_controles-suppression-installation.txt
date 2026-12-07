@@ -1,0 +1,9 @@
+FURRIX — RAPPORT DE MISSION
+
+Date et heure (Europe/Paris) : 2026-12-07 12:34:13 (début)
+Sujet / demande reçue : contrôles avant et après installation de la migration 20261202164042_account_deletion_closed_payments ; tests locaux et procédure. Aucune écriture distante.
+État : en cours
+
+NOTE DE PROGRESSION
+- 12:34 : branche chore/suppression-controles-installation créée depuis origin/main fd93ece (PR #86).
+- Étape suivante : lecture des contrôles existants et calcul des empreintes attendues sur base locale.
