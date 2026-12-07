@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { showRow, useResultsPlace } from '../app/resultsPlace';
 import { HelpLink } from '../app/tools/HelpLink';
 import {
   Alert, Button, Card, ChipGroup, EmptyState, Field, Input, ListHeader, Loading, Note, OptionGroup,
@@ -117,7 +118,7 @@ function CriteriaPanel({ owner, pets, criteria, onApply, onClose }: { owner: str
 
 /* Filtres des résultats : appliqués sur la liste déjà chargée (statut, tarif, extérieur, tri). */
 type Filters = { kind: '' | SitterKind; max: string; outdoor: '' | 'jardin' | 'jardin_clos'; sort: 'distance' | 'prix' };
-const noFilters: Filters = { kind: '', max: '', outdoor: '', sort: 'distance' };
+export const noFilters: Filters = { kind: '', max: '', outdoor: '', sort: 'distance' };
 const activeFilters = (f: Filters) => [f.kind, f.max, f.outdoor, f.sort !== 'distance' ? f.sort : ''].filter(Boolean).length;
 const priceFor = (s: SitterResult, service: SittingService) => s.price_cents ?? s.services.find((x) => x.service === service)?.price_cents ?? null;
 function applyFilters(list: SitterResult[], f: Filters, service: SittingService) {
@@ -149,26 +150,38 @@ function FilterPanel({ filters, onChange, onClose }: { filters: Filters; onChang
   </Stack></Card>;
 }
 
+/** Affichage des résultats, gardé au retour d'une fiche : liste ou carte (téléphone), filtres et gardien sélectionné. */
+export type ResultsView = { mode: 'liste' | 'carte'; filters: Filters; hot: string | null };
+export const freshView: ResultsView = { mode: 'liste', filters: noFilters, hot: null };
+
 /** Recherche de garde : dates et lieu, formule, résultats et carte illustrative (planche « Recherche »). */
-export function SearchView({ client, owner, pets, criteria, setCriteria, onOpen }: {
-  client: FurrixClient; owner: string; pets: PetRow[]; criteria: Criteria; setCriteria: (c: Criteria) => void; onOpen: (s: SitterResult) => void;
+export function SearchView({ client, owner, pets, criteria, setCriteria, onOpen, view: shared, setView: setShared }: {
+  client: FurrixClient; owner: string; pets: PetRow[]; criteria: Criteria; setCriteria: (c: Criteria) => void;
+  /** `signature` : critères de la recherche affichée, pour retrouver sa place au retour. */
+  onOpen: (s: SitterResult, signature: string) => void;
+  /** Fourni par Garde pour survivre à l'ouverture d'une fiche ; sinon gardé ici. */
+  view?: ResultsView; setView?: Dispatch<SetStateAction<ResultsView>>;
 }) {
+  const [own, setOwn] = useState<ResultsView>(freshView);
+  const view = shared ?? own, setView = setShared ?? setOwn;
   const pet = pets.find((p) => p.id === criteria.pet) ?? pets[0];
   const [editing, setEditing] = useState(!criteria.place);
   const [state, setState] = useState<{ status: 'idle' | 'loading' | 'ready' | 'error'; data: SitterResult[] }>({ status: 'idle', data: [] });
   const [attempt, setAttempt] = useState(0);
-  const [hot, setHot] = useState<string | null>(null);
-  const [filters, setFilters] = useState<Filters>(noFilters);
+  const { hot, filters, mode } = view;
+  const setHot = (id: string | null) => setView((v) => ({ ...v, hot: id }));
+  const setFilters = (f: Filters) => setView((v) => ({ ...v, filters: f }));
+  /** Téléphone : liste ou carte (ordinateur : les deux côte à côte). */
+  const setMode = (m: 'liste' | 'carte') => setView((v) => ({ ...v, mode: m }));
   const [filtering, setFiltering] = useState(false);
   const { isPhone } = useBreakpoint();
-  /** Téléphone : liste ou carte (ordinateur : les deux côte à côte). */
-  const [mode, setMode] = useState<'liste' | 'carte'>('liste');
   const ready = !!criteria.place && future(criteria.starts) && !!criteria.ends;
   const query = useMemo(() => ready ? { latitude: criteria.place!.latitude, longitude: criteria.place!.longitude, radius: criteria.radius, service: criteria.service,
     starts: isoOf(criteria.starts), ends: isoOf(criteria.ends), species: pet?.species } : null,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [ready, criteria.place?.latitude, criteria.place?.longitude, criteria.radius, criteria.service, criteria.starts, criteria.ends, pet?.species]);
   const list = useRef<HTMLDivElement>(null);
+  const signature = JSON.stringify(query);
   useEffect(() => {
     if (!query) return;
     let current = true; setState((s) => ({ ...s, status: 'loading' }));
@@ -194,6 +207,10 @@ export function SearchView({ client, owner, pets, criteria, setCriteria, onOpen 
   const whenTitle = criteria.ends ? shortPeriod(isoOf(criteria.starts), isoOf(criteria.ends)) : 'Choisis tes dates';
   const whenSub = [criteria.ends ? units(criteria.service, n) : null, criteria.place?.label.split(' · ')[0]].filter(Boolean).join(' · ') || 'Lieu à préciser';
   const results = applyFilters(state.data, filters, criteria.service);
+  // Retour d'une fiche : même recherche, même gardien encore présent → il est remis sous les yeux (liste) ou sélectionné (carte).
+  const place = useResultsPlace({ owner, list: 'garde', signature, ready: state.status === 'ready', ids: results.map((r) => r.sitter_id),
+    onRestore: (id) => { setHot(id); if (!isPhone || mode === 'liste') showRow(list.current, id); } });
+  const open = (s: SitterResult) => onOpen(s, signature);
   /** Ce qui manque pour lancer la recherche (formulaire fermé). */
   const missing = !criteria.place ? { icon: 'pin' as const, title: 'Il manque le lieu de la garde', action: 'Indiquer le lieu', text: 'Indique une ville ou ta position pour voir les gardiens autour de toi.' }
     : !future(criteria.starts) ? { icon: 'calendar' as const, title: 'Tes dates sont passées', action: 'Choisir de nouvelles dates', text: 'Choisis un début de garde à venir pour voir les gardiens disponibles.' }
@@ -209,7 +226,7 @@ export function SearchView({ client, owner, pets, criteria, setCriteria, onOpen 
   }));
   const map = <ResultsMap className="gd-map" label={`Carte des gardiens près de ${criteria.place?.label.split(' · ')[0] ?? 'toi'}`}
     points={points} center={criteria.place} radiusKm={criteria.radius} status="ready" selected={hot} onSelect={setHot}
-    onOpen={(id) => { const s = results.find((r) => r.sitter_id === id); if (s) onOpen(s); }}
+    onOpen={(id) => { const s = results.find((r) => r.sitter_id === id); if (s) open(s); }}
     emptyText="Aucun gardien avec ces filtres." sameSpot="dans le même secteur"
     positionNote="Sur la carte, chaque gardien est placé dans son secteur (≈ 5 km), jamais à son adresse." />;
   return <section aria-label="Recherche">
@@ -237,8 +254,9 @@ export function SearchView({ client, owner, pets, criteria, setCriteria, onOpen 
         <SearchLayout className={isPhone ? `gd-layout gd-layout--${mode}` : 'gd-layout'} map={map} results={<>
           <ListHeader title={`${results.length} gardien${results.length > 1 ? 's' : ''} disponible${results.length > 1 ? 's' : ''}`}
             action={<Button variant={active ? 'ink' : 'out'} size="sm" icon="sliders" aria-expanded={filtering} onClick={() => setFiltering((f) => !f)}>{active ? `Filtres (${active})` : 'Filtres'}</Button>} />
+          {place.lost ? <Note>Le gardien que tu consultais n’apparaît plus dans ces résultats : il a pu changer ses disponibilités ou retirer son profil.</Note> : null}
           {filtering ? <FilterPanel filters={filters} onChange={setFilters} onClose={() => setFiltering(false)} /> : null}
-          {results.length ? <ResultList>{results.map((s) => <SitterRow key={s.sitter_id} client={client} sitter={s} service={criteria.service} onOpen={() => onOpen(s)}
+          {results.length ? <ResultList>{results.map((s) => <SitterRow key={s.sitter_id} client={client} sitter={s} service={criteria.service} onOpen={() => open(s)}
             hot={hot === s.sitter_id} onHot={() => setHot(s.sitter_id)} />)}</ResultList>
             : <EmptyState icon="sliders" title="Aucun gardien avec ces filtres" action={<Button variant="out" size="sm" onClick={() => setFilters(noFilters)}>Retirer les filtres</Button>}>
                 {state.data.length} gardien{state.data.length > 1 ? 's sont disponibles' : ' est disponible'} à ces dates sans filtre.
