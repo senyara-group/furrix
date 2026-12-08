@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActionBar, Alert, Button, Card, DateField, DetailLayout, EmptyState, Field, Icon, Input, ListHeader, Loading, Note, OptionGroup, PageHeader, ResultList, ResultRow,
+  ActionBar, Alert, Button, Card, DetailLayout, EmptyState, Field, Icon, Input, ListHeader, Loading, Note, OptionGroup, PageHeader, ResultList, ResultRow,
   Row, Segmented, Stack, StatusBadge, Text, Textarea,
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -17,6 +17,7 @@ import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import { HelpLink } from '../app/tools/HelpLink';
+import { AbsenceCalendar } from './AbsenceCalendar';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -60,31 +61,18 @@ export function MySittings({ client }: { client: FurrixClient }) {
   </section>;
 }
 
+/** Disponibilités telles qu'enregistrées : le calendrier distingue ce qui ne l'est pas encore. */
+type Saved = { weekdays: number[]; absences: SitterAbsence[] };
 type Form = { kind: SitterKind; bio: string; city: string; place: { latitude: number; longitude: number; label: string } | null; species: string[];
   maxWeight: string; outdoor: SitterOutdoor; prices: Partial<Record<SittingService, string>>; active: boolean;
   weekdays: number[]; capacity: string; absences: SitterAbsence[] };
 /** Aujourd'hui, en date locale AAAA-MM-JJ (comme les champs de date). */
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const addDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-/** « sam. 20 déc. 2026 → dim. 28 déc. 2026 » ; un seul jour : « sam. 20 déc. 2026 ». */
-const absenceLabel = (a: SitterAbsence) => { const from = dayFmt.format(new Date(`${a.starts_on}T12:00:00`)); return a.starts_on === a.ends_on ? from : `${from} → ${dayFmt.format(new Date(`${a.ends_on}T12:00:00`))}`; };
-const MAX_ABSENCES = 30;
 
 /** Jours proposés, capacité et absences : ce qui fait apparaître (ou non) le gardien pour des dates. */
-function AvailabilityFields({ form, set, error }: { form: Form; set: (next: Partial<Form>) => void; error?: string }) {
-  const [draft, setDraft] = useState({ from: '', to: '' });
-  const [problem, setProblem] = useState('');
-  const add = () => {
-    const from = draft.from, to = draft.to || draft.from;
-    if (!from) { setProblem('Choisis le premier jour de ton absence.'); return; }
-    if (to < from) { setProblem('La fin de l’absence doit venir après son début.'); return; }
-    if (to < today()) { setProblem('Cette période est déjà passée.'); return; }
-    if (to > addDays(from, 366)) { setProblem('Une absence dure un an au plus.'); return; }
-    if (form.absences.length >= MAX_ABSENCES) { setProblem(`${MAX_ABSENCES} périodes au plus : retire une période passée ou inutile.`); return; }
-    setProblem(''); setDraft({ from: '', to: '' });
-    set({ absences: [...form.absences, { starts_on: from, ends_on: to }].sort((a, b) => a.starts_on.localeCompare(b.starts_on)) });
-  };
+function AvailabilityFields({ client, form, set, saved, error }: {
+  client: FurrixClient; form: Form; set: (next: Partial<Form>) => void; saved: Saved; error?: string;
+}) {
   return <Stack gap={4}>
     <Text variant="h2">Disponibilités</Text>
     <Stack gap={2}><Text variant="label" as="p">Jours proposés</Text>
@@ -95,19 +83,7 @@ function AvailabilityFields({ form, set, error }: { form: Form; set: (next: Part
     <Field label="Capacité d’accueil" hint={`Nombre de gardes acceptées que tu peux assurer en même temps. ${capacityLabel(Number(form.capacity) || 1)}.`} error={error}>
       <Input value={form.capacity} inputMode="numeric" maxLength={2} className="fx-num" placeholder="1" onChange={(e) => set({ capacity: digitsOnly(e.target.value, 2) })} />
     </Field>
-    <Stack gap={2}><Text variant="label" as="p">Périodes indisponibles</Text>
-      <Text variant="body-sm">Vacances, déplacements : tu n’apparais pas dans la recherche sur ces dates. Tu es la seule personne à les voir.</Text>
-      {form.absences.length ? <ul className="gd-absences">{form.absences.map((a, i) => <li key={`${a.starts_on}-${a.ends_on}-${i}`}>
-        <span className="fx-num">{absenceLabel(a)}</span>
-        <Button variant="quiet" size="sm" icon="close" aria-label={`Retirer la période ${absenceLabel(a)}`} onClick={() => set({ absences: form.absences.filter((_, j) => j !== i) })}>Retirer</Button>
-      </li>)}</ul> : <Text variant="body-sm">Aucune période pour l’instant.</Text>}
-      <div className="gd-absence-add">
-        <Field label="Du"><DateField mode="date" label="Du" value={draft.from} min={today()} onChange={(from) => { setProblem(''); setDraft((d) => ({ from, to: d.to && d.to < from ? '' : d.to })); }} /></Field>
-        <Field label="Au" optional><DateField mode="date" label="Au" clearable value={draft.to} min={draft.from || today()} onChange={(to) => { setProblem(''); setDraft((d) => ({ ...d, to })); }} /></Field>
-        <Button variant="out" size="sm" icon="calendar" onClick={add}>Ajouter la période</Button>
-      </div>
-      {problem ? <p className="fx-field__error" role="alert"><Icon name="warning" size={16} />{problem}</p> : null}
-    </Stack>
+    <AbsenceCalendar client={client} weekdays={form.weekdays} absences={form.absences} saved={saved} onChange={(absences) => set({ absences })} />
   </Stack>;
 }
 const cents = (v: string) => euroCents(v) ?? Number.NaN;
@@ -117,6 +93,7 @@ const euros = (c: number) => (c / 100).toFixed(c % 100 ? 2 : 0).replace('.', ','
 export function SitterProfileForm({ client, userId }: { client: FurrixClient; userId: string }) {
   const [form, setForm] = useState<Form | null>(null);
   const [exists, setExists] = useState(false);
+  const [saved, setSaved] = useState<Saved>({ weekdays: [...WEEKDAYS], absences: [] });
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [errors, setErrors] = useState<{ bio?: string; place?: string; species?: string; prices?: string; weight?: string; availability?: string }>({});
@@ -142,6 +119,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
       if (!current) return;
       setExists(!!data);
       setPhoto(data?.profile.photo ?? null);
+      setSaved({ weekdays: data?.profile.weekdays?.length ? data.profile.weekdays : [...WEEKDAYS], absences: data ? data.absences.filter((a) => a.ends_on >= today()) : [] });
       setForm(data ? {
         kind: data.profile.kind, bio: data.profile.bio, city: data.profile.city, species: data.profile.species, outdoor: data.profile.outdoor, active: data.profile.active,
         place: { latitude: data.profile.latitude, longitude: data.profile.longitude, label: data.profile.city }, maxWeight: data.profile.max_weight_kg ? String(data.profile.max_weight_kg) : '',
@@ -228,6 +206,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
         species: form.species, max_weight_kg: weight, outdoor: form.outdoor, services, active: form.active },
         { weekdays: form.weekdays, capacity, absences: form.absences.filter((a) => a.ends_on >= today()) });
       setExists(true); setResult('saved'); setUnsaved(false);
+      setSaved({ weekdays: form.weekdays, absences: form.absences.filter((a) => a.ends_on >= today()) });
     } catch { setResult('failed'); } finally { setBusy(false); }
   };
   const error = (text?: string) => text ? <p className="fx-field__error" role="alert"><Icon name="warning" size={16} />{text}</p> : null;
@@ -311,7 +290,7 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
           {error(errors.prices)}
           <Note>La commission Furrix sera retenue sur tes tarifs. Son montant et les frais de paiement seront précisés avant l’activation du paiement.</Note>
         </Stack>
-        <AvailabilityFields form={form} set={set} error={errors.availability} />
+        <AvailabilityFields client={client} form={form} set={set} saved={saved} error={errors.availability} />
       </Stack>
     </DetailLayout>
   </section>;
