@@ -4,6 +4,7 @@ import type { FurrixClient } from "../services/supabaseClient";
 import type { PetRow } from "../types/database";
 import { PetPhoto } from "../pets/PetPhoto";
 import type { PublishLostArgs } from "./types";
+import "./AlertPreview.css";
 
 const dateLabel = (value: string) => new Date(value).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 const coord = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

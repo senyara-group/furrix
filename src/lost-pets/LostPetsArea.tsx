@@ -20,6 +20,7 @@ import { approximateLocation, locateTown } from "../meetings/location";
 import { CityInput } from "../places/CityInput";
 import { decimalInput } from "../validation/numbers";
 import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
+import { AlertPreview } from "./AlertPreview";
 import { toDataError } from "../services/errors";
 import * as api from "./service";
 import type {
@@ -30,7 +31,6 @@ import type {
   LostSighting,
 } from "./types";
 import { lostHref, lostShareUrl, readLostRoute, type LostTab } from "./links";
-import { AlertPreview } from "./AlertPreview";
 import "./lost-pets.css";
 /** Libellés des champs de la déclaration, repris dans le résumé des erreurs. */
 const lostLabels: Record<api.LostField, string> = {
