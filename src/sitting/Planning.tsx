@@ -6,6 +6,7 @@ import { listMySittings } from './service';
 import { clock, nameOf, phaseOf, serviceLabel, shortPeriod, statusOf, type Phase } from './format';
 import { gardeHref, type PlanningPeriod } from './links';
 import type { MySitting } from './types';
+import './Planning.css';
 
 /** Les gardes vivantes ; les demandes closes (retirées, refusées, expirées, annulées) ne s'affichent que sur demande. */
 const LIVE: Phase[] = ['pending', 'accepted', 'booked', 'ongoing', 'done'];

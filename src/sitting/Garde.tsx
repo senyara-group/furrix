@@ -6,14 +6,14 @@ import { usePhoneBar } from '../app/phoneBar';
 import { getSitter, listMySittings } from './service';
 import { nameOf } from './format';
 import { gardeHref, views, type GardeParams, type GardeView } from './links';
-import { isDay } from '../professionals/appointments/types';
 import { isoOf, SearchView, useCriteria } from './Search';
-import { SittingPlanning } from './Planning';
 import { RequestForm, SitterFiche } from './Sitter';
 import { CancelView, PaymentView, ProblemView, SittingView } from './Sitting';
 import { SittingChat } from './Chat';
 import { MySittings, SitterProfileForm } from './Account';
 import type { MySitting, SitterResult } from './types';
+import { SittingPlanning } from './Planning';
+import { isDay } from '../professionals/appointments/types';
 import './garde.css';
 
 function useGardeParams(): GardeParams & { vue: GardeView } {
