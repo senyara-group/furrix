@@ -33,20 +33,8 @@ import {
   type Appointment,
   type ProMessage,
 } from "./types";
+import { pollWhileVisible as poll } from "../../hooks/poll";
 
-/** Actualisation périodique, suspendue quand l'onglet est caché. Renvoie le nettoyage. */
-function poll(run: () => unknown, every: number, stop: () => void) {
-  const tick = () => {
-    if (!document.hidden) void run();
-  };
-  const timer = window.setInterval(tick, every);
-  document.addEventListener("visibilitychange", tick);
-  return () => {
-    stop();
-    window.clearInterval(timer);
-    document.removeEventListener("visibilitychange", tick);
-  };
-}
 const merge = (old: ProMessage[], incoming: ProMessage[]) =>
   [...new Map([...old, ...incoming].map((m) => [m.id, m])).values()].sort(
     (a, b) => a.id - b.id,

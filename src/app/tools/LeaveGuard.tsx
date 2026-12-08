@@ -13,7 +13,6 @@ const stamped = (state: unknown, index: number) => ({ ...(state && typeof state 
 export function useLeaveGuard(unsaved: boolean) {
   useEffect(() => { if (!unsaved) return; const key=Symbol('formulaire');dirty.add(key);notify();return()=>{dirty.delete(key);notify();}; },[unsaved]);
 }
-export const hasUnsavedForm = () => dirty.size > 0;
 type Target = {kind:'history';url:string;delta:number} | {kind:'native';back:boolean};
 /** Restaure la position de l'historique avant de proposer de partir : aucune entrée précédente écrasée. */
 export function LeaveGuardHost() {

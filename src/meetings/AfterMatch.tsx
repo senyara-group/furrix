@@ -20,6 +20,7 @@ import { chatHref } from '../sitting/links';
 import type { SittingThread } from '../sitting/types';
 import { phaseOf as sittingPhase, shortPeriod, statusOf as sittingStatus } from '../sitting/format';
 import './after-match.css';
+import { pollWhileVisible as poll } from '../hooks/poll';
 
 const activityLabel = { balade: 'Balade', jeu: 'Jeu au parc' } as const;
 const reasons: Array<{ value: ReportReason; label: string }> = [
@@ -55,13 +56,6 @@ function useMessagesParams() {
 }
 const go = (match?: string, view?: View) => { window.location.hash = messagesHref(match, view); };
 
-/** Actualisation périodique, suspendue quand l'onglet est caché et relancée dès son retour. Renvoie le nettoyage. */
-function poll(run: () => unknown, every: number, stop: () => void) {
-  const tick = () => { if (!document.hidden) void run(); };
-  const timer = window.setInterval(tick, every);
-  document.addEventListener('visibilitychange', tick);
-  return () => { stop(); window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
-}
 
 /* ───────── Liste des matchs ───────── */
 
