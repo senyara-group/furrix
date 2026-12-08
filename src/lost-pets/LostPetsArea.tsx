@@ -30,6 +30,7 @@ import type {
   LostSighting,
 } from "./types";
 import { lostHref, lostShareUrl, readLostRoute, type LostTab } from "./links";
+import { AlertPreview } from "./AlertPreview";
 import "./lost-pets.css";
 /** Libellés des champs de la déclaration, repris dans le résumé des erreurs. */
 const lostLabels: Record<api.LostField, string> = {
@@ -88,6 +89,9 @@ function NewAlert({
   const [busy, setBusy] = useState(false),
     [locating, setLocating] = useState(false),
     [error, setError] = useState("");
+  /** Aperçu affiché à la place des champs : la saisie reste intacte, rien n'est envoyé. */
+  const [preview, setPreview] = useState(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const draft = useRef({
       id: crypto.randomUUID(),
       photo: undefined as string | undefined,
@@ -143,6 +147,25 @@ function NewAlert({
       if (alive.current && version === locationVersion.current) setLocating(false);
     }
   };
+  /** Mêmes contrôles qu'à la publication ; en cas de problème, le résumé des erreurs mène au champ. */
+  const showPreview = () => {
+    setError("");
+    const found = api.lostFormProblems(values).map((p) => ({ id: "lost-" + p.field, label: lostLabels[p.field], message: p.message }));
+    setProblems(found);
+    if (found.length) { setTries((n) => n + 1); return; }
+    setPreview(true);
+  };
+  const closePreview = () => {
+    setPreview(false);
+    window.setTimeout(() => previewButton.current?.focus());
+  };
+  const previewed = (() => {
+    if (!preview) return null;
+    try {
+      const args = api.validateLostForm(values), pet = pets.find((p) => p.id === args.p_pet);
+      return pet ? { args, pet } : null;
+    } catch { return null; }
+  })();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (running.current) return;
@@ -215,6 +238,9 @@ function NewAlert({
           }}
         >
           <ErrorSummary problems={problems} attempt={tries} />
+          {previewed ? (
+            <AlertPreview client={client} pet={previewed.pet} args={previewed.args} withPhoto={values.photo} busy={busy} onEdit={closePreview} />
+          ) : (
           <fieldset disabled={busy || locating} className="app-lost-fields">
             <legend>Dernière zone connue</legend>
             <Field label="Animal" error={problem("petId")}>
@@ -364,10 +390,16 @@ function NewAlert({
               secteur. Les notifications push hors application ne sont pas
               encore disponibles.
             </p>
-            <Button type="submit" loading={busy}>
-              Publier l’alerte locale
-            </Button>
+            <div className="app-lost-wide app-lost-actions">
+              <Button type="submit" loading={busy}>
+                Publier l’alerte locale
+              </Button>
+              <Button ref={previewButton} variant="out" disabled={busy} onClick={showPreview}>
+                Voir l’aperçu avant de publier
+              </Button>
+            </div>
           </fieldset>
+          )}
         </form>
       )}
       {error && (
