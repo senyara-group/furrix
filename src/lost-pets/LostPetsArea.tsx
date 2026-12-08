@@ -8,6 +8,7 @@ import {
   halfHours,
   Input,
   Loading,
+  Note,
   StatusBadge,
   Textarea,
   Select,
@@ -30,6 +31,7 @@ import type {
   LostSighting,
 } from "./types";
 import { lostHref, lostShareUrl, readLostRoute, type LostTab } from "./links";
+import { ShareLinks } from "../app/tools/DeviceActions";
 import "./lost-pets.css";
 /** Libellés des champs de la déclaration, repris dans le résumé des erreurs. */
 const lostLabels: Record<api.LostField, string> = {
@@ -603,7 +605,6 @@ function AlertDetail({
     [city, setCity] = useState(alert.city),
     [message, setMessage] = useState(""),
     [reason, setReason] = useState("");
-  const [linkNotice, setLinkNotice] = useState("");
   const [observations, setObservations] = useState<LostSighting[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -626,17 +627,6 @@ function AlertDetail({
       active = false;
     };
   }, [client, alert.id]);
-  const copyLink = async () => {
-    setLinkNotice("");
-    try {
-      if (!navigator.clipboard?.writeText) throw Error("Copie indisponible");
-      await navigator.clipboard.writeText(lostShareUrl(alert.id));
-      if (alive.current) setLinkNotice("Le lien de l’alerte est copié.");
-    } catch {
-      if (alive.current)
-        setLinkNotice("Copie le lien ci-dessous pour partager cette alerte.");
-    }
-  };
   const execute = async (
     operation: () => Promise<void>,
     text: string,
@@ -689,29 +679,28 @@ function AlertDetail({
       >
         Voir la zone approximative sur OpenStreetMap (site externe)
       </a>
-      <div className="app-lost-share">
-        <Button
-          variant="out"
-          onClick={() => {
-            void copyLink();
-          }}
-        >
-          Copier le lien de l’alerte
-        </Button>
-        <p>Le lien est accessible aux personnes autorisées à la bêta Furrix.</p>
-        {linkNotice && (
-          <>
-            <p role="status">{linkNotice}</p>
-            <Field label="Lien de l’alerte">
-              <Input
-                readOnly
-                value={lostShareUrl(alert.id)}
-                onFocus={(event) => event.target.select()}
-              />
-            </Field>
-          </>
-        )}
-      </div>
+      {alert.status === "lost" ? (
+        <div className="app-lost-share">
+          <h3>Faire circuler l’alerte</h3>
+          {/* Seuls le nom affiché et le lien partent : ni adresse, ni position, ni consignes ou numéro. */}
+          <ShareLinks
+            title={`Animal recherché sur Furrix : ${alert.display_name}`}
+            url={lostShareUrl(alert.id)}
+            label="Lien de l’alerte"
+            what="cette alerte"
+          />
+          <p className="fx-hint">
+            La personne qui ouvre le lien doit être connectée et autorisée à la bêta : l’alerte n’est pas publique.
+            Le lien ne contient ni adresse, ni position, ni numéro.
+          </p>
+        </div>
+      ) : (
+        <Note>
+          {alert.status === "found"
+            ? "Cette alerte est close : l’animal a été retrouvé. Elle n’est plus à partager."
+            : "Cette alerte est clôturée. Elle n’est plus à partager."}
+        </Note>
+      )}
       {alert.is_mine ? (
         <>
           <h3>Gérer mon alerte</h3>
