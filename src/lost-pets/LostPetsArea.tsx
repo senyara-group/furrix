@@ -22,6 +22,7 @@ import { CityInput } from "../places/CityInput";
 import { decimalInput } from "../validation/numbers";
 import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
 import { toDataError } from "../services/errors";
+import "./alertState.css";
 import * as api from "./service";
 import type {
   LocalNotification,

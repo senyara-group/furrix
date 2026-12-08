@@ -110,15 +110,3 @@
 .app-lost .fx-field {
   min-width: 0;
 }
-
-/* État enregistré d'une alerte close (retrouvé, clôturé) : reçoit le focus juste après le changement. */
-.app-lost-state {
-  margin-block: var(--fx-space-3);
-}
-.app-lost-state:focus {
-  outline: none;
-}
-.app-lost-state:focus-visible {
-  outline: 3px solid var(--fx-color-focus, currentColor);
-  outline-offset: 2px;
-}
