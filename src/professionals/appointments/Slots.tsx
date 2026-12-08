@@ -19,11 +19,12 @@ const localNow = () => {
 };
 import type { FurrixClient } from "../../services/supabaseClient";
 import { ownProfessional } from "../service";
-import { closeSlot, listSlots, publishSlot } from "./service";
+import { closeSlot, listAppointments, listSlots, publishSlot } from "./service";
 import { agendaHref, slotLabel, slotsHref, timezone } from "./types";
 import { mutationError, RemoteState, useRemote } from "./shared";
 import { SlotBatch, useSlotBatchState } from "./SlotBatch";
 import { SlotCopy, useSlotCopyState } from "./SlotCopy";
+import { SlotList, useSlotCloseState } from "./SlotClose";
 /** Créneaux publiés par l’établissement, sans horaires fictifs. */
 export function AvailableSlots({
   client,
@@ -222,14 +223,16 @@ export function SlotManager({
 function AccountSlotManager({ client, owner }: { client: FurrixClient; owner: string }) {
   const batch = useSlotBatchState();
   const copy = useSlotCopyState();
+  const closeState = useSlotCloseState();
   const remote = useRemote(
     async () => ({
       profile: await ownProfessional(client, owner),
       slots: await listSlots(client, owner),
+      // Les demandes en cours protègent leur créneau ; sans elles, le serveur reste seul juge.
+      appointments: await listAppointments(client).catch(() => null),
     }),
     [client, owner],
   );
-  const closing = useCloseSlot(client, remote.reload);
   if (!remote.data) return <RemoteState {...remote} />;
   if (!remote.data.profile)
     return (
@@ -257,33 +260,12 @@ function AccountSlotManager({ client, owner }: { client: FurrixClient; owner: st
           Les créneaux seront visibles quand tu republieras ton activité.
         </Alert>
       )}
-      {closing.error && <Alert tone="err" title={closing.error} />}
       <PublishSlotForm client={client} onPublished={remote.reload} />
       <SlotBatch client={client} onPublished={remote.reload} state={batch} />
       <SlotCopy client={client} slots={remote.data.slots} onPublished={remote.reload} state={copy} />
 
-      <h2>Mes créneaux à venir</h2>
-      {remote.data.slots.length ? (
-        remote.data.slots.map((slot) => (
-          <Card key={slot.id}>
-            <Stack gap={3}>
-              <p>
-                {slotLabel(slot)} ·{" "}
-                {slot.available ? "Non confirmé" : "Rendez-vous confirmé"}
-              </p>
-              <Button
-                variant="out"
-                disabled={closing.busy || !slot.available}
-                onClick={() => void closing.close(slot.id)}
-              >
-                Fermer ce créneau
-              </Button>
-            </Stack>
-          </Card>
-        ))
-      ) : (
-        <p>Aucun créneau publié.</p>
-      )}
+      <SlotList client={client} slots={remote.data.slots} onClosed={remote.reload} state={closeState}
+        appointments={remote.data.appointments?.filter((a) => a.role === "professional") ?? null} />
     </Stack>
   );
 }
