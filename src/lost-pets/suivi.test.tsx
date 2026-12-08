@@ -282,14 +282,15 @@ it("partager une alerte active n’envoie que son nom et son lien ; annuler ne c
 });
 
 it.each([
-  ["found", /l’animal a été retrouvé/],
-  ["closed", /Cette alerte est clôturée/],
+  ["found", /Luna est indiqué comme retrouvé/],
+  ["closed", /^Alerte clôturée$/],
 ] as const)("une alerte %s affiche son état réel et ne se partage plus", async (status, text) => {
   vi.spyOn(api, "listLost").mockResolvedValue([{ ...alert, status }]);
   vi.spyOn(api, "listOwnLost").mockResolvedValue([{ ...alert, status }]);
   window.history.replaceState(null, "", "/" + lostHref("list", id));
   mount();
   expect(await screen.findByText(text)).toBeTruthy();
+  expect(screen.getByText(/Cette alerte n’est plus à partager/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Copier le lien" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Partager" })).toBeNull();
 });

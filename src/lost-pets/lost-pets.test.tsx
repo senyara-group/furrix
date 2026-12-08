@@ -311,7 +311,7 @@ it('marque une notification obsolete comme lue sans afficher une annonce retiree
     render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
     fireEvent.click(screen.getByRole('button',{name:'Mes notifications'}));
     fireEvent.click(await screen.findByRole('button',{name:'Consulter l’alerte'}));
-    await screen.findByText('Cette alerte a été retirée ou n’est plus disponible.');
+    await screen.findByText('Cette alerte n’est plus active : elle a été clôturée par la personne qui l’avait publiée, ou retirée.');
     expect(read).toHaveBeenCalledWith(fake.client,'old');expect(refresh).toHaveBeenCalledTimes(1);
   } finally {window.removeEventListener('furrix:notifications-read',refresh);}
 });
