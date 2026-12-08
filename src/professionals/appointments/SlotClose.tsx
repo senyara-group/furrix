@@ -4,6 +4,7 @@ import { AppError } from "../../services/errors";
 import type { FurrixClient } from "../../services/supabaseClient";
 import { closeSlot } from "./service";
 import { slotLabel, type Appointment, type Slot } from "./types";
+import "./SlotClose.css";
 
 /** Pourquoi un créneau ne peut pas être fermé ; `null` s'il est libre. */
 export function protection(slot: Slot, appointments: Appointment[] | null): string | null {
