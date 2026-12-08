@@ -1,0 +1,154 @@
+/* Calendrier des disponibilités du gardien : état écrit pour chaque jour (nom accessible), motif en plus de la couleur. */
+.gd-cal-wrap {
+  display: grid;
+  gap: var(--fx-space-3);
+}
+.gd-cal__pending {
+  display: flex;
+  gap: var(--fx-space-2);
+  align-items: flex-start;
+  margin: 0;
+  font-weight: 600;
+}
+.gd-cal__pending svg {
+  flex: none;
+  margin-top: 2px;
+}
+.gd-cal {
+  display: grid;
+  gap: var(--fx-space-2);
+  padding: var(--fx-space-3);
+  border: 1px solid var(--fx-color-line-subtle);
+  border-radius: var(--fx-radius-md);
+  min-width: 0;
+}
+.gd-cal__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+.gd-cal__month {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 1.0625rem;
+}
+.gd-cal__month::first-letter {
+  text-transform: uppercase;
+}
+.gd-cal__next svg {
+  transform: scaleX(-1);
+}
+.gd-cal__grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 3px;
+  table-layout: fixed;
+}
+.gd-cal__grid th {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--fx-color-ink-muted);
+}
+.gd-cal__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.gd-cal__grid td {
+  padding: 0;
+}
+.gd-cal__day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--fx-color-line-subtle);
+  border-radius: var(--fx-radius-sm);
+  background: var(--fx-color-surface-white);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  cursor: pointer;
+}
+.gd-cal__day:focus-visible {
+  outline: 3px solid var(--fx-color-focus, currentColor);
+  outline-offset: 1px;
+}
+.gd-cal__day--free {
+  background: var(--fx-color-status-ok-bg, #e7f4ea);
+}
+.gd-cal__day--off {
+  background: var(--fx-color-surface-sand, #f3efe8);
+  color: var(--fx-color-ink-muted);
+}
+.gd-cal__day--absent {
+  background: repeating-linear-gradient(135deg, var(--fx-color-surface-sand, #f3efe8) 0 4px, var(--fx-color-line-subtle, #ddd) 4px 6px);
+  text-decoration: line-through;
+}
+.gd-cal__day--pending {
+  border: 2px dashed var(--fx-color-status-todo-fg, #9a5b00);
+}
+.gd-cal__day--past {
+  opacity: 0.45;
+  cursor: default;
+}
+.gd-cal__day--today {
+  font-weight: 800;
+}
+.gd-cal__day--picked {
+  outline: 3px solid var(--fx-color-brand, currentColor);
+  outline-offset: -3px;
+}
+.gd-cal__dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fx-color-ink, #16213a);
+}
+.gd-cal__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2) var(--fx-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.gd-cal__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+.gd-cal__swatch {
+  position: relative;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--fx-color-line-subtle);
+  border-radius: 4px;
+  text-decoration: none;
+}
+.gd-cal__swatch .gd-cal__dot {
+  right: 4px;
+  bottom: 4px;
+}
+.gd-absences__what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+.gd-absences__what .fx-hint {
+  flex-basis: 100%;
+  margin: 0;
+}

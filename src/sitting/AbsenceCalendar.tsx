@@ -4,6 +4,7 @@ import type { FurrixClient } from '../services/supabaseClient';
 import { dayLong, dayShort, nameOf } from './format';
 import { listMySittings } from './service';
 import type { MySitting, SitterAbsence } from './types';
+import './AbsenceCalendar.css';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

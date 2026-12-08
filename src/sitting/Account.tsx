@@ -14,10 +14,10 @@ import { usePetPhotoUrl } from '../meetings/usePetPhotoUrl';
 import { capacityLabel, dayLong, kindLabel, nameOf, outdoorLabel, phaseOf, SERVICES, serviceLabel, shortPeriod, speciesPlural, statusOf, unitLabel, WEEKDAYS } from './format';
 import { chatHref, gardeHref } from './links';
 import { PayoutOnboarding } from './PayoutOnboarding';
+import { AbsenceCalendar } from './AbsenceCalendar';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import { HelpLink } from '../app/tools/HelpLink';
-import { AbsenceCalendar } from './AbsenceCalendar';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -113,13 +113,18 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   const [removing, setRemoving] = useState(false);
   const photoUrl = usePetPhotoUrl(client, photo);
   useLeaveGuard(unsaved);
+  // Après un enregistrement réussi, ce qui vient d'être envoyé devient la référence « enregistrée » du calendrier.
+  useEffect(() => {
+    if (result === 'saved' && form) setSaved({ weekdays: form.weekdays, absences: form.absences.filter((a) => a.ends_on >= today()) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
   useEffect(() => {
     let current = true; setLoadError(false);
     void mySitterProfile(client, userId).then((data) => {
       if (!current) return;
       setExists(!!data);
-      setPhoto(data?.profile.photo ?? null);
       setSaved({ weekdays: data?.profile.weekdays?.length ? data.profile.weekdays : [...WEEKDAYS], absences: data ? data.absences.filter((a) => a.ends_on >= today()) : [] });
+      setPhoto(data?.profile.photo ?? null);
       setForm(data ? {
         kind: data.profile.kind, bio: data.profile.bio, city: data.profile.city, species: data.profile.species, outdoor: data.profile.outdoor, active: data.profile.active,
         place: { latitude: data.profile.latitude, longitude: data.profile.longitude, label: data.profile.city }, maxWeight: data.profile.max_weight_kg ? String(data.profile.max_weight_kg) : '',
@@ -206,7 +211,6 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
         species: form.species, max_weight_kg: weight, outdoor: form.outdoor, services, active: form.active },
         { weekdays: form.weekdays, capacity, absences: form.absences.filter((a) => a.ends_on >= today()) });
       setExists(true); setResult('saved'); setUnsaved(false);
-      setSaved({ weekdays: form.weekdays, absences: form.absences.filter((a) => a.ends_on >= today()) });
     } catch { setResult('failed'); } finally { setBusy(false); }
   };
   const error = (text?: string) => text ? <p className="fx-field__error" role="alert"><Icon name="warning" size={16} />{text}</p> : null;
