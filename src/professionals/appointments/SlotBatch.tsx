@@ -46,8 +46,8 @@ export function planSlots(plan: Plan, now = Date.now()): { slots: PlannedSlot[];
   return { slots: future, skippedPast: all.length - future.length };
 }
 
-type Status = "ready" | "sending" | "confirmed" | "unknown" | "refused" | "notSent";
-type Item = PlannedSlot & { id: string; status: Status; reason?: string };
+export type Status = "ready" | "sending" | "confirmed" | "unknown" | "refused" | "notSent";
+export type Item = PlannedSlot & { id: string; status: Status; reason?: string };
 const badge: Record<Status, { status: "ok" | "todo" | "draft" | "wait" | "stop"; label: string }> = {
   ready: { status: "draft", label: "Prêt" },
   sending: { status: "wait", label: "Envoi…" },
@@ -58,25 +58,13 @@ const badge: Record<Status, { status: "ok" | "todo" | "draft" | "wait" | "stop";
 };
 /** Un refus du serveur (chevauchement, horaire invalide, droits) ne se rejoue pas ; une réponse perdue, si. */
 const refusedBy = (e: unknown) => e instanceof AppError && ["invalid_data", "forbidden", "rate_limited"].includes(e.code);
-
-/** Le gestionnaire garde le lot pendant ses relectures, sans conserver les données d'une ancienne réponse serveur. */
-export function useSlotBatchState() {
-  const [plan, setPlan] = useState<Plan>({ date: "", start: "09:00", end: "12:00", duration: "30" });
-  const [items, setItems] = useState<Item[]>([]);
-  const [error, setError] = useState(""), [note, setNote] = useState("");
-  return { plan, setPlan, items, setItems, error, setError, note, setNote };
-}
+const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
 /**
- * Préparer plusieurs créneaux sur une journée, les vérifier, puis les publier un par un avec la fonction
- * de publication existante. Chaque créneau garde son identifiant : une reprise ne crée pas de doublon.
+ * Envoi d'une liste de créneaux, un par un, avec la fonction de publication existante.
+ * Chaque créneau garde son identifiant : une reprise ne crée pas de doublon.
  */
-export function SlotBatch({ client, onPublished, state }: {
-  client: FurrixClient; onPublished: () => void;
-  state?: ReturnType<typeof useSlotBatchState>;
-}) {
-  const local = useSlotBatchState();
-  const { plan, setPlan, items, setItems, error, setError, note, setNote } = state ?? local;
+export function usePublishQueue(client: FurrixClient, items: Item[], setItems: (update: (list: Item[]) => Item[]) => void, onPublished: () => void) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const running = useRef(false), alive = useRef(true);
   useEffect(() => {
@@ -89,18 +77,7 @@ export function SlotBatch({ client, onPublished, state }: {
         : item));
     };
   }, [setItems]);
-  const set = (next: Partial<Plan>) => setPlan((p) => ({ ...p, ...next }));
-  const open = items.filter((i) => i.status === "unknown");
-  const sent = items.some((i) => i.status !== "ready");
-
-  const prepare = () => {
-    const result = planSlots(plan);
-    setError(result.error ?? "");
-    setNote(result.skippedPast ? `${result.skippedPast} créneau${result.skippedPast > 1 ? "x" : ""} déjà passé${result.skippedPast > 1 ? "s" : ""} ne ${result.skippedPast > 1 ? "sont" : "est"} pas proposé${result.skippedPast > 1 ? "s" : ""}.` : "");
-    setItems(result.slots.map((s) => ({ ...s, id: crypto.randomUUID(), status: "ready" })));
-  };
   const update = (id: string, next: Partial<Item>) => setItems((list) => list.map((i) => (i.id === id ? { ...i, ...next } : i)));
-
   const publish = async () => {
     if (running.current) return;
     // Seuls les créneaux prêts, non envoyés ou à vérifier partent, avec leur identifiant d'origine.
@@ -128,10 +105,85 @@ export function SlotBatch({ client, onPublished, state }: {
     if (alive.current) setProgress(null);
     if (alive.current && confirmed) onPublished();
   };
+  return { publish, progress, busy: progress !== null };
+}
 
+/** Liste vérifiable avant envoi, état de chaque créneau, bilan et bouton de publication ou de reprise. */
+export function QueueList({ label, items, setItems, queue }: {
+  label: string; items: Item[]; setItems: (update: (list: Item[]) => Item[]) => void;
+  queue: ReturnType<typeof usePublishQueue>;
+}) {
+  const { progress, busy } = queue;
   const counts = (s: Status) => items.filter((i) => i.status === s).length;
-  const busy = progress !== null;
+  const sent = items.some((i) => i.status !== "ready");
   const pendingCount = counts("ready") + counts("notSent") + counts("unknown");
+  return (
+    <section aria-label={label}>
+      <Stack gap={2}>
+        <h3>{items.length} créneau{items.length > 1 ? "x" : ""} proposé{items.length > 1 ? "s" : ""}</h3>
+        <ul className="app-slot-batch__list">
+          {items.map((i) => (
+            <li key={i.id}>
+              <span>{slotLabel({ starts_at: i.starts, ends_at: i.ends })}</span>
+              <StatusBadge status={badge[i.status].status}>{badge[i.status].label}</StatusBadge>
+              {(i.status === "ready" || i.status === "refused" || i.status === "notSent") && (
+                <Button variant="quiet" size="sm" disabled={busy}
+                  aria-label={`Retirer le créneau ${slotLabel({ starts_at: i.starts, ends_at: i.ends })}`}
+                  onClick={() => setItems((list) => list.filter((x) => x.id !== i.id))}>
+                  Retirer
+                </Button>
+              )}
+              {i.reason && <p className="fx-hint">{i.reason}</p>}
+            </li>
+          ))}
+        </ul>
+        <p role="status" aria-live="polite">
+          {progress
+            ? `Publication ${progress.done} / ${progress.total}…`
+            : sent
+              ? `${plural(counts("confirmed"), "publié")}, ${counts("unknown")} à vérifier, ${plural(counts("refused"), "refusé")}, ${plural(counts("ready") + counts("notSent"), "non envoyé")}.`
+              : ""}
+        </p>
+        {pendingCount > 0 && (
+          <Button variant="main" loading={busy} onClick={() => { void queue.publish(); }}>
+            {sent ? `Reprendre la publication (${pendingCount})` : `Publier ${pendingCount} créneau${pendingCount > 1 ? "x" : ""}`}
+          </Button>
+        )}
+      </Stack>
+    </section>
+  );
+}
+
+/** Le gestionnaire garde le lot pendant ses relectures, sans conserver les données d'une ancienne réponse serveur. */
+export function useSlotBatchState() {
+  const [plan, setPlan] = useState<Plan>({ date: "", start: "09:00", end: "12:00", duration: "30" });
+  const [items, setItems] = useState<Item[]>([]);
+  const [error, setError] = useState(""), [note, setNote] = useState("");
+  return { plan, setPlan, items, setItems, error, setError, note, setNote };
+}
+
+/**
+ * Préparer plusieurs créneaux sur une journée, les vérifier, puis les publier un par un avec la fonction
+ * de publication existante. Chaque créneau garde son identifiant : une reprise ne crée pas de doublon.
+ */
+export function SlotBatch({ client, onPublished, state }: {
+  client: FurrixClient; onPublished: () => void;
+  state?: ReturnType<typeof useSlotBatchState>;
+}) {
+  const local = useSlotBatchState();
+  const { plan, setPlan, items, setItems, error, setError, note, setNote } = state ?? local;
+  const queue = usePublishQueue(client, items, setItems, onPublished);
+  const set = (next: Partial<Plan>) => setPlan((p) => ({ ...p, ...next }));
+  const open = items.filter((i) => i.status === "unknown");
+  const sent = items.some((i) => i.status !== "ready");
+
+  const prepare = () => {
+    const result = planSlots(plan);
+    setError(result.error ?? "");
+    setNote(result.skippedPast ? `${result.skippedPast} créneau${result.skippedPast > 1 ? "x" : ""} déjà passé${result.skippedPast > 1 ? "s" : ""} ne ${result.skippedPast > 1 ? "sont" : "est"} pas proposé${result.skippedPast > 1 ? "s" : ""}.` : "");
+    setItems(result.slots.map((s) => ({ ...s, id: crypto.randomUUID(), status: "ready" })));
+  };
+  const busy = queue.busy;
   return (
     <Card>
       <Stack gap={3}>
@@ -166,41 +218,7 @@ export function SlotBatch({ client, onPublished, state }: {
         {error && <Alert tone="err" title={error} />}
         {note && <p className="fx-hint">{note}</p>}
 
-        {items.length > 0 && (
-          <section aria-label="Créneaux proposés">
-            <Stack gap={2}>
-              <h3>{items.length} créneau{items.length > 1 ? "x" : ""} proposé{items.length > 1 ? "s" : ""}</h3>
-              <ul className="app-slot-batch__list">
-                {items.map((i) => (
-                  <li key={i.id}>
-                    <span>{slotLabel({ starts_at: i.starts, ends_at: i.ends })}</span>
-                    <StatusBadge status={badge[i.status].status}>{badge[i.status].label}</StatusBadge>
-                    {(i.status === "ready" || i.status === "refused" || i.status === "notSent") && (
-                      <Button variant="quiet" size="sm" disabled={busy}
-                        aria-label={`Retirer le créneau ${slotLabel({ starts_at: i.starts, ends_at: i.ends })}`}
-                        onClick={() => setItems((list) => list.filter((x) => x.id !== i.id))}>
-                        Retirer
-                      </Button>
-                    )}
-                    {i.reason && <p className="fx-hint">{i.reason}</p>}
-                  </li>
-                ))}
-              </ul>
-              <p role="status" aria-live="polite">
-                {progress
-                  ? `Publication ${progress.done} / ${progress.total}…`
-                  : sent
-                    ? `${counts("confirmed")} publié${counts("confirmed") > 1 ? "s" : ""}, ${counts("unknown")} à vérifier, ${counts("refused")} refusé${counts("refused") > 1 ? "s" : ""}, ${counts("ready") + counts("notSent")} non envoyé${counts("ready") + counts("notSent") > 1 ? "s" : ""}.`
-                    : ""}
-              </p>
-              {pendingCount > 0 && (
-                <Button variant="main" loading={busy} onClick={() => { void publish(); }}>
-                  {sent ? `Reprendre la publication (${pendingCount})` : `Publier ${pendingCount} créneau${pendingCount > 1 ? "x" : ""}`}
-                </Button>
-              )}
-            </Stack>
-          </section>
-        )}
+        {items.length > 0 && <QueueList label="Créneaux proposés" items={items} setItems={setItems} queue={queue} />}
       </Stack>
     </Card>
   );

@@ -23,6 +23,7 @@ import { closeSlot, listSlots, publishSlot } from "./service";
 import { agendaHref, slotLabel, slotsHref, timezone } from "./types";
 import { mutationError, RemoteState, useRemote } from "./shared";
 import { SlotBatch, useSlotBatchState } from "./SlotBatch";
+import { SlotCopy, useSlotCopyState } from "./SlotCopy";
 /** Créneaux publiés par l’établissement, sans horaires fictifs. */
 export function AvailableSlots({
   client,
@@ -220,6 +221,7 @@ export function SlotManager({
 /** Le changement de compte détruit le lot ; une simple relecture ne le détruit pas. */
 function AccountSlotManager({ client, owner }: { client: FurrixClient; owner: string }) {
   const batch = useSlotBatchState();
+  const copy = useSlotCopyState();
   const remote = useRemote(
     async () => ({
       profile: await ownProfessional(client, owner),
@@ -258,6 +260,7 @@ function AccountSlotManager({ client, owner }: { client: FurrixClient; owner: st
       {closing.error && <Alert tone="err" title={closing.error} />}
       <PublishSlotForm client={client} onPublished={remote.reload} />
       <SlotBatch client={client} onPublished={remote.reload} state={batch} />
+      <SlotCopy client={client} slots={remote.data.slots} onPublished={remote.reload} state={copy} />
 
       <h2>Mes créneaux à venir</h2>
       {remote.data.slots.length ? (
