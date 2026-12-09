@@ -25,18 +25,6 @@ function toWritable(input: PetInput): Required<Omit<PetUpdate, 'photos'>> {
   };
 }
 
-/** Premier animal du compte (le MVP gère un animal par compte). */
-export async function fetchMyPet(client: FurrixClient, ownerId: string): Promise<PetRow | null> {
-  const { data, error } = await client
-    .from('pets')
-    .select(PET_COLUMNS)
-    .eq('owner_id', ownerId)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw toDataError(error);
-  return data as PetRow | null;
-}
 
 export async function createPet(client: FurrixClient, ownerId: string, input: PetInput, draftId?: string): Promise<PetRow> {
   const { data, error } = await client

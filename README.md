@@ -22,7 +22,7 @@ et les déclarations vérifiées. Les services métier restent signalés « en p
 [l'activation, les limites et la recette](docs/Authentification.md). L'inscription reste fermée tant que les
 documents validés ne sont pas configurés. La migration de traçabilité est proposée mais non appliquée sur DEV.
 
-> **Note sur les extensions** : `vite.config.mjs` et `src/lib/supabase.mjs` utilisent l'extension `.mjs` au lieu de `.js`, uniquement parce que Gmail bloque les fichiers `.js` même à l'intérieur d'une archive. Vite résout `.mjs` nativement, rien à changer. Renomme-les en `.js` si tu préfères.
+> **Note sur les extensions** : `vite.config.mjs` utilise l'extension `.mjs` au lieu de `.js`, uniquement parce que Gmail bloque les fichiers `.js` même à l'intérieur d'une archive. Vite résout `.mjs` nativement, rien à changer. Renomme-le en `.js` si tu préfères.
 
 ## Démarrage rapide (5 minutes)
 
@@ -37,17 +37,15 @@ Sans configuration Supabase, elle affiche une indisponibilité explicite, jamais
 Sur Vercel, aucun `VITE_FURRIX_APP` n'est nécessaire pour ce nouveau parcours. Les variables publiques Supabase
 restent nécessaires ; les inscriptions restent désactivées jusqu'à configuration des documents validés.
 
-## Application et anciens prototypes
+## Application
 
 | Fichier | Contenu | Usage |
 |---|---|---|
 | `src/app/ProductApp.tsx` | Authentification puis accueil Plein air | Entrée par défaut, web et mobile |
-| `src/Furrix.jsx` | Prototype initial avec données de démonstration | Développement uniquement : `VITE_FURRIX_APP=legacy` |
-| `src/FurrixMVP.jsx` | Auth et profil connectés, autres parcours simulés | Banc d'essai des services et hooks réutilisables |
 
-Sélectionner le banc d'essai en développement avec `VITE_FURRIX_APP=mvp`. En production, les anciens
-sélecteurs `mvp`/`legacy` ouvrent le nouveau parcours. Les services et hooks auth/profil
-sont à réutiliser pour « Plein air ». L'architecture mobile reste à confirmer ; Capacitor est présent dans le code initial.
+Les anciens prototypes `src/Furrix.jsx` et `src/FurrixMVP.jsx` ont été retirés (décembre 2026) : ils ne servaient
+plus qu'en développement et l'application les remplace entièrement. Ils restent consultables dans l'historique git.
+Les anciens sélecteurs `mvp`/`legacy` ouvrent l'application.
 
 ## Backend Supabase
 
@@ -61,9 +59,7 @@ et [les limites du lot SQL](docs/Furrix_Securisation.md).
 Les anciens noms `0001`/`0002`/`0003` désignent les mêmes SQL, désormais renommés
 selon [la correspondance d'historique DEV](docs/Supabase_Alignement_Historique.md).
 
-**Authentification et profil animal** : services et hooks prêts, éprouvés sur le MVP utilisé comme banc
-d'essai (`VITE_FURRIX_APP=mvp`). Le prototype initial `Furrix.jsx` n'est **pas encore connecté** (démonstration) ;
-raccordement restant détaillé dans la recette. Tests : `npm test`, `npm run typecheck`, `npm run test:sql`.
+**Authentification et profil animal** : branchés dans l'application (`src/auth`, `src/pets`). Tests : `npm test`, `npm run typecheck`, `npm run test:sql`.
 Recette distante et opérations soumises à accord : [Recette_Auth_Profil.md](docs/Recette_Auth_Profil.md).
 
 5 Edge Functions incluses, toutes codées (pas des squelettes) :

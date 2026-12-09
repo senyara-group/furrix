@@ -43,7 +43,6 @@ src/
   services/ hooks/    Accès Supabase et hooks réutilisables
   platform/           Intégration Capacitor (auth native, stockage sécurisé)
   validation/ types/  Validation des formulaires, types de la base
-  Furrix.jsx, FurrixMVP.jsx   Anciens prototypes (développement uniquement, ne pas étendre)
 supabase/             Migrations, fonctions, tests SQL
 docs/                 Documentation produit et technique (français)
 ```

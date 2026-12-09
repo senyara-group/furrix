@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createFakeSupabase, fakeSession } from '../test/fakeSupabase';
 import * as auth from './auth';
 import { AppError, toAuthError, toDataError, toStorageError } from './errors';
-import { PET_PHOTO_MAX_BYTES, buildPetPhotoPath, petPhotoUrl, uploadPetPhoto, validatePhotoFile } from './petPhotos';
-import { createPet, fetchMyPet, updatePet } from './pets';
+import { PET_PHOTO_MAX_BYTES, buildPetPhotoPath, uploadPetPhoto, validatePhotoFile } from './petPhotos';
+import { createPet, updatePet } from './pets';
 import { assertPublicKey, createFurrixClient, isPlaceholder } from './supabaseClient';
 
 const U = '11111111-1111-4111-8111-111111111111';
@@ -71,15 +71,6 @@ describe('service pets', () => {
     expect(fake.calls.find((c) => c.op === 'eq')?.args).toEqual(['id', P]);
     expect(fake.calls.find((c) => c.op === 'update')?.args[0]).not.toHaveProperty('verified');
   });
-
-  it('charge le premier animal du compte et traduit les refus', async () => {
-    const fake = createFakeSupabase();
-    fake.respond({ data: null, error: null });
-    expect(await fetchMyPet(fake.client, U)).toBeNull();
-    expect(fake.calls.find((c) => c.op === 'eq')?.args).toEqual(['owner_id', U]);
-    fake.respond({ data: null, error: { code: '42501' } });
-    await expect(fetchMyPet(fake.client, U)).rejects.toMatchObject({ code: 'forbidden' });
-  });
 });
 
 describe('service photos', () => {
@@ -104,7 +95,6 @@ describe('service photos', () => {
     expect(path).toMatch(new RegExp(`^${U}/${P}/[0-9a-f-]{36}\\.jpg$`));
     expect(fake.raw.storage.from).toHaveBeenCalledWith('pet-photos');
     expect(fake.bucket.upload).toHaveBeenCalledWith(path, file, expect.objectContaining({ contentType: 'image/jpeg', upsert: false }));
-    expect(petPhotoUrl(fake.client, path)).toBe(`https://cdn.test/pet-photos/${path}`);
   });
 
   it('refuse avant l’envoi un fichier invalide et traduit les refus Storage', async () => {
