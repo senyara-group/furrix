@@ -102,7 +102,7 @@ export default function GardeArea({ client, ownerId, pets }: { client: FurrixCli
   usePhoneBar(useMemo(() => listTitle ? { title: listTitle, back: { label: fromMessages ? 'Messages' : 'Faire garder', onClick: back } } : null, [listTitle, back, fromMessages]));
 
   let content;
-  if (params.vue === 'mes-gardes') content = <MySittings client={client} />;
+  if (params.vue === 'mes-gardes') content = <MySittings client={client} owner={ownerId} />;
   else if (params.vue === 'profil') content = <SitterProfileForm client={client} userId={ownerId} />;
   else if (params.vue === 'conversation' && params.gardien) content = <SittingChat key={`${params.proprio ?? ownerId}:${params.gardien}`} client={client} me={ownerId} owner={params.proprio ?? ownerId} sitter={params.gardien} fromMessages={params.depuis === 'messages'} />;
   else if (params.demande) content = <SittingSpace key={params.demande} client={client} id={params.demande} vue={params.vue} />;

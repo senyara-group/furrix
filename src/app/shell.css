@@ -137,3 +137,8 @@ body:has(.furrix-shell) { margin: 0; }
 .app-connection__box--offline { background: var(--fx-color-alert-warn-bg, var(--fx-color-surface-sand)); color: var(--fx-color-alert-warn-fg, var(--fx-color-ink)); }
 .app-connection__box--back { background: var(--fx-color-alert-info-bg); color: var(--fx-color-alert-info-fg); }
 .app-connection__actions { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
+
+/* Recherche dans une liste déjà chargée (rendez-vous, gardes). */
+.app-list-search { display: grid; gap: 4px; justify-items: start; }
+.app-list-search > p { margin: 0; min-height: 1lh; }
+.app-list-search > .fx-field { width: 100%; max-width: 32rem; }
