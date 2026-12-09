@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Alert,
   Button,
+  Checkbox,
   DateField,
   Field,
   FurrixScope,
@@ -35,6 +36,7 @@ import type {
 import { lostHref, lostShareUrl, readLostRoute, type LostTab } from "./links";
 import { ShareLinks } from "../app/tools/DeviceActions";
 import "./lost-pets.css";
+import { useAlive } from "../hooks/useAlive";
 /** Libellés des champs de la déclaration, repris dans le résumé des erreurs. */
 const lostLabels: Record<api.LostField, string> = {
   petId: "Animal", city: "Ville ou commune", seenAt: "Vu pour la dernière fois", radius: "Rayon de diffusion",
@@ -47,16 +49,6 @@ const localTime = () => {
     .toISOString()
     .slice(0, 16);
 };
-function useAlive() {
-  const ref = useRef(true);
-  useEffect(() => {
-    ref.current = true;
-    return () => {
-      ref.current = false;
-    };
-  }, []);
-  return ref;
-}
 const dateLabel = (value: string) =>
   new Date(value).toLocaleString("fr-FR", {
     dateStyle: "short",
@@ -379,15 +371,14 @@ function NewAlert({
                 />
               </Field>
             </div>
-            <label className="app-lost-wide app-lost-check">
-              <input
-                type="checkbox"
-                checked={values.photo}
-                onChange={(e) => change("photo", e.target.checked)}
-              />
+            <Checkbox
+              className="app-lost-wide"
+              checked={values.photo}
+              onChange={(e) => change("photo", e.target.checked)}
+            >
               Copier la photo principale de son profil dans l’alerte, si elle
               existe.
-            </label>
+            </Checkbox>
             <p className="app-lost-wide">
               Une notification sera créée dans Furrix pour les abonnés de ce
               secteur. Les notifications push hors application ne sont pas

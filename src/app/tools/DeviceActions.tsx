@@ -1,15 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button, Field, Input, Note } from '../../design-system';
 import {
   addToCalendar, canShareNatively, copyLink, directionsHref, directionsInNewTab, shareLink, type CalendarEvent,
 } from '../../platform/deviceActions';
 import './tools.css';
+import { useAlive } from '../../hooks/useAlive';
 
-function useAlive() {
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  return alive;
-}
 
 /** « Ajouter à mon agenda » : un fichier .ics avec seulement ce que l'écran affiche déjà. */
 export function CalendarButton({ event, filename, note, unavailable }: {

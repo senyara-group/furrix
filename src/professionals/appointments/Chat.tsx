@@ -34,24 +34,12 @@ import {
   type ProMessage,
 } from "./types";
 import { pollWhileVisible as poll } from "../../hooks/poll";
+import { clock, stamp } from "../../app/dateFormat";
 
 const merge = (old: ProMessage[], incoming: ProMessage[]) =>
   [...new Map([...old, ...incoming].map((m) => [m.id, m])).values()].sort(
     (a, b) => a.id - b.id,
   );
-const clock = (iso: string) =>
-  new Intl.DateTimeFormat("fr-FR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(iso));
-const stamp = (iso: string) =>
-  new Intl.DateTimeFormat("fr-FR", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(iso));
 const tone = (status: Appointment["status"]) =>
   status === "confirmed"
     ? "ok"

@@ -45,9 +45,7 @@ export const shortPeriod = (from: string, to: string) => {
   const left = cap(fmt(sameMonth ? { weekday: 'short', day: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }).format(a));
   return `${left} → ${fmt({ weekday: 'short', day: 'numeric', month: 'short' }).format(b)}`;
 };
-/** « lun. 10 nov., 18:42 » */
-export const stamp = (iso: string) => fmt({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-export const clock = (iso: string) => fmt({ hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+export { clock, stamp } from '../app/dateFormat';
 /** Nuits (garde de nuit) ou jours (une visite, une promenade par jour), comme la base, à l'heure de Paris. */
 /** Numéro du jour calendaire à Paris (jours depuis le 1er janvier 1970). */
 const parisDay = (time: number) => { const [y = 0, m = 1, d = 1] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(time)).split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400_000; };

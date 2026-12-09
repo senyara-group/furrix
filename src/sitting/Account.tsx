@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActionBar, Alert, Button, Card, DetailLayout, EmptyState, Field, Icon, Input, ListHeader, Loading, Note, OptionGroup, PageHeader, ResultList, ResultRow,
+  ActionBar, Alert, Button, Card, dayKey, DetailLayout, EmptyState, Field, Icon, Input, ListHeader, Loading, Note, OptionGroup, PageHeader, ResultList, ResultRow,
   Row, Segmented, Stack, StatusBadge, Text, Textarea,
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -84,7 +84,7 @@ type Form = { kind: SitterKind; bio: string; city: string; place: { latitude: nu
   maxWeight: string; outdoor: SitterOutdoor; prices: Partial<Record<SittingService, string>>; active: boolean;
   weekdays: number[]; capacity: string; absences: SitterAbsence[] };
 /** Aujourd'hui, en date locale AAAA-MM-JJ (comme les champs de date). */
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const today = () => dayKey(new Date());
 
 type SitterErrors = { bio?: string; place?: string; species?: string; prices?: string; weight?: string; availability?: string };
 /** Erreurs du profil gardien, dans l'ordre du formulaire, chacune reliée au champ à corriger. */
