@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, EmptyState, IconButton, Loading, Note, PageHeader, Segmented, Stack, StatusBadge } from '../design-system';
+import { Alert, Button, Card, Checkbox, EmptyState, IconButton, Loading, Note, PageHeader, Segmented, Stack, StatusBadge } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
 import { dayHeading, dayOf, periodDays, periodLabel, shiftPeriod, startOfDay, addDays, zoneLabel } from '../professionals/appointments/agendaDates';
 import { listMySittings } from './service';
@@ -101,10 +101,7 @@ export function SittingPlanning({ client, period, date, onPeriod }: {
       <div className="gd-plan__bar">
         <Segmented aria-label="Gardes affichées" value={side} onChange={setSide}
           options={[{ value: 'toutes', label: 'Toutes' }, { value: 'confiees', label: 'Confiées' }, { value: 'accueillies', label: 'Accueillies' }]} />
-        <label className="gd-plan__check">
-          <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />
-          Afficher aussi les demandes closes
-        </label>
+        <Checkbox checked={closed} onChange={(e) => setClosed(e.target.checked)}>Afficher aussi les demandes closes</Checkbox>
       </div>
       {state.status === 'loading' ? <Loading label="Chargement du planning…" />
         : state.status === 'error' ? <Alert tone="err" title="Le planning n’a pas pu être chargé." actions={<Button variant="out" size="sm" icon="retry" onClick={() => setAttempt((a) => a + 1)}>Réessayer</Button>} />

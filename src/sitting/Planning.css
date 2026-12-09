@@ -25,18 +25,6 @@
   font-size: 0.875rem;
   color: var(--fx-color-ink-muted);
 }
-.gd-plan__check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fx-space-2);
-  min-height: 44px;
-  cursor: pointer;
-}
-.gd-plan__check input {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-}
 .gd-plan__days {
   display: grid;
   gap: var(--fx-space-3);
