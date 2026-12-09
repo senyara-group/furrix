@@ -147,3 +147,18 @@ body:has(> * .fx-root, > .fx-root) {
   margin: 0;
   background: var(--fx-color-surface-page);
 }
+
+/*
+ * Texte agrandi (réglage du téléphone) ou écran étroit : un mot long ou un titre ne sort jamais de l'écran.
+ * Aucune taille n'est réduite : le texte passe à la ligne, avec césure française si possible.
+ */
+.fx-scope :is(h1, h2, h3, h4, p, li, label, legend, dt, dd),
+.fx-t-display, .fx-t-h1, .fx-t-h2, .fx-t-h3 {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+/* Titres : même dans une rangée flexible, un mot plus large que l'écran se coupe au lieu de déborder. */
+.fx-scope :is(h1, h2, h3), .fx-t-display, .fx-t-h1, .fx-t-h2, .fx-t-h3 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

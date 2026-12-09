@@ -16,6 +16,7 @@ import { getProfessional } from "../service";
 import { servicePrice } from "../types";
 import { listSlots, requestAppointment } from "./service";
 import { appointmentHref, slotLabel, timezone } from "./types";
+import { focusField } from "../../validation/ErrorSummary";
 import {
   AppointmentNotice,
   mutationError,
@@ -46,7 +47,9 @@ export default function AppointmentRequest({
     [message, setMessage] = useState(""),
     [share, setShare] = useState(false),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    /** Choix manquants signalés sous leur champ ; le focus y va (téléphone : le bouton est loin du haut). */
+    [missing, setMissing] = useState<{ pet?: string; service?: string }>({});
   const pending = useRef<{ payload: string; id: string }>(),
     lock = useRef(false);
   const alive = useRef(true);
@@ -57,7 +60,16 @@ export default function AppointmentRequest({
     };
   }, []);
   const submit = async () => {
-    if (lock.current || !pet || !service) return;
+    if (lock.current) return;
+    const lacking = {
+      ...(pet ? {} : { pet: "Choisis l’animal concerné par le rendez-vous." }),
+      ...(service ? {} : { service: "Choisis la prestation demandée." }),
+    };
+    setMissing(lacking);
+    if (lacking.pet || lacking.service) {
+      requestAnimationFrame(() => focusField(lacking.pet ? "rdv-pet" : "rdv-service"));
+      return;
+    }
     const payload = JSON.stringify([selected, pet, service, message, share]);
     if (pending.current?.payload !== payload)
       pending.current = { payload, id: crypto.randomUUID() };
@@ -125,12 +137,6 @@ export default function AppointmentRequest({
           <p>{profile.city}</p>
         </Stack>
       </Card>
-      {error && (
-        <Alert tone="err" title={error}>
-          Ton formulaire est conservé. Consulte tes rendez-vous si tu ne sais
-          pas si l’envoi est arrivé, ou réessaie la même demande.
-        </Alert>
-      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -138,12 +144,13 @@ export default function AppointmentRequest({
         }}
       >
         <Stack gap={3}>
-          <Field label="Ton animal">
+          <Field label="Ton animal" error={missing.pet}>
             <Select
+              id="rdv-pet"
               required
               value={pet}
               disabled={busy}
-              onChange={(e) => setPet(e.target.value)}
+              onChange={(e) => { setPet(e.target.value); setMissing((m) => ({ ...m, pet: undefined })); }}
             >
               <option value="">Choisir un animal</option>
               {pets.map((p) => (
@@ -153,12 +160,13 @@ export default function AppointmentRequest({
               ))}
             </Select>
           </Field>
-          <Field label="Prestation">
+          <Field label="Prestation" error={missing.service}>
             <Select
+              id="rdv-service"
               required
               value={service}
               disabled={busy}
-              onChange={(e) => setService(e.target.value)}
+              onChange={(e) => { setService(e.target.value); setMissing((m) => ({ ...m, service: undefined })); }}
             >
               <option value="">Choisir une prestation</option>
               {services.map((s) => (
@@ -194,11 +202,18 @@ export default function AppointmentRequest({
             établissement pour cette demande. Les informations de santé et les
             photos ne sont pas partagées.
           </Checkbox>
+          {/* Juste au-dessus du bouton : visible sans remonter après un envoi depuis le bas de l'écran. */}
+          {error && (
+            <Alert tone="err" title={error}>
+              Ton formulaire est conservé. Consulte tes rendez-vous si tu ne sais
+              pas si l’envoi est arrivé, ou réessaie la même demande.
+            </Alert>
+          )}
           <Button
             variant="main"
             type="submit"
             loading={busy}
-            disabled={!pet || !service}
+            disabled={!services.length}
           >
             Envoyer la demande
           </Button>

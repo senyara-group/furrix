@@ -47,3 +47,13 @@ En complément de la confirmation de sortie : une modification non enregistrée 
 - Jamais dans localStorage, sessionStorage ni en base ; ni photo, ni jeton, ni donnée financière. Un rechargement ou la fermeture le perd, et l’encadré le dit.
 - Un seul compte à la fois : ouvrir l’écran avec un autre compte détruit le brouillon ; la déconnexion l’efface (`endSessionMemory`).
 - Un enregistrement confirmé l’efface. Si la réponse se perd, le profil est relu : succès annoncé seulement s’il correspond à l’envoi, sinon erreur et saisie conservée ; aucun renvoi automatique.
+
+## Texte agrandi et clavier ouvert (7 décembre 2026)
+
+Écrans prioritaires : profil professionnel, demande de rendez-vous, profil gardien.
+
+- **Mesure** : banc local temporaire (non versionné) avec fausses données, largeur 320 px, tailles de texte multipliées par 1,5 et 2 (simulation du réglage « taille du texte »). Avant : à 200 %, page de 556 px de large sur le profil pro (titre « Mon activité professionnelle », « Voir les demandes reçues », « Utiliser ma position », « Enregistrer mon activité » hors écran) et choix tronqués « Choisir un animal… » dans la demande de rendez-vous. Après : aucun débordement horizontal ni texte coupé sur les trois écrans, à 150 % et 200 %.
+- **Design system, sans réduire aucune taille** : les titres et paragraphes passent à la ligne (césure française, `overflow-wrap`) ; sur téléphone, un bouton trop long passe sur deux lignes au lieu de déborder ; le choix affiché d’une liste ou d’une date passe à la ligne au lieu d’être tronqué. Un bouton qui tient reste sur une ligne ; l’ordinateur ne change pas.
+- **Clavier ouvert** (hauteur 300 px, focus par un vrai toucher) : la barre d’actions collée se libère déjà quand un champ a le focus ; vérifié sur le profil gardien. Aucun champ caché constaté.
+- **Erreurs à atteindre** : profil gardien, résumé des erreurs et focus sur le premier champ refusé (le bouton est en bas, les champs en haut). Demande de rendez-vous, le bouton n’est plus grisé sans explication : un appui signale l’animal ou la prestation manquants sous leur champ et y place le focus ; une erreur d’envoi s’affiche juste au-dessus du bouton.
+- **Non vérifié** : vrais téléphones Android et iPhone avec la taille de texte du système (la simulation agrandit les polices, pas les autres dimensions), lecteurs d’écran.
