@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Alert, Button, Card, Stack, StatusBadge } from "../../design-system";
+import { Alert, Button, Card, Checkbox, Stack, StatusBadge } from "../../design-system";
 import { AppError } from "../../services/errors";
 import type { FurrixClient } from "../../services/supabaseClient";
 import { closeSlot } from "./service";
@@ -133,11 +133,10 @@ export function SlotList({ client, slots, appointments, onClosed, state }: {
                       <p className="fx-hint">{why}</p>
                     </>
                   ) : (
-                    <label className="app-slot-close__label">
-                      <input type="checkbox" checked={chosen.includes(slot.id)} disabled={busy}
-                        onChange={(e) => { setConfirming(false); toggle(slot.id, e.target.checked); }} />
-                      <span>{slotLabel(slot)} · Libre</span>
-                    </label>
+                    <Checkbox className="app-slot-close__check" checked={chosen.includes(slot.id)} disabled={busy}
+                      onChange={(e) => { setConfirming(false); toggle(slot.id, e.target.checked); }}>
+                      {slotLabel(slot)} · Libre
+                    </Checkbox>
                   )}
                 </li>
               );

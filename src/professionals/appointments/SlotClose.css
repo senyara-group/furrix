@@ -2,7 +2,6 @@
 .app-slot-close { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--fx-space-2); }
 .app-slot-close__item { padding: var(--fx-space-3); border: 1px solid var(--fx-color-line-subtle); border-radius: var(--fx-radius-md); min-width: 0; }
 .app-slot-close__item p { margin: var(--fx-space-1) 0 0; }
-.app-slot-close__label { display: flex; align-items: center; gap: var(--fx-space-3); min-height: 44px; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
-.app-slot-close__label input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--fx-color-brand, currentColor); }
-span.app-slot-close__label { cursor: default; }
+.app-slot-close__label { display: block; overflow-wrap: anywhere; }
+.app-slot-close__check { overflow-wrap: anywhere; }
 .app-slot-close__acts { flex-wrap: wrap; gap: var(--fx-space-2); }
