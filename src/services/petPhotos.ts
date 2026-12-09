@@ -54,7 +54,3 @@ export async function removePetPhotos(client: FurrixClient, paths: string[]): Pr
   return !error;
 }
 
-export function petPhotoUrl(client: FurrixClient, path: string | null | undefined): string | null {
-  if (!path) return null;
-  return client.storage.from(PET_PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
-}

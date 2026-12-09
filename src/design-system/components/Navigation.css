@@ -85,10 +85,12 @@
 .fx-phonebar__title {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere; /* texte agrandi : le titre se coupe, les boutons restent à l'écran */
   font: var(--fx-type-bar-title);
   letter-spacing: var(--fx-type-bar-title-ls);
 }
 .fx-phonebar__actions {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--fx-space-2);

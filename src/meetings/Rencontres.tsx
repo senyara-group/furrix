@@ -18,6 +18,7 @@ import type { DiscoveryFilters, DiscoveryPet } from './types';
 import { usePetPhotoUrl } from './usePetPhotoUrl';
 import { messagesHref } from './links';
 import './rencontres.css';
+import { pollWhileVisible } from '../hooks/poll';
 
 const PAGE = 20;
 const goalLabel: Record<string, string> = { balade: 'Balade', jeu: 'Jeu au parc', socialisation: 'Socialisation' };
@@ -304,10 +305,11 @@ function Discovery({ client, active, pets, select }: { client: FurrixClient; act
       finally { running = false; }
     };
     void refresh();
-    const timer = window.setInterval(() => { void refresh(); }, 15_000);
+    // Rien en arrière-plan : actualisation suspendue onglet caché, relancée au retour ou au focus.
+    const stop = pollWhileVisible(refresh, 15_000, () => { current = false; });
     const focus = () => { void refresh(); };
     window.addEventListener('focus', focus);
-    return () => { current = false; window.clearInterval(timer); window.removeEventListener('focus', focus); };
+    return () => { stop(); window.removeEventListener('focus', focus); };
   }, [client, active.id]);
   useEffect(() => {
     if (screen.kind !== 'cards' && screen.kind !== 'list') return;

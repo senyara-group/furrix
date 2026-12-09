@@ -10,8 +10,9 @@ describe('entrée publique de l’application', () => {
   it('ne publie plus les anciennes démonstrations même avec une ancienne configuration', () => {
     expect(resolveAppEntry('mvp', false)).toBe('product');
     expect(resolveAppEntry('legacy', false)).toBe('product');
-    expect(resolveAppEntry('mvp', true)).toBe('mvp');
-    expect(resolveAppEntry('legacy', true)).toBe('legacy');
+    // Les anciens prototypes ont été retirés : même en développement, ces modes ouvrent le produit.
+    expect(resolveAppEntry('mvp', true)).toBe('product');
+    expect(resolveAppEntry('legacy', true)).toBe('product');
   });
   it('ne permet pas à un aperçu de contourner la session en production', () => {
     expect(resolveAppEntry('home-preview', false)).toBe('unavailable');

@@ -10,14 +10,8 @@ import { getSitter, listMySittings, listSittingThreads, loadSittingMessages, sen
 import { clock, nameOf, period, phaseOf, shortPeriod, stamp, statusOf } from './format';
 import { gardeHref } from './links';
 import type { MySitting, SittingMessage } from './types';
+import { pollWhileVisible as poll } from '../hooks/poll';
 
-/** Actualisation périodique, suspendue quand l'onglet est caché. Renvoie le nettoyage. */
-function poll(run: () => unknown, every: number, stop: () => void) {
-  const tick = () => { if (!document.hidden) void run(); };
-  const timer = window.setInterval(tick, every);
-  document.addEventListener('visibilitychange', tick);
-  return () => { stop(); window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
-}
 const merge = (old: SittingMessage[], incoming: SittingMessage[]) => [...new Map([...old, ...incoming].map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id);
 
 /** Conversation de garde entre un propriétaire et un gardien (planche « Conversation »), avant ou après une demande. */

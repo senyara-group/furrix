@@ -1,6 +1,7 @@
 import { gardeHref } from '../sitting/links';
 import { professionalHref } from '../professionals/types';
 import { lostHref } from '../lost-pets/links';
+import { UUID as uuid } from '../validation/ids';
 
 /**
  * Fiche partagée à retrouver après la connexion : seulement les adresses de partage de Furrix
@@ -12,7 +13,6 @@ import { lostHref } from '../lost-pets/links';
  */
 const KEY = 'furrix:fiche-a-retrouver';
 const TTL = 60 * 60 * 1000;
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function only(params: URLSearchParams, allowed: string[]) {
   const keys = [...params.keys()];

@@ -23,7 +23,7 @@ Branche : `feat/auth-profil-animal`, depuis `main` (`a92db2d`). Projet cible : *
 
 | Domaine | Fichiers |
 |---|---|
-| Client Supabase typé, refus de toute clé serveur dans le bundle | `src/services/supabaseClient.ts`, `src/lib/supabase.mjs` (réexport) |
+| Client Supabase typé, refus de toute clé serveur dans le bundle | `src/services/supabaseClient.ts` |
 | Inscription, connexion, déconnexion, restauration de session (`getSession` + `onAuthStateChange`) | `src/services/auth.ts`, `src/hooks/useAuth.ts` |
 | Création / édition du profil animal, validation, états de chargement et d'erreur | `src/validation/pet.ts`, `src/services/pets.ts`, `src/hooks/useMyPet.ts` |
 | Upload photo (`<uid>/<pet_id>/<uuid>.<ext>`, JPEG/PNG/WebP, 5 Mo) | `src/services/petPhotos.ts` |

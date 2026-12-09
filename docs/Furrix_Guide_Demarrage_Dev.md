@@ -1,6 +1,6 @@
 # Furrix — Guide de démarrage développeur (Guillaume)
 
-**⚠️ Ce guide a été écrit pour un périmètre antérieur. Le périmètre de référence est désormais le `Furrix_CDC_Produit_Technique.md` — à lire en premier.**
+**⚠️ Ce guide a été écrit pour un périmètre antérieur. Le prototype `src/Furrix.jsx` qu'il cite a été retiré du dépôt en décembre 2026 (l'application l'a remplacé ; il reste dans l'historique git). Le périmètre de référence est désormais le `Furrix_CDC_Produit_Technique.md` — à lire en premier.**
 
 **Périmètre actuel :** application complète (téléconsultation et espace professionnel B2B inclus, marketplace exclue). Chiffrage : **41 à 43 jours-homme**, soit 9 à 11 semaines en solo. Le calendrier 3 semaines ci-dessous ne couvre que le socle — l'arbitrage périmètre/délai est en cours entre Yannis et Guillaume (CDC §27.1).
 Ce document est ton point d'entrée unique. Tout le reste (schéma DB, sécurité, détails RevenueCat, mobile) est dans `Furrix_Documentation_Technique.md` — référencé section par section ci-dessous.

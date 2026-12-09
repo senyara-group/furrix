@@ -1,4 +1,5 @@
 import { furrixLink } from "../platform/links";
+import { UUID as uuid } from "../validation/ids";
 export type LostTab = "list" | "mine" | "new" | "notifications" | "sector";
 const tabs: readonly string[] = [
   "list",
@@ -7,7 +8,6 @@ const tabs: readonly string[] = [
   "notifications",
   "sector",
 ];
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Les adresses ne contiennent qu’un onglet et l’identifiant de l’alerte, jamais de données de compte. */
 export function readLostRoute(hash: string) {
   const p = new URLSearchParams(hash.split("?")[1] ?? "");

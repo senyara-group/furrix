@@ -3,6 +3,7 @@ import type { FurrixClient } from '../services/supabaseClient';
 import { acceptBetaNotice, getBetaStatus, type BetaStatus } from './access';
 import { Alert, Button, Checkbox, FurrixScope, Loading } from '../design-system';
 import './beta.css';
+import { pollWhileVisible } from '../hooks/poll';
 import DeleteAccount from '../account/DeleteAccount';
 
 export default function BetaGate({ client, signOut, children }: { client: FurrixClient; signOut: () => Promise<boolean>; children: ReactNode }) {
@@ -21,10 +22,11 @@ export default function BetaGate({ client, signOut, children }: { client: Furrix
       finally { running = false; }
     };
     void check();
-    const interval = window.setInterval(() => { void check(); }, 60_000);
+    // Accès revérifié chaque minute au premier plan, et dès le retour sur l'application ; jamais en arrière-plan.
+    const stop = pollWhileVisible(check, 60_000, () => { active = false; });
     const focus = () => { void check(); };
     window.addEventListener('focus', focus);
-    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', focus); };
+    return () => { stop(); window.removeEventListener('focus', focus); };
   }, [client, attempt]);
   const leave = async () => {
     setBusy(true); setError('');

@@ -21,7 +21,7 @@ import { cityTextError } from '../places/cities';
 export const PET_LIMITS = { name: 50, breed: 60, age: 30, city: 80, bio: 500 } as const;
 /** Profil de rencontre : limites identiques à la migration meeting_profile. */
 export const PET_MEETING_LIMITS = { temperament: 40, good_with: 40, usual_outings: 60, trait: 80 } as const;
-/** Champs de l'onboarding de Furrix.jsx, pas encore branchés : mêmes limites que 0005. */
+/** Champs d'onboarding pas encore branchés (allergies, alimentation, jouet, poids) : mêmes limites que la migration 0005. */
 export const PET_EXTRA_LIMITS = { allerg: 120, food: 80, toy: 80, weight: 20 } as const;
 
 const includes = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
