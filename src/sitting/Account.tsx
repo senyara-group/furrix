@@ -54,7 +54,7 @@ export function MySittings({ client, owner }: { client: FurrixClient; owner: str
   return <section aria-label="Mes gardes">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title="Mes gardes" subtitle="Tes demandes de garde, et celles que l’on te confie si tu es gardien." showTitleOnPhone />
     <HelpLink topic="suivi">Aide : suivre une demande</HelpLink>
-    <Row className="gd-shortcuts"><Button as="a" href={gardeHref({ vue: 'profil' })} variant="quiet" size="sm" icon="homeDoor">Mon profil de gardien</Button></Row>
+    <Row className="gd-shortcuts"><Button as="a" href={gardeHref({ vue: 'planning' })} variant="quiet" size="sm" icon="calendar">Planning</Button><Button as="a" href={gardeHref({ vue: 'profil' })} variant="quiet" size="sm" icon="homeDoor">Mon profil de gardien</Button></Row>
     {state.status === 'loading' ? <Loading label="Chargement de tes gardes…" />
       : state.status === 'error' ? <Alert tone="err" title="Tes gardes n’ont pas pu être chargées." actions={<Button variant="out" size="sm" icon="retry" onClick={() => setAttempt((a) => a + 1)}>Réessayer</Button>} />
       : !state.sittings.length && !loose.length ? <EmptyState icon="homeDoor" title="Pas encore de garde" action={<Button as="a" href={gardeHref()} variant="out" size="sm">Trouver un gardien</Button>}>

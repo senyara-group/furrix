@@ -13,6 +13,8 @@ import { CancelView, PaymentView, ProblemView, SittingView } from './Sitting';
 import { SittingChat } from './Chat';
 import { MySittings, SitterProfileForm } from './Account';
 import type { MySitting, SitterResult } from './types';
+import { SittingPlanning } from './Planning';
+import { isDay } from '../professionals/appointments/types';
 import './garde.css';
 
 function useGardeParams(): GardeParams & { vue: GardeView } {
@@ -26,7 +28,13 @@ function useGardeParams(): GardeParams & { vue: GardeView } {
   const raw = params.get('vue') ?? '';
   const gardien = params.get('gardien') ?? undefined, demande = params.get('demande') ?? undefined, proprio = params.get('proprio') ?? undefined;
   const vue: GardeView = (views as readonly string[]).includes(raw) ? raw as GardeView : demande ? 'suivi' : gardien ? 'fiche' : 'recherche';
-  return { vue, gardien, demande, proprio, ...(params.get('depuis') === 'messages' ? { depuis: 'messages' as const } : {}) };
+  const depuis = params.get('depuis'), date = params.get('date');
+  return {
+    vue, gardien, demande, proprio,
+    ...(depuis === 'messages' || depuis === 'planning' ? { depuis } : {}),
+    ...(params.get('periode') === 'semaine' ? { periode: 'semaine' as const } : {}),
+    ...(isDay(date) ? { date } : {}),
+  };
 }
 const go = (p: GardeParams) => { window.location.hash = gardeHref(p); };
 /** Actualisation légère d'une demande : la réponse de l'autre personne s'affiche sans recharger la page. */
@@ -62,7 +70,7 @@ function SitterSpace({ client, pets, sitterId, vue, cached, criteria }: {
     onWrite={() => go({ vue: 'conversation', gardien: sitterId, proprio: undefined })} />;
 }
 
-function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; vue: GardeView }) {
+function SittingSpace({ client, id, vue, planning }: { client: FurrixClient; id: string; vue: GardeView; planning?: Pick<GardeParams, 'periode' | 'date'> }) {
   const [sitting, setSitting] = useState<MySitting | null | undefined>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -75,8 +83,11 @@ function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; v
     return () => { current = false; window.clearInterval(timer); };
   }, [client, id, attempt]);
   const titles: Partial<Record<GardeView, string>> = { suivi: 'Ma garde', paiement: 'Paiement', annuler: 'Annuler', probleme: 'Signaler' };
-  const back = useCallback(() => go(vue === 'suivi' ? { vue: 'mes-gardes' } : { vue: 'suivi', demande: id }), [vue, id]);
-  usePhoneBar(useMemo(() => sitting ? { title: titles[vue] ?? 'Ma garde', back: { label: vue === 'suivi' ? 'Mes gardes' : 'Retour à la garde', onClick: back } } : null,
+  // Ouvert depuis le planning : le retour y ramène, sur la même période.
+  const back = useCallback(() => go(vue !== 'suivi' ? { vue: 'suivi', demande: id } : planning ? { vue: 'planning', ...planning } : { vue: 'mes-gardes' }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [vue, id, planning?.periode, planning?.date]);
+  usePhoneBar(useMemo(() => sitting ? { title: titles[vue] ?? 'Ma garde', back: { label: vue !== 'suivi' ? 'Retour à la garde' : planning ? 'Planning' : 'Mes gardes', onClick: back } } : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sitting?.id, vue, back]));
   if (failed) return <Alert tone="err" title="Cette garde n’a pas pu être chargée." actions={<Button variant="out" size="sm" icon="retry" onClick={() => setAttempt((a) => a + 1)}>Réessayer</Button>} />;
@@ -99,15 +110,19 @@ export default function GardeArea({ client, ownerId, pets }: { client: FurrixCli
   const [resultsView, setResultsView] = useState<ResultsView>(freshView);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [params.vue, params.gardien, params.demande]);
   const fromMessages = params.vue === 'conversation' && params.depuis === 'messages';
-  const back = useCallback(() => { if (fromMessages) window.location.hash = '#/messages'; else go({}); }, [fromMessages]);
-  const listTitle = params.vue === 'mes-gardes' ? 'Mes gardes' : params.vue === 'profil' ? 'Profil de gardien' : params.vue === 'conversation' ? 'Conversation' : null;
-  usePhoneBar(useMemo(() => listTitle ? { title: listTitle, back: { label: fromMessages ? 'Messages' : 'Faire garder', onClick: back } } : null, [listTitle, back, fromMessages]));
+  const planning = params.vue === 'planning';
+  const back = useCallback(() => { if (fromMessages) window.location.hash = '#/messages'; else go(planning ? { vue: 'mes-gardes' } : {}); }, [fromMessages, planning]);
+  const listTitle = params.vue === 'mes-gardes' ? 'Mes gardes' : params.vue === 'profil' ? 'Profil de gardien' : params.vue === 'conversation' ? 'Conversation' : planning ? 'Planning' : null;
+  usePhoneBar(useMemo(() => listTitle ? { title: listTitle, back: { label: fromMessages ? 'Messages' : planning ? 'Mes gardes' : 'Faire garder', onClick: back } } : null, [listTitle, back, fromMessages, planning]));
 
   let content;
   if (params.vue === 'mes-gardes') content = <MySittings client={client} owner={ownerId} />;
   else if (params.vue === 'profil') content = <SitterProfileForm client={client} userId={ownerId} />;
+  else if (params.vue === 'planning') content = <SittingPlanning client={client} period={params.periode ?? 'jour'} date={params.date ?? null}
+    onPeriod={(periode, date) => go({ vue: 'planning', periode, date })} />;
   else if (params.vue === 'conversation' && params.gardien) content = <SittingChat key={`${params.proprio ?? ownerId}:${params.gardien}`} client={client} me={ownerId} owner={params.proprio ?? ownerId} sitter={params.gardien} fromMessages={params.depuis === 'messages'} />;
-  else if (params.demande) content = <SittingSpace key={params.demande} client={client} id={params.demande} vue={params.vue} />;
+  else if (params.demande) content = <SittingSpace key={params.demande} client={client} id={params.demande} vue={params.vue}
+    planning={params.depuis === 'planning' ? { periode: params.periode, date: params.date } : undefined} />;
   else if (params.gardien) content = <SitterSpace key={params.gardien} client={client} pets={pets} sitterId={params.gardien} vue={params.vue} cached={opened} criteria={criteria} />;
   else content = <SearchView client={client} owner={ownerId} pets={pets} criteria={criteria} setCriteria={setCriteria}
     view={resultsView} setView={setResultsView}
