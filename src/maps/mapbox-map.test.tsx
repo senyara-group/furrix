@@ -226,7 +226,7 @@ describe('carte Mapbox de Garde', () => {
     expect(document.querySelector('[data-id="s1"]')?.getAttribute('aria-current')).toBe('true');
     fireEvent.click(within(region).getByRole('button', { name: 'Résultat suivant' }));
     fireEvent.click(within(region).getByRole('button', { name: /Voir la fiche/ }));
-    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ sitter_id: 's2' }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ sitter_id: 's2' }), expect.any(String));
     expect(screen.getByText(/placé dans son secteur \(≈ 5 km\)/)).toBeTruthy();
   });
 });

@@ -49,6 +49,7 @@ import {
 import ProfessionalProfile from "./ProfessionalProfile";
 import { ProfessionalCard } from "./ProfessionalCard";
 import { HelpLink } from "../app/tools/HelpLink";
+import { rememberPlace, showRow, useResultsPlace } from "../app/resultsPlace";
 import { DirectionsLink, ShareLinks } from "../app/tools/DeviceActions";
 import { furrixLink } from "../platform/deviceActions";
 import AppointmentsArea from './appointments/AppointmentsArea';
@@ -256,6 +257,16 @@ function Directory({
       current = false;
     };
   }, [client, search, attempt]);
+  // Retour d'une fiche : même recherche et activité encore présente → remise sous les yeux, sinon signalée.
+  const signature = JSON.stringify([search.position, search.radius, search.category]);
+  const place = useResultsPlace({
+    owner, list: "services", signature, ready: status === "ready", ids: results.map((p) => p.professional_id),
+    onRestore: (id) => {
+      onDisplay((d) => ({ ...d, selected: id }));
+      if (!isPhone || display.mode === "liste") showRow(rows.current, id);
+    },
+  });
+  const open = (id: string) => rememberPlace(owner, "services", signature, id);
   // Un repère sélectionné qui n'est plus dans les résultats (nouvelle recherche) est oublié.
   useEffect(() => {
     if (status === "ready" && display.selected && !results.some((p) => p.professional_id === display.selected))
@@ -456,6 +467,7 @@ function Directory({
                       ?.scrollIntoView?.({ block: "nearest" });
                 }}
                 onOpen={(id) => {
+                  open(id);
                   window.location.hash = professionalHref(id);
                 }}
                 emptyText={`Aucune activité à moins de ${search.radius} km.`}
@@ -467,6 +479,11 @@ function Directory({
                 <Loading label="Recherche des professionnels…" />
               ) : status === "error" ? null : results.length ? (
                 <div ref={rows}>
+                  {place.lost && (
+                    <Note>
+                      L’activité que tu consultais n’apparaît plus dans ces résultats : elle a pu être mise en pause ou retirée.
+                    </Note>
+                  )}
                   <ResultList>
                     {results.map((p) => (
                       <li key={p.professional_id}>
@@ -474,6 +491,7 @@ function Directory({
                           as="a"
                           href={professionalHref(p.professional_id)}
                           data-id={p.professional_id}
+                          onClick={() => open(p.professional_id)}
                           aria-current={display.selected === p.professional_id ? "true" : undefined}
                           className={display.selected === p.professional_id ? "app-pro-row app-pro-row--hot" : "app-pro-row"}
                           onMouseEnter={() => onDisplay((d) => ({ ...d, selected: p.professional_id }))}
