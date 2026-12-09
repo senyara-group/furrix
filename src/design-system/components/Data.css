@@ -98,10 +98,13 @@
 }
 .fx-facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Trois colonnes au plus ; moins quand le texte est agrandi (6,5 em suit la taille du texte). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(6.5em, (100% - 2 * var(--fx-space-2)) / 3)), 1fr));
   gap: var(--fx-space-2);
 }
 .fx-fact {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: var(--fx-space-3);
   border-radius: var(--fx-radius-xl);
   background: var(--fx-color-surface-sand);
@@ -176,6 +179,7 @@
 @media (min-width: 900px) {
   .fx-facts {
     gap: var(--fx-space-3);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(6.5em, (100% - 2 * var(--fx-space-3)) / 3)), 1fr));
   }
   .fx-fact {
     padding: 14px var(--fx-space-4);
