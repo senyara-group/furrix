@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 // Fuseau fixé avant tout import (les formateurs Intl le lisent à leur création) : Paris, avec changement d'heure.
-vi.hoisted(() => { process.env.TZ = "Europe/Paris"; });
+vi.hoisted(() => { (globalThis as unknown as { process: { env: Record<string, string> } }).process.env.TZ = "Europe/Paris"; });
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeSupabase } from "../../test/fakeSupabase";

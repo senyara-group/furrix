@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react';
 import { Button, Chip, Composer, FurrixScope, Loading, Segmented, SendButton, SwipeActions, SwipeDeck, type SwipeDeckHandle } from './index';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 // Sans animation : la carte sort dès la confirmation.
-const reduceMotion = () => vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ matches: q.includes('reduce'), media: q, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() }) as unknown as MediaQueryList);
+// jsdom n'a pas matchMedia : on le fournit pour le test (vitest 5 refuse d'espionner une propriété absente).
+const reduceMotion = () => vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: q.includes('reduce'), media: q, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() }) as unknown as MediaQueryList));
 
 describe('socle du design system', () => {
   it('annonce un bouton en cours, ignore ses clics et lui laisse le focus', () => {
