@@ -117,3 +117,28 @@ Les 4 corrections :
 - Comptes réels sur DEV.
 - iPhone.
 - En-têtes `vercel.json` à vérifier sur un aperçu Vercel.
+
+## Suites données le 9 décembre 2026
+
+| Point | Suite | Où |
+|---|---|---|
+| Sécurité et performance de la base (points 1, 2, 4 et 6) | Fait et appliqué sur DEV | `supabase/migrations/20261209123859_audit_securite_performance.sql` |
+| Protection contre les mots de passe compromis (point 3) | À activer dans le tableau de bord Supabase (Auth) | — |
+| Anciennes tables inutilisées (point 5) | Gardées pour le moment | — |
+| Fonctions serveur non appelées | Gardées : elles seront appelées plus tard | — |
+| Doublons restants (`useAlive`, formats d'heure, date du jour, case à cocher) | Regroupés | `chore/doublons-restants`, qui contient toutes les branches en attente : à fusionner en dernier |
+| Outils de développement | vite 8, vitest 5, plugin React 6 | `chore/outils-vite-8` |
+| Cartes de code source publiées | Désactivées (`build.sourcemap: false`) | `chore/outils-vite-8` |
+
+**Résultats sur DEV après la migration :**
+- `handle_new_user` n'est plus appelable par l'API ;
+- plus aucune règle d'accès lente ;
+- les 12 index sont créés.
+
+Les seules alertes de performance restantes portent sur des index jamais utilisés, ce qui est normal sur DEV avec peu de trafic.
+
+**Dépendances :** 1 alerte npm sur 10 reste. Elle concerne `tar`, que seule la ligne de commande Capacitor utilise, et ne se corrige qu'en passant à Capacitor CLI 9.
+
+**Vérifications :**
+- Tout fusionné : 966 tests réussis, types et compilation OK.
+- 274 tests SQL réussis.
