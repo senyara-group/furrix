@@ -14,6 +14,7 @@ import { usePetPhotoUrl } from '../meetings/usePetPhotoUrl';
 import { capacityLabel, dayLong, kindLabel, nameOf, outdoorLabel, phaseOf, SERVICES, serviceLabel, shortPeriod, speciesPlural, statusOf, unitLabel, WEEKDAYS } from './format';
 import { chatHref, gardeHref } from './links';
 import { PayoutOnboarding } from './PayoutOnboarding';
+import { SitterFiche } from './Sitter';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import { HelpLink } from '../app/tools/HelpLink';
@@ -111,6 +112,23 @@ function AvailabilityFields({ form, set, error }: { form: Form; set: (next: Part
   </Stack>;
 }
 const cents = (v: string) => euroCents(v) ?? Number.NaN;
+
+/** Parties du profil modifiées depuis la dernière version enregistrée (celle que voient les propriétaires). */
+export function changedParts(now: Form, saved: Form | null): string[] {
+  if (!saved) return [];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const parts: [string, boolean][] = [
+    ['statut', now.kind !== saved.kind],
+    ['présentation', now.bio.trim() !== saved.bio.trim()],
+    ['commune', now.city.trim() !== saved.city.trim() || !same(now.place, saved.place)],
+    ['animaux accueillis', !same([...now.species].sort(), [...saved.species].sort()) || now.maxWeight !== saved.maxWeight],
+    ['extérieur', now.outdoor !== saved.outdoor],
+    ['formules et tarifs', !same(now.prices, saved.prices)],
+    ['disponibilités', !same(now.weekdays, saved.weekdays) || now.capacity !== saved.capacity || !same(now.absences, saved.absences)],
+    ['visibilité', now.active !== saved.active],
+  ];
+  return parts.filter(([, changed]) => changed).map(([label]) => label);
+}
 const euros = (c: number) => (c / 100).toFixed(c % 100 ? 2 : 0).replace('.', ',');
 
 /** Proposer des gardes : présentation, zone, animaux accueillis, formules et tarifs. Informations déclarées, non vérifiées. */
@@ -134,6 +152,10 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMessage, setPhotoMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [removing, setRemoving] = useState(false);
+  /** Dernière version enregistrée (ce que voient les propriétaires) et aperçu de la saisie en cours. */
+  const [published, setPublished] = useState<Form | null>(null);
+  const [preview, setPreview] = useState(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const photoUrl = usePetPhotoUrl(client, photo);
   useLeaveGuard(unsaved);
   useEffect(() => {
@@ -142,14 +164,15 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
       if (!current) return;
       setExists(!!data);
       setPhoto(data?.profile.photo ?? null);
-      setForm(data ? {
+      const loaded: Form = data ? {
         kind: data.profile.kind, bio: data.profile.bio, city: data.profile.city, species: data.profile.species, outdoor: data.profile.outdoor, active: data.profile.active,
         place: { latitude: data.profile.latitude, longitude: data.profile.longitude, label: data.profile.city }, maxWeight: data.profile.max_weight_kg ? String(data.profile.max_weight_kg) : '',
         prices: Object.fromEntries(data.services.map((s) => [s.service, euros(s.price_cents)])),
         weekdays: data.profile.weekdays?.length ? data.profile.weekdays : [...WEEKDAYS], capacity: String(data.profile.capacity ?? 1),
         absences: data.absences.filter((a) => a.ends_on >= today()),
       } : { kind: 'particulier', bio: '', city: '', place: null, species: ['chien'], maxWeight: '', outdoor: 'sans_jardin', prices: { chez_gardien: '' }, active: true,
-        weekdays: [...WEEKDAYS], capacity: '1', absences: [] });
+        weekdays: [...WEEKDAYS], capacity: '1', absences: [] };
+      setForm(loaded); setPublished(data ? loaded : null);
     }).catch(() => { if (current) setLoadError(true); });
     return () => { current = false; };
   }, [client, userId, loadAttempt]);
@@ -227,10 +250,31 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
       await saveSitterOffer(client, { kind: form.kind, bio: form.bio, city: form.city, latitude: form.place!.latitude, longitude: form.place!.longitude,
         species: form.species, max_weight_kg: weight, outdoor: form.outdoor, services, active: form.active },
         { weekdays: form.weekdays, capacity, absences: form.absences.filter((a) => a.ends_on >= today()) });
-      setExists(true); setResult('saved'); setUnsaved(false);
+      setExists(true); setResult('saved'); setUnsaved(false); setPublished(form);
     } catch { setResult('failed'); } finally { setBusy(false); }
   };
   const error = (text?: string) => text ? <p className="fx-field__error" role="alert"><Icon name="warning" size={16} />{text}</p> : null;
+  if (preview) {
+    const changes = changedParts(form, published);
+    const services = SERVICES.flatMap((s) => {
+      const v = form.prices[s]; if (v === undefined) return [];
+      const c = euroCents(v);
+      return c !== null && c >= 100 && c <= 100000 ? [{ service: s, price_cents: c }] : [];
+    });
+    const back = () => { setPreview(false); requestAnimationFrame(() => previewButton.current?.focus()); };
+    return <SitterFiche client={client} onBack={back} service={services[0]?.service ?? 'chez_gardien'}
+      sitter={{ sitter_id: userId, name: null, kind: form.kind, city: form.city.trim() || 'Commune à indiquer', bio: form.bio.trim() || 'Présentation à rédiger.',
+        distance_km: null, species: form.species, max_weight_kg: form.maxWeight.trim() ? Number(form.maxWeight) : null, outdoor: form.outdoor,
+        services, price_cents: null, busy: false, weekdays: form.weekdays, capacity: Number(form.capacity) || 1, photo }}
+      preview={{ banner: <Alert tone="info" title="Aperçu non enregistré">
+        {!exists ? 'Ton profil n’est pas encore publié : les propriétaires ne le voient pas. '
+          : changes.length ? `Modifications en cours, pas encore visibles : ${changes.join(', ')}. Les propriétaires voient ta version enregistrée tant que tu n’as pas enregistré. `
+          : 'Aucune modification en cours : c’est la version que voient les propriétaires. '}
+        {exists && !form.active ? 'Ton profil est en pause : il n’apparaît pas dans la recherche. ' : ''}
+        {SERVICES.some((s) => form.prices[s] !== undefined) && services.length < SERVICES.filter((s) => form.prices[s] !== undefined).length ? 'Un tarif à corriger n’est pas montré. ' : ''}
+        Ton prénom s’affichera comme titre. Tes périodes d’absence restent privées : tu n’apparais simplement pas à ces dates.
+      </Alert> }} />;
+  }
   return <section aria-label="Mon profil de gardien">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title={exists ? 'Mon profil de gardien' : 'Proposer des gardes'}
       status={exists ? <StatusBadge status={form.active ? 'ok' : 'stop'}>{form.active ? 'Visible' : 'En pause'}</StatusBadge> : undefined}
@@ -243,7 +287,8 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
         <Text variant="body-sm">Assurance et déclaration d’activité : ces conditions seront précisées avant l’ouverture des paiements.</Text>
         <HelpLink topic="garde">Aide : proposer une garde, étape par étape</HelpLink>
       </Stack></Card>}
-      actions={<ActionBar><Button icon="check" loading={busy} onClick={() => { void save(); }}>{exists ? 'Enregistrer' : 'Publier mon profil'}</Button></ActionBar>}>
+      actions={<ActionBar><Button icon="check" loading={busy} onClick={() => { void save(); }}>{exists ? 'Enregistrer' : 'Publier mon profil'}</Button>
+        <Button ref={previewButton} variant="out" disabled={busy} onClick={() => setPreview(true)}>Voir l’aperçu de ma fiche</Button></ActionBar>}>
       {result === 'saved' ? <Alert tone="ok" title={form.active ? 'Profil enregistré' : 'Profil en pause'}>{form.active ? 'Les propriétaires proches peuvent te trouver dans la recherche.' : 'Tu n’apparais plus dans la recherche. Tes gardes en cours ne changent pas.'}</Alert> : null}
       {result === 'failed' ? <Alert tone="err" title="Ton profil n’a pas été enregistré">Vérifie les informations et réessaie.</Alert> : null}
       {exists ? <Stack gap={2}><Text variant="label" as="p">Visibilité</Text>

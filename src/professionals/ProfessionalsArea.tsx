@@ -43,12 +43,11 @@ import { cityLabel } from "../places/cities";
 import {
   categories,
   professionalHref,
-  safeWebsite,
-  servicePrice,
   type Category,
   type Professional,
 } from "./types";
 import ProfessionalProfile from "./ProfessionalProfile";
+import { ProfessionalCard } from "./ProfessionalCard";
 import { HelpLink } from "../app/tools/HelpLink";
 import { DirectionsLink, ShareLinks } from "../app/tools/DeviceActions";
 import { furrixLink } from "../platform/deviceActions";
@@ -65,11 +64,6 @@ type Search = {
 };
 /** Affichage des résultats, gardé au retour d'une fiche : liste ou carte (téléphone) et repère sélectionné. */
 type Display = { mode: "liste" | "carte"; selected: string | null };
-const speciesLabel: Record<string, string> = {
-  chien: "Chiens",
-  chat: "Chats",
-  autre: "Autres animaux",
-};
 /** Fiche déclarée, sans badge vérifié ni faux créneau ; contact à l’initiative de la personne. */
 function ProfessionalDetail({
   client,
@@ -155,7 +149,6 @@ function ProfessionalDetail({
         </EmptyState>
       </>
     );
-  const site = profile.website ? safeWebsite(profile.website) : null;
   return (
     <>
       <PageHeader
@@ -171,88 +164,15 @@ function ProfessionalDetail({
         showTitleOnPhone
       />
       <Stack gap={5}>
-        <Note>
-          Activité déclarée par son titulaire. Les qualifications n’ont pas été
-          vérifiées par Furrix.
-        </Note>
-        <div className="app-pro-detail">
-          <Card>
-            <Stack gap={3}>
-              <h2>Présentation</h2>
-              <p className="app-pro-text">{profile.bio}</p>
-              <p>
-                {profile.species.map((s) => speciesLabel[s] ?? s).join(" · ")}
-              </p>
-              {profile.hours && (
-                <>
-                  <h3>Horaires</h3>
-                  <p className="app-pro-text">{profile.hours}</p>
-                </>
-              )}
-              {profile.accessibility && (
-                <>
-                  <h3>Accès et accueil</h3>
-                  <p className="app-pro-text">{profile.accessibility}</p>
-                </>
-              )}
-            </Stack>
-          </Card>
-          <Card>
-            <Stack gap={3}>
-              <h2>Prestations</h2>
-              {profile.services.map((s, i) => (
-                <div className="app-pro-price" key={i}>
-                  <span>{s.name}</span>
-                  <strong>{servicePrice(s)}</strong>
-                </div>
-              ))}
-              <Note>
-                Tarifs indicatifs déclarés par l’établissement. Confirme la
-                prestation et son montant directement avec lui.
-              </Note>
-            </Stack>
-          </Card>
-        </div>
-        <Card>
-          <Stack gap={3}>
-            <h2>Contacter l’établissement</h2>
-            <p>
-              Tu peux aussi contacter directement l’établissement. Un appel ou
-              l’ouverture de son site ne réserve aucun rendez-vous dans Furrix.
-            </p>
-            <div className="app-pro-actions">
-              {profile.phone && (
-                <Button
-                  as="a"
-                  variant="out"
-                  href={"tel:" + profile.phone.replace(/[^+0-9]/g, "")}
-                >
-                  Appeler {profile.phone}
-                </Button>
-              )}
-              {site && (
-                <Button
-                  as="a"
-                  variant="out"
-                  href={site}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Ouvrir son site
-                </Button>
-              )}
-            </div>
-            {!profile.phone && !site && (
-              <Note>
-                Aucune coordonnée professionnelle n’a encore été renseignée.
-              </Note>
-            )}
+        <ProfessionalCard
+          profile={profile}
+          directions={
             <DirectionsLink
               city={profile.city}
               detail="l’adresse exacte n’est pas publiée sur Furrix. Confirme-la avec l’établissement avant de partir."
             />
-          </Stack>
-        </Card>
+          }
+        />
         <Card>
           <Stack gap={3}>
             <h2>Partager cette fiche</h2>
