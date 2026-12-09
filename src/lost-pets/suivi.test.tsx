@@ -240,22 +240,57 @@ it("copie le lien ou propose une copie manuelle sans annoncer un faux succès", 
     window.history.replaceState(null, "", "/" + lostHref("list", id));
     mount();
     fireEvent.click(
-      await screen.findByRole("button", { name: "Copier le lien de l’alerte" }),
+      await screen.findByRole("button", { name: "Copier le lien" }),
     );
     await screen.findByText(
       "Copie le lien ci-dessous pour partager cette alerte.",
     );
-    expect(screen.queryByText("Le lien de l’alerte est copié.")).toBeNull();
+    expect(screen.queryByText("Lien copié.")).toBeNull();
     expect(
       (screen.getByLabelText("Lien de l’alerte") as HTMLInputElement).value,
     ).toBe(lostShareUrl(id));
     fireEvent.click(
-      screen.getByRole("button", { name: "Copier le lien de l’alerte" }),
+      screen.getByRole("button", { name: "Copier le lien" }),
     );
-    await screen.findByText("Le lien de l’alerte est copié.");
+    await screen.findByText("Lien copié.");
     expect(write).toHaveBeenLastCalledWith(lostShareUrl(id));
   } finally {
     if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor);
     else Reflect.deleteProperty(navigator, "clipboard");
   }
+});
+
+it("partager une alerte active n’envoie que son nom et son lien ; annuler ne change rien", async () => {
+  const share = vi.fn().mockRejectedValueOnce(new DOMException("annulé", "AbortError")).mockResolvedValueOnce(undefined);
+  Object.defineProperty(navigator, "share", { configurable: true, value: share });
+  const update = vi.spyOn(api, "updateLost");
+  try {
+    window.history.replaceState(null, "", "/" + lostHref("list", id));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Partager" }));
+    expect(await screen.findByText("Partage annulé : rien n’a été envoyé.")).toBeTruthy();
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Partager" }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    const sent = JSON.stringify(share.mock.calls[1]![0]);
+    expect(share.mock.calls[1]![0]).toEqual({ title: `Animal recherché sur Furrix : ${alert.display_name}`, url: lostShareUrl(id) });
+    for (const secret of [String(alert.latitude), String(alert.longitude), alert.city, alert.instructions ?? "§"]) expect(sent).not.toContain(secret);
+    expect(screen.queryByText(/envoyé à|Alerte envoyée/)).toBeNull();
+  } finally {
+    Reflect.deleteProperty(navigator, "share");
+  }
+});
+
+it.each([
+  ["found", /Luna est indiqué comme retrouvé/],
+  ["closed", /^Alerte clôturée$/],
+] as const)("une alerte %s affiche son état réel et ne se partage plus", async (status, text) => {
+  vi.spyOn(api, "listLost").mockResolvedValue([{ ...alert, status }]);
+  vi.spyOn(api, "listOwnLost").mockResolvedValue([{ ...alert, status }]);
+  window.history.replaceState(null, "", "/" + lostHref("list", id));
+  mount();
+  expect(await screen.findByText(text)).toBeTruthy();
+  expect(screen.getByText(/Cette alerte n’est plus à partager/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Copier le lien" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Partager" })).toBeNull();
 });

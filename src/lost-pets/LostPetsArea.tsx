@@ -8,6 +8,7 @@ import {
   halfHours,
   Input,
   Loading,
+  Note,
   StatusBadge,
   Textarea,
   Select,
@@ -22,6 +23,7 @@ import { decimalInput } from "../validation/numbers";
 import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
 import { AlertPreview } from "./AlertPreview";
 import { toDataError } from "../services/errors";
+import "./alertState.css";
 import * as api from "./service";
 import type {
   LocalNotification,
@@ -31,6 +33,7 @@ import type {
   LostSighting,
 } from "./types";
 import { lostHref, lostShareUrl, readLostRoute, type LostTab } from "./links";
+import { ShareLinks } from "../app/tools/DeviceActions";
 import "./lost-pets.css";
 /** Libellés des champs de la déclaration, repris dans le résumé des erreurs. */
 const lostLabels: Record<api.LostField, string> = {
@@ -623,11 +626,15 @@ function AlertDetail({
   alert,
   close,
   refreshed,
+  changed,
 }: {
   client: FurrixClient;
   alert: LostAlert;
   close: () => void;
-  refreshed: () => void;
+  /** Relecture ; `changed` : l'état enregistré a changé (retrouvé, clôturé) et doit être annoncé. */
+  refreshed: (changed?: boolean) => void;
+  /** L'alerte vient de changer d'état dans cette session : le bandeau d'état reçoit le focus. */
+  changed?: boolean;
 }) {
   const [description, setDescription] = useState(alert.description),
     [instructions, setInstructions] = useState(alert.instructions || "");
@@ -635,15 +642,70 @@ function AlertDetail({
     [city, setCity] = useState(alert.city),
     [message, setMessage] = useState(""),
     [reason, setReason] = useState("");
-  const [linkNotice, setLinkNotice] = useState("");
   const [observations, setObservations] = useState<LostSighting[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [pendingStatus, setPendingStatus] = useState<"found" | "closed">(),
     [busy, setBusy] = useState(false);
+  /** Changement d'état envoyé sans réponse : ni succès ni échec annoncé, vérification proposée. */
+  const [unsure, setUnsure] = useState<"found" | "closed">();
   const alive = useAlive(),
     running = useRef(false),
-    sighting = useRef(crypto.randomUUID());
+    sighting = useRef(crypto.randomUUID()),
+    banner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (changed) banner.current?.focus();
+  }, [changed]);
+  /** Un refus du serveur est certain (droits, alerte déjà close) ; une réponse perdue ne l'est pas. */
+  const certain = (e: unknown) => {
+    const raw = (e as { cause?: { code?: string } } | null)?.cause;
+    return toDataError(e).code === "forbidden" || raw?.code === "22023";
+  };
+  const changeStatus = async (status: "found" | "closed") => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setUnsure(undefined);
+    try {
+      await api.updateLost(client, alert.id, alert.description, alert.instructions || "", status);
+      if (alive.current) {
+        setPendingStatus(undefined);
+        refreshed(true);
+      }
+    } catch (e) {
+      if (!alive.current) return;
+      if (certain(e)) setError(`${toDataError(e).message} Ton alerte n’a pas changé d’état.`);
+      else setUnsure(status);
+    } finally {
+      running.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
+  /** Relit l'état réellement enregistré, sans renvoyer la modification. */
+  const verify = async () => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const [row] = await api.listLost(client, "", undefined, alert.id);
+      if (!alive.current) return;
+      if (row && row.status !== alert.status) refreshed(true);
+      else if (!row) setError("L’alerte n’a pas pu être relue. Ouvre « Mes alertes » pour vérifier son état.");
+      else {
+        setUnsure(undefined);
+        setPendingStatus(undefined);
+        setNotice("Vérification faite : ton alerte est toujours active, rien n’a changé. Tu peux confirmer à nouveau.");
+      }
+    } catch {
+      if (alive.current) setError("La vérification n’a pas abouti. Réessaie dans un instant.");
+    } finally {
+      running.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
   useEffect(() => {
     let active = true;
     void api
@@ -658,17 +720,6 @@ function AlertDetail({
       active = false;
     };
   }, [client, alert.id]);
-  const copyLink = async () => {
-    setLinkNotice("");
-    try {
-      if (!navigator.clipboard?.writeText) throw Error("Copie indisponible");
-      await navigator.clipboard.writeText(lostShareUrl(alert.id));
-      if (alive.current) setLinkNotice("Le lien de l’alerte est copié.");
-    } catch {
-      if (alive.current)
-        setLinkNotice("Copie le lien ci-dessous pour partager cette alerte.");
-    }
-  };
   const execute = async (
     operation: () => Promise<void>,
     text: string,
@@ -705,6 +756,21 @@ function AlertDetail({
             ? "Retrouvé"
             : "Clôturé"}
       </StatusBadge>
+      {alert.status !== "lost" && (
+        <div ref={banner} tabIndex={-1} className="app-lost-state">
+          {alert.status === "found" ? (
+            <Alert tone="ok" title={alert.is_mine ? `${alert.display_name} est indiqué comme retrouvé` : `Bonne nouvelle : ${alert.display_name} a été retrouvé`}>
+              {alert.is_mine
+                ? "C’est enregistré. Les personnes prévenues reçoivent une notification de retour ; les nouvelles observations sont fermées."
+                : "Cette alerte est close : il n’y a plus d’observation à transmettre."}
+            </Alert>
+          ) : (
+            <Alert tone="info" title="Alerte clôturée">
+              C’est enregistré. Elle n’est plus visible des autres membres et ne reçoit plus d’observation.
+            </Alert>
+          )}
+        </div>
+      )}
       <LostPortrait client={client} alert={alert} />
       <p>
         {alert.species} · {alert.city} · Dernière observation :{" "}
@@ -721,30 +787,28 @@ function AlertDetail({
       >
         Voir la zone approximative sur OpenStreetMap (site externe)
       </a>
-      <div className="app-lost-share">
-        <Button
-          variant="out"
-          onClick={() => {
-            void copyLink();
-          }}
-        >
-          Copier le lien de l’alerte
-        </Button>
-        <p>Le lien est accessible aux personnes autorisées à la bêta Furrix.</p>
-        {linkNotice && (
-          <>
-            <p role="status">{linkNotice}</p>
-            <Field label="Lien de l’alerte">
-              <Input
-                readOnly
-                value={lostShareUrl(alert.id)}
-                onFocus={(event) => event.target.select()}
-              />
-            </Field>
-          </>
-        )}
-      </div>
+      {alert.status === "lost" ? (
+        <div className="app-lost-share">
+          <h3>Faire circuler l’alerte</h3>
+          {/* Seuls le nom affiché et le lien partent : ni adresse, ni position, ni consignes ou numéro. */}
+          <ShareLinks
+            title={`Animal recherché sur Furrix : ${alert.display_name}`}
+            url={lostShareUrl(alert.id)}
+            label="Lien de l’alerte"
+            what="cette alerte"
+          />
+          <p className="fx-hint">
+            La personne qui ouvre le lien doit être connectée et autorisée à la bêta : l’alerte n’est pas publique.
+            Le lien ne contient ni adresse, ni position, ni numéro.
+          </p>
+        </div>
+      ) : (
+        <Note>
+          Cette alerte n’est plus à partager : son lien montre désormais qu’elle est close.
+        </Note>
+      )}
       {alert.is_mine ? (
+        alert.status === "lost" && (
         <>
           <h3>Gérer mon alerte</h3>
           <Field label="Description">
@@ -802,6 +866,7 @@ function AlertDetail({
             )}
           </div>
         </>
+        )
       ) : (
         alert.status === "lost" && (
           <form
@@ -865,7 +930,22 @@ function AlertDetail({
           </form>
         )
       )}
-      {pendingStatus && (
+      {unsure && (
+        <Alert
+          tone="warn"
+          title="Enregistrement non confirmé"
+          actions={
+            <Button variant="out" icon="retry" loading={busy} onClick={() => { void verify(); }}>
+              Vérifier l’état de l’alerte
+            </Button>
+          }
+        >
+          {unsure === "found"
+            ? "La réponse n’est pas arrivée : ton alerte est peut-être déjà indiquée comme retrouvée, ou pas encore. Vérifie son état avant de recommencer."
+            : "La réponse n’est pas arrivée : ton alerte est peut-être déjà clôturée, ou pas encore. Vérifie son état avant de recommencer."}
+        </Alert>
+      )}
+      {pendingStatus && !unsure && (
         <Alert
           tone="warn"
           title={
@@ -878,23 +958,7 @@ function AlertDetail({
               <Button
                 loading={busy}
                 onClick={() => {
-                  const status = pendingStatus;
-                  void execute(
-                    async () => {
-                      await api.updateLost(
-                        client,
-                        alert.id,
-                        description,
-                        instructions,
-                        status,
-                      );
-                      if (alive.current) setPendingStatus(undefined);
-                    },
-                    status === "found"
-                      ? "Alerte marquée retrouvée."
-                      : "Alerte clôturée.",
-                    true,
-                  );
+                  void changeStatus(pendingStatus);
                 }}
               >
                 Confirmer
@@ -989,6 +1053,8 @@ export default function LostPetsArea({
   const [unreadOnly, setUnreadOnly] = useState(false),
     [reading, setReading] = useState<string>();
   const [detailAttempt, setDetailAttempt] = useState(0);
+  /** Alerte dont l'état vient de changer ici : son bandeau d'état reçoit le focus après relecture. */
+  const [statusChanged, setStatusChanged] = useState("");
   const [detailState, setDetailState] = useState<{
     key: string;
     status: "loading" | "ready" | "error" | "missing";
@@ -1015,6 +1081,7 @@ export default function LostPetsArea({
   ]);
   const detailKey = JSON.stringify([owner, route.alertId, detailAttempt]);
   const navigate = (tab: LostTab, id?: string) => {
+    setStatusChanged("");
     const hash = lostHref(tab, id);
     setRoute(readLostRoute(hash));
     if (window.location.hash !== hash) window.location.hash = hash;
@@ -1217,7 +1284,9 @@ export default function LostPetsArea({
             client={client}
             alert={currentDetail.data}
             close={() => navigate(route.tab)}
-            refreshed={() => {
+            changed={statusChanged === currentDetail.data.id}
+            refreshed={(changed) => {
+              if (changed) setStatusChanged(currentDetail.data!.id);
               setDetailAttempt((v) => v + 1);
               setAttempt((v) => v + 1);
             }}
@@ -1227,7 +1296,7 @@ export default function LostPetsArea({
             tone={currentDetail.status === "missing" ? "info" : "err"}
             title={
               currentDetail.status === "missing"
-                ? "Cette alerte a été retirée ou n’est plus disponible."
+                ? "Cette alerte n’est plus active : elle a été clôturée par la personne qui l’avait publiée, ou retirée."
                 : "Cette alerte n’a pas pu être chargée."
             }
             actions={
