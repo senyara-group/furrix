@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Button, DateField, Field, Icon, IconButton, StatusBadge, Text } from '../design-system';
+import { Button, DateField, dayKey, Field, Icon, IconButton, StatusBadge, Text } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
 import { dayLong, dayShort, nameOf } from './format';
 import { listMySittings } from './service';
 import type { MySitting, SitterAbsence } from './types';
 import './AbsenceCalendar.css';
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Jour local AAAA-MM-JJ : même clé que les champs de date du design system. */
+const keyOf = dayKey;
 const todayKey = () => keyOf(new Date());
 const addDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return keyOf(d); };
 /** 1 = lundi … 7 = dimanche, comme la base. */
