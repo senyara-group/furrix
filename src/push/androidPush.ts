@@ -6,6 +6,7 @@ import { lostHref } from "../lost-pets/links";
 import { listNotifications as listAppNotifications, readNotification as readAppNotification } from '../notifications/service';
 import { notificationHref } from '../notifications/types';
 import { AppError } from '../services/errors';
+import { UUID as uuid } from '../validation/ids';
 export type PushPhase =
   | "loading"
   | "off"
@@ -26,7 +27,6 @@ export async function clearAndroidPushAfterDeletion(): Promise<void> {
   ]);
 }
 const storageKey = "furrix.push.device";
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function pushTarget(data: unknown) {
   const app = (data as { app_notification_id?: unknown } | null)?.app_notification_id;
   if (typeof app === 'string' && uuid.test(app)) return { app };

@@ -2,6 +2,7 @@ import { messagesHref } from "../meetings/links";
 import { chatHref, gardeHref } from "../sitting/links";
 import { appointmentChatHref, appointmentHref } from "../professionals/appointments/types";
 import { lostHref } from "../lost-pets/links";
+import { UUID as uuid } from '../validation/ids';
 export const categories = {
   rencontres: "Rencontres",
   messages: "Messages",
@@ -24,7 +25,6 @@ export type Notification = {
   unread_total: number;
 };
 export type Preference = { category: Category; push_enabled: boolean };
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Aucun lien libre venu du réseau : seulement des destinations connues et des UUID validés. */
 export function notificationHref(
   n: Pick<Notification, "target_type" | "target_id" | "context_id"> & { kind?: string },

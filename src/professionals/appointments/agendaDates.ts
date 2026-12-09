@@ -4,9 +4,11 @@
 import type { AgendaPeriod, Appointment, Slot } from "./types";
 export type { AgendaPeriod };
 
+import { dayKey } from "../../design-system";
+
 const pad = (n: number) => String(n).padStart(2, "0");
-/** Clé du jour local d'une date. */
-export const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Clé du jour local d'une date (celle des champs de date du design system). */
+export const dayOf = dayKey;
 /** Minuit local du jour. */
 export const startOfDay = (day: string) => {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
