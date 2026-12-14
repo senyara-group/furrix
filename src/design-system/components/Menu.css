@@ -1,0 +1,68 @@
+/* Menu d'actions Furrix : menu sous le bouton sur ordinateur, feuille en bas d'écran sur téléphone. */
+.fx-menu { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.fx-menu > .fx-btn { min-width: 0; max-width: 100%; white-space: normal; text-align: center; }
+.fx-menu > .fx-btn svg { flex: none; }
+/* Dans une rangée de boutons, le bouton du menu prend sa part comme les autres. */
+.fx-btnrow > .fx-menu > .fx-btn { width: 100%; }
+.fx-menu--block { display: flex; width: 100%; }
+.fx-menu__list {
+  display: flex;
+  flex-direction: column;
+  padding: var(--fx-space-2);
+  background: var(--fx-color-surface-white);
+  z-index: var(--fx-z-modal);
+}
+.fx-menu__list--pop {
+  position: absolute;
+  top: calc(100% + var(--fx-space-2));
+  left: 0;
+  min-width: max(100%, 15rem);
+  border-radius: var(--fx-radius-lg);
+  box-shadow: var(--fx-shadow-toast), var(--fx-shadow-ring-strong);
+}
+.fx-menu__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--fx-z-modal);
+  background: rgba(22, 33, 58, .32);
+  animation: fx-menu-fade .16s ease-out;
+}
+.fx-menu__list--sheet {
+  position: fixed;
+  left: var(--fx-space-3);
+  right: var(--fx-space-3);
+  bottom: calc(var(--fx-space-3) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--fx-radius-lg);
+  box-shadow: var(--fx-shadow-toast);
+  animation: fx-menu-rise .2s ease-out;
+}
+.fx-menu__title {
+  margin: var(--fx-space-2) var(--fx-space-3) var(--fx-space-1);
+  font: var(--fx-type-body-sm);
+  color: var(--fx-color-ink-soft);
+  text-align: center;
+}
+.fx-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-3);
+  min-height: var(--fx-size-touch, 48px);
+  padding: 0 var(--fx-space-3);
+  border: 0;
+  border-radius: calc(var(--fx-radius-lg) - var(--fx-space-1));
+  background: transparent;
+  color: var(--fx-color-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-menu__item:hover:not(:disabled), .fx-menu__item:focus-visible { background: var(--fx-color-surface-stone, #f0eee8); outline: none; }
+.fx-menu__item:focus-visible { box-shadow: var(--fx-shadow-ring-hover); }
+.fx-menu__item:disabled { opacity: .5; cursor: default; }
+.fx-menu__item--danger { color: var(--fx-color-poppy-press); }
+.fx-menu__item--cancel { justify-content: center; margin-top: var(--fx-space-1); border-top: 1px solid var(--fx-color-line-strong); border-radius: 0 0 calc(var(--fx-radius-lg) - var(--fx-space-1)) calc(var(--fx-radius-lg) - var(--fx-space-1)); }
+.fx-menu__list--sheet .fx-menu__item { min-height: 56px; }
+@keyframes fx-menu-rise { from { transform: translateY(16px); opacity: 0; } }
+@keyframes fx-menu-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fx-menu__list--sheet, .fx-menu__backdrop { animation: none; } }

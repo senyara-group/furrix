@@ -88,3 +88,11 @@ export function DetailLayout({ children, aside, actions, className }: DetailLayo
 export function ActionBar({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cx('fx-actions', className)} {...rest} />;
 }
+
+/**
+ * Boutons côte à côte, aussi sur téléphone : chacun prend une part égale de la largeur et passe
+ * à la ligne seulement s'il n'a plus la place (libellé long, très petit écran).
+ */
+export function ButtonRow({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cx('fx-btnrow', className)} {...rest} />;
+}

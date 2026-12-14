@@ -10,6 +10,8 @@ import { cityLabel } from '../places/cities';
 import { decimalInput, digitsOnly, euroCents } from '../validation/numbers';
 import { listMySittings, listSittingThreads, mySitterProfile, PhotoUnconfirmed, removeSitterPhoto, saveSitterOffer, setSitterPhoto } from './service';
 import { WebPhotoPicker, type PhotoSend } from '../pets/WebPhotoPicker';
+import { NativePhotoActions } from '../pets/NativePhotoActions';
+import { Capacitor } from '@capacitor/core';
 import { usePetPhotoUrl } from '../meetings/usePetPhotoUrl';
 import { capacityLabel, dayLong, kindLabel, nameOf, outdoorLabel, phaseOf, SERVICES, serviceLabel, shortPeriod, speciesPlural, statusOf, unitLabel, WEEKDAYS } from './format';
 import { chatHref, gardeHref } from './links';
@@ -196,6 +198,10 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
     } catch { setPhotoMessage({ ok: false, text: 'La vérification n’a pas abouti. Réessaie dans un instant.' }); }
     finally { setPhotoBusy(false); }
   };
+  // « Retirer la photo » est rangé dans le même menu que l'ajout : un seul bouton pour la photo.
+  const removeItem = photo && !removing
+    ? [{ label: 'Retirer la photo', icon: 'trash' as const, danger: true, onSelect: () => { setRemoving(true); setPhotoMessage(null); } }]
+    : [];
   const remove = async () => {
     setPhotoBusy(true); setPhotoMessage(null);
     try { const result=await removeSitterPhoto(client, userId); setPhoto(null); setRemoving(false); setPhotoMessage({ ok: true, text: result.cleanupPending ? 'Photo retirée de ta fiche. Le nettoyage du fichier n’a pas pu être confirmé.' : 'Photo retirée : ta fiche affiche l’illustration par défaut.' }); }
@@ -259,11 +265,12 @@ export function SitterProfileForm({ client, userId }: { client: FurrixClient; us
           {exists ? <div className="gd-photoedit">
             {photoUrl ? <img className="gd-photo" src={photoUrl} alt="Ta photo de gardien" /> : <div className="gd-photo gd-photo--empty" role="img" aria-label="Pas encore de photo"><Icon name="paw" size={40} /></div>}
             {/* Même parcours que les photos d'animaux : préparation locale, aperçu, puis confirmer, changer ou annuler. */}
-            <WebPhotoPicker hasPhoto={!!photo} busy={photoBusy} onConfirm={upload} labels={{
-              input: 'Photo de ta fiche de gardien', change: 'Changer la nouvelle photo de ta fiche', section: 'Nouvelle photo de ta fiche',
-              preview: 'Aperçu de ta nouvelle photo de gardien', add: 'Ajouter une photo', replace: 'Changer la photo',
-            }} />
-            {photo && !removing ? <Button variant="quiet" size="sm" disabled={photoBusy} onClick={() => { setRemoving(true); setPhotoMessage(null); }}>Retirer la photo</Button> : null}
+            {Capacitor.isNativePlatform()
+              ? <NativePhotoActions busy={photoBusy} hasPhoto={!!photo} onPhoto={upload} extra={removeItem} />
+              : <WebPhotoPicker hasPhoto={!!photo} busy={photoBusy} onConfirm={upload} extra={removeItem} labels={{
+                input: 'Photo de ta fiche de gardien', change: 'Changer la nouvelle photo de ta fiche', section: 'Nouvelle photo de ta fiche',
+                preview: 'Aperçu de ta nouvelle photo de gardien', add: 'Ajouter une photo', replace: 'Changer la photo',
+              }} />}
             {photo && removing ? <div className="gd-photoremove" role="group" aria-label="Retirer ta photo ?">
               <p className="fx-t-body-sm" aria-live="polite"><b>Retirer ta photo ?</b> Ta fiche affichera l’illustration par défaut. Tu pourras en ajouter une autre.</p>
               <Row gap={2}>

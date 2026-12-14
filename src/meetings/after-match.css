@@ -80,3 +80,8 @@
 .am-addslot {
   align-self: flex-start;
 }
+
+/* Recherche des conversations : notre bouton d'effacement, à la place de la croix du système. */
+.am-inbox-search { position: relative; }
+.am-inbox-search .fx-input { padding-right: 48px; }
+.am-inbox-search__clear { position: absolute; right: 4px; bottom: 4px; }

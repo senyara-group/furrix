@@ -95,22 +95,24 @@ describe('profil de gardien', () => {
     loaded();
     const remove = vi.spyOn(service, 'removeSitterPhoto').mockResolvedValue({cleanupPending:false});
     open('#/garde?vue=profil');
-    fireEvent.click(await screen.findByRole('button', { name: 'Retirer la photo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Changer la photo' }));fireEvent.click(screen.getByRole('menuitem', { name: 'Retirer la photo' }));
     expect(remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Garder la photo' }));
     expect(remove).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Retirer la photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Changer la photo' }));fireEvent.click(screen.getByRole('menuitem', { name: 'Retirer la photo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Oui, retirer' }));
     expect(await screen.findByText('Photo retirée : ta fiche affiche l’illustration par défaut.')).toBeTruthy();
     expect(remove).toHaveBeenCalledWith(expect.anything(), me);
     expect(screen.getByRole('img', { name: 'Pas encore de photo' })).toBeTruthy();
     expect(screen.getByText('Ajouter une photo')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Retirer la photo' })).toBeNull();
+    // Sans photo, plus rien à retirer : un simple bouton d'ajout, sans menu.
+    expect(screen.queryByRole('button', { name: 'Changer la photo' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Retirer la photo' })).toBeNull();
   });
 
   it('un nettoyage différé retire bien la photo affichée sans promettre son effacement du stockage',async()=>{
     loaded();vi.spyOn(service,'removeSitterPhoto').mockResolvedValue({cleanupPending:true});open('#/garde?vue=profil');
-    fireEvent.click(await screen.findByRole('button',{name:'Retirer la photo'}));fireEvent.click(screen.getByRole('button',{name:'Oui, retirer'}));
+    fireEvent.click(await screen.findByRole('button', { name: 'Changer la photo' }));fireEvent.click(screen.getByRole('menuitem', { name: 'Retirer la photo' }));fireEvent.click(screen.getByRole('button',{name:'Oui, retirer'}));
     expect(await screen.findByText('Photo retirée de ta fiche. Le nettoyage du fichier n’a pas pu être confirmé.')).toBeTruthy();
     expect(screen.getByRole('img',{name:'Pas encore de photo'})).toBeTruthy();
   });
@@ -118,11 +120,11 @@ describe('profil de gardien', () => {
     loaded();
     vi.spyOn(service, 'removeSitterPhoto').mockRejectedValue(new Error('réseau'));
     open('#/garde?vue=profil');
-    fireEvent.click(await screen.findByRole('button', { name: 'Retirer la photo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Changer la photo' }));fireEvent.click(screen.getByRole('menuitem', { name: 'Retirer la photo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Oui, retirer' }));
     expect(await screen.findByText('Le retrait de la photo n’a pas pu être confirmé. Actualise ton profil avant de réessayer.')).toBeTruthy();
-    expect(screen.getByText('Changer la photo')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Retirer la photo' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Changer la photo' }));
+    expect(screen.getByRole('menuitem', { name: 'Retirer la photo' })).toBeTruthy();
   });
 
   it('prévient avant de quitter un profil modifié, sans perdre la saisie', async () => {

@@ -30,7 +30,7 @@ async function prepare(page: Page, day: Date, start: string, end: string, minute
   await dayButton.click();
   await choose(page, "Début", start);
   await choose(page, "Fin", end);
-  await page.getByLabel("Durée de chaque créneau (minutes)").fill(minutes);
+  await choose(page, "Durée de chaque créneau", `${minutes} min`);
   await page.getByRole("button", { name: /Préparer/ }).click();
 }
 

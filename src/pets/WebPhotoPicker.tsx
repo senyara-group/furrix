@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button } from '../design-system';
+import { ActionMenu, Alert, Button, type MenuItem } from '../design-system';
 import { preparePhoto, PhotoPreparationError, type PreparedPhoto } from './webPhoto';
 import './webPhotoPicker.css';
 
@@ -16,15 +16,17 @@ export const petLabels = (name: string): PickerLabels => ({
   input: `Photo de ${name}`, change: `Changer la photo de ${name}`, section: `Nouvelle photo de ${name}`,
   preview: `Aperçu de la nouvelle photo de ${name}`, add: 'Ajouter une photo', replace: 'Remplacer la photo',
 });
-export function WebPhotoPicker({ petName, labels: given, hasPhoto, busy, onConfirm }: {
+export function WebPhotoPicker({ petName, labels: given, hasPhoto, busy, onConfirm, extra = [] }: {
   /** Animal : libellés « Photo de … ». Autre portrait (gardien) : `labels`. */
   petName?: string; labels?: PickerLabels; hasPhoto: boolean; busy: boolean; onConfirm: (file: File) => Promise<PhotoSend>;
+  /** Autres actions sur la photo (« Retirer la photo ») : un seul bouton ouvre alors un menu. */
+  extra?: MenuItem[];
 }) {
   const labels = given ?? petLabels(petName ?? 'ton animal');
   const [choice, setChoice] = useState<Choice | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState('');
-  const version = useRef(0), current = useRef<Choice | null>(null);
+  const version = useRef(0), current = useRef<Choice | null>(null), file = useRef<HTMLInputElement>(null);
   const replace = (next: Choice | null) => {
     if (current.current && current.current.url !== next?.url) URL.revokeObjectURL(current.current.url);
     current.current = next;
@@ -59,6 +61,13 @@ export function WebPhotoPicker({ petName, labels: given, hasPhoto, busy, onConfi
       disabled={busy || preparing} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void pick(file); }} />
   </label>;
 
+  if (!choice && extra.length) return <>
+    <ActionMenu label={hasPhoto ? labels.replace : labels.add} icon="image" variant="ink" size="sm" loading={preparing} disabled={busy}
+      items={[{ label: 'Choisir une photo', icon: 'image', onSelect: () => file.current?.click() }, ...extra]} />
+    <input ref={file} className="fx-vh" tabIndex={-1} aria-label={labels.input} type="file" accept="image/jpeg,image/png,image/webp"
+      disabled={busy || preparing} onChange={(e) => { const picked = e.target.files?.[0]; e.target.value = ''; void pick(picked); }} />
+    {error && <Alert tone="err" title={error} />}
+  </>;
   if (!choice) return <>{input(hasPhoto ? labels.replace : labels.add, 'ink')}{error && <Alert tone="err" title={error} />}</>;
   return <section className="pet-photo-preview" aria-label={labels.section}>
     <img src={choice.url} alt={labels.preview} />

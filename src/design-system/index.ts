@@ -27,3 +27,4 @@ export * from './components/Navigation';
 export * from './components/Chat';
 export * from './components/Map';
 export * from './components/Swipe';
+export * from './components/Menu';

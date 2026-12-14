@@ -110,3 +110,21 @@
 .app-lost .fx-field {
   min-width: 0;
 }
+
+/* Rubriques : puces sur une ligne (défilement sur téléphone), puis l'action principale. */
+.app-lost-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-3);
+  margin-block: var(--fx-space-4) var(--fx-space-5);
+}
+.app-lost-tabs { min-width: 0; flex: 1 1 20rem; }
+@media (max-width: 899px) {
+  .app-lost-nav > .fx-btn { flex: 1 1 100%; }
+}
+.app-lost-report { margin-top: var(--fx-space-4); }
+.app-lost-report__body { display: grid; gap: var(--fx-space-3); margin-top: var(--fx-space-3); }
+.app-lost-report [aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+@media (max-width: 899px) { .app-lost-back { display: none; } }

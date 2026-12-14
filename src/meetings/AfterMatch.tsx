@@ -3,7 +3,7 @@ import {useInbox,useMessageDraft,type InboxFilter} from './messageDrafts';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActionBar, Alert, Button, Card, ChatLayout, ChipGroup, ChatThread, CheckList, Composer, DetailLayout, EmptyState, Field, FurrixScope, Icon,
-  Input, ListHeader, Loading, MessageBubble, Note, OptionGroup, Page, PageHeader, ResultList, ResultRow, Separator, SlotGrid, Stack, StatusBadge,
+  IconButton, Input, ListHeader, Loading, MessageBubble, Note, OptionGroup, Page, PageHeader, ResultList, ResultRow, Separator, SlotGrid, Stack, StatusBadge,
   Steps, SystemMessage, Text, Textarea, Who, type StepState,
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -188,7 +188,8 @@ function MatchList({ client }: { client: FurrixClient }) {
   return <><PageHeader title="Messages" subtitle="Tes conversations de rencontres, de garde et de services, au même endroit." />
     <Stack gap={3}>
       <ChipGroup aria-label="Catégorie de conversations" className="am-inbox-filters" options={filterOptions} value={filter} onChange={(value) => setInbox({ filter: value })} />
-      {all > 0 && <Field label="Rechercher une conversation"><Input type="search" value={query} maxLength={100} placeholder="Nom, animal ou prestation" onChange={(e) => setInbox({ query: e.target.value })} /></Field>}
+      {all > 0 && <div className="am-inbox-search"><Field label="Rechercher une conversation"><Input type="search" value={query} maxLength={100} placeholder="Nom, animal ou prestation" onChange={(e) => setInbox({ query: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setInbox({ query: '' }); } }} /></Field>
+        {query ? <IconButton icon="close" label="Effacer la recherche" className="am-inbox-search__clear" onClick={() => setInbox({ query: '' })} /> : null}</div>}
       {failed.length > 0 && <Alert tone="err" title={total ? 'Actualisation indisponible' : failed.length === shown.length ? 'Tes conversations n’ont pas pu être chargées.' : 'Une partie de tes conversations n’a pas pu être chargée.'} actions={retry}>
         {`Les conversations de ${failedText} n’ont pas pu être actualisées. `}{shown.length > failed.length ? 'Les autres catégories restent à jour. ' : ''}Les derniers échanges restent affichés en cas de panne réseau.
       </Alert>}
@@ -196,7 +197,7 @@ function MatchList({ client }: { client: FurrixClient }) {
         {total > 0 && <div className="app-message-tools"><Note>{visible.length} conversation{visible.length > 1 ? 's' : ''}{loading ? ' · chargement en cours…' : ''}</Note>{!failed.length && retry}</div>}
         {capped.length > 0 && <Note>La recherche porte sur tes 100 conversations les plus récentes{filter === 'toutes' ? ` de ${capped.map((k) => kindLabel[k].toLocaleLowerCase('fr-FR')).join(', ')}` : ''}.</Note>}
         {visible.length > 0 ? <ResultList>{visible.map((r) => r.node)}</ResultList>
-          : total > 0 ? <EmptyState icon="search" title="Aucune conversation trouvée" action={<Button variant="quiet" onClick={() => setInbox({ query: '' })}>Effacer la recherche</Button>}>{searchHint[filter]}</EmptyState>
+          : total > 0 ? <EmptyState icon="search" title="Aucune conversation trouvée">{searchHint[filter]}</EmptyState>
           : failed.length ? null : empty}
       </>}
     </Stack>

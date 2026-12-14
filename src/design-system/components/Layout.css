@@ -94,9 +94,13 @@
   overflow-wrap: anywhere;
   padding-block: 8px;
 }
-.fx-actions > :first-child,
-.fx-actions > :nth-child(2):last-child {
+/* Une action seule ou une action principale suivie de deux autres : la première prend toute la largeur.
+   Exactement deux actions : côte à côte, à parts égales. */
+.fx-actions > :first-child {
   grid-column: 1 / -1;
+}
+.fx-actions > :first-child:nth-last-child(2) {
+  grid-column: auto;
 }
 .fx-actions > :not(:first-child) {
   min-height: 48px;
@@ -175,4 +179,24 @@
   .fx-actions > :nth-child(n+2) svg {
     display: inline;
   }
+}
+
+/* Rangée de boutons : côte à côte, parts égales, retour à la ligne seulement faute de place. */
+.fx-btnrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+  align-items: stretch;
+}
+.fx-btnrow > * {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.fx-btnrow > .fx-btn {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
+@media (min-width: 900px) {
+  .fx-btnrow > * { flex: 0 1 auto; }
 }

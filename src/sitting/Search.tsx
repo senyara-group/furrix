@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HelpLink } from '../app/tools/HelpLink';
 import {
-  Alert, Button, Card, ChipGroup, EmptyState, Field, Input, ListHeader, Loading, Note, OptionGroup,
+  Alert, Button, ButtonRow, Card, ChipGroup, EmptyState, Field, Input, ListHeader, Loading, Note, OptionGroup,
   PageHeader, ResultList, ResultRow, Row, SearchLayout, Segmented, Stack, Tag, Text, useBreakpoint, WhenBar,
 } from '../design-system';
 import type { PetRow } from '../types/database';
@@ -178,12 +178,12 @@ export function SearchView({ client, owner, pets, criteria, setCriteria, onOpen 
 
   const head = <>
     <PageHeader title={pet ? `Faire garder ${pet.name}` : 'Faire garder ton animal'} showTitleOnPhone />
-    <Row className="gd-shortcuts">
+    <ButtonRow className="gd-shortcuts">
       <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out" size="sm" icon="calendar">Mes gardes</Button>
       {/* Toujours visible : c'est l'entrée des gardiens, qu'ils aient un animal ou non. */}
       <Button as="a" href={gardeHref({ vue: 'profil' })} variant="out" size="sm" icon="homeDoor">Proposer des gardes</Button>
-      <HelpLink topic="trouver-garde">Aide : trouver une garde</HelpLink>
-    </Row>
+    </ButtonRow>
+    <HelpLink topic="trouver-garde">Aide : trouver une garde</HelpLink>
   </>;
   if (!pets.length) return <section aria-label="Recherche">{head}
     <EmptyState icon="paw" title="Ajoute d’abord ton animal" action={<Button as="a" href="#/animaux" variant="out" size="sm">Ajouter un animal</Button>}>

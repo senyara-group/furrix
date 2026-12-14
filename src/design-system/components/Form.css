@@ -119,3 +119,11 @@ textarea.fx-input {
   margin: 1px 0 0;
   accent-color: var(--fx-color-poppy);
 }
+
+/* Pas d'éléments du système dans nos champs : ni flèches sur les nombres, ni croix sur les recherches. */
+.fx-input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.fx-input[type="number"]::-webkit-inner-spin-button,
+.fx-input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.fx-input[type="search"] { -webkit-appearance: none; appearance: none; }
+.fx-input[type="search"]::-webkit-search-cancel-button,
+.fx-input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; display: none; }

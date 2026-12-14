@@ -260,11 +260,14 @@
 }
 .fx-match__actions {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: stretch;
   width: 100%;
   gap: 10px;
 }
+/* Téléphone : l'action principale sur toute la largeur, les deux autres côte à côte. */
+.fx-match__actions > * { flex: 1 1 9rem; min-width: 0; white-space: normal; text-align: center; }
+.fx-match__actions > :first-child { flex-basis: 100%; }
 @media (hover: hover) {
   .fx-swipe-btn--pass:hover {
     background: var(--fx-color-ink);
@@ -308,11 +311,10 @@
     height: 132px;
   }
   .fx-match__actions {
-    flex-direction: row;
-    flex-wrap: wrap;
     justify-content: center;
     width: auto;
   }
+  .fx-match__actions > *, .fx-match__actions > :first-child { flex: 0 1 auto; }
 }
 /* Décision en attente du serveur : la carte reste en place, légèrement estompée. */
 .fx-swipe__card[data-pending] {

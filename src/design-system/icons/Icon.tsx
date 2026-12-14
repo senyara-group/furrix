@@ -39,6 +39,8 @@ const paths = {
   cardsDone: <><rect x="6" y="3.5" width="12" height="17" rx="2.5" /><path d="M9.5 12.5l2 2 3.5-4" /></>,
   grid: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  camera: <><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10.5H4z" /><circle cx="12" cy="13.5" r="3.5" /></>,
+  trash: <><path d="M5 7h14M10 7V4.5h4V7M6.5 7l1 13h9l1-13" /><path d="M10.5 11v5.5M13.5 11v5.5" /></>,
 } satisfies Record<string, ReactElement>;
 
 /** Pictogrammes pleins. */

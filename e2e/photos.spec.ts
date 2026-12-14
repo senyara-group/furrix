@@ -129,3 +129,13 @@ test("téléphone : clavier ouvert, la barre d'onglets cède la place ; clavier 
   await expect(field).toBeFocused();
   await expect(tabbar).toBeVisible();
 });
+
+test("téléphone : aucune carte d'animal ne déborde en largeur @mobile", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "téléphone seulement");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page, owner);
+  await go(page, "#/animaux");
+  await expect(page.locator(".pet-card").first()).toBeVisible();
+  const overflow = await page.locator(".pet-card").evaluateAll((cards) => cards.map((c) => c.scrollWidth - c.clientWidth));
+  expect(overflow.every((d) => d <= 1)).toBe(true);
+});
