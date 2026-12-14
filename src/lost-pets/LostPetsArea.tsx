@@ -16,7 +16,7 @@ import "../design-system/styles";
 import type { FurrixClient } from "../services/supabaseClient";
 import type { PetRow } from "../types/database";
 import { PetPhoto } from "../pets/PetPhoto";
-import { approximateLocation, locateTown } from "../meetings/location";
+import { approximateLocation, locateTown, LocationError, locationMessage } from "../meetings/location";
 import { CityInput } from "../places/CityInput";
 import { decimalInput } from "../validation/numbers";
 import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
@@ -112,10 +112,12 @@ function NewAlert({
           latitude: String(point.latitude),
           longitude: String(point.longitude),
         }));
-    } catch {
+    } catch (e) {
       if (alive.current && version === locationVersion.current)
         setError(
-          "Position indisponible. Tu peux renseigner une zone manuellement.",
+          e instanceof LocationError && e.reason === "denied"
+            ? `${locationMessage.denied} Tu peux aussi renseigner une zone manuellement.`
+            : "Position indisponible. Tu peux renseigner une zone manuellement.",
         );
     } finally {
       if (alive.current && version === locationVersion.current) setLocating(false);
@@ -450,10 +452,13 @@ export function SectorSettings({
             : "Ton abonnement est désactivé et ta zone supprimée.",
         );
       }
-    } catch {
+    } catch (e) {
+      // Refus de localisation, commune introuvable… : la cause exacte, comme dans Rencontres et Services.
       if (alive.current)
         setError(
-          "Enregistrement impossible. Vérifie ton accès et l’autorisation de localisation.",
+          e instanceof LocationError
+            ? locationMessage[e.reason]
+            : "Enregistrement impossible. Vérifie ta connexion puis réessaie.",
         );
     } finally {
       running.current = false;
@@ -591,11 +596,15 @@ function AlertDetail({
   alert,
   close,
   refreshed,
+  initialNotice = "",
 }: {
   client: FurrixClient;
   alert: LostAlert;
   close: () => void;
-  refreshed: () => void;
+  /** Relecture après un changement ; `text` reste affiché sur la fiche relue. */
+  refreshed: (text?: string) => void;
+  /** Confirmation d'une action qui a fait relire la fiche (ex. « Alerte marquée retrouvée. »). */
+  initialNotice?: string;
 }) {
   const [description, setDescription] = useState(alert.description),
     [instructions, setInstructions] = useState(alert.instructions || "");
@@ -606,7 +615,7 @@ function AlertDetail({
   const [linkNotice, setLinkNotice] = useState("");
   const [observations, setObservations] = useState<LostSighting[]>([]),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useState(initialNotice),
     [pendingStatus, setPendingStatus] = useState<"found" | "closed">(),
     [busy, setBusy] = useState(false);
   const alive = useAlive(),
@@ -651,7 +660,7 @@ function AlertDetail({
       await operation();
       if (alive.current) {
         setNotice(text);
-        if (refresh) refreshed();
+        if (refresh) refreshed(text);
       }
     } catch (e) {
       if (alive.current) setError(toDataError(e).message);
@@ -957,6 +966,8 @@ export default function LostPetsArea({
   const [unreadOnly, setUnreadOnly] = useState(false),
     [reading, setReading] = useState<string>();
   const [detailAttempt, setDetailAttempt] = useState(0);
+  // La fiche est relue (et recréée) après un changement de statut : sa confirmation est gardée ici.
+  const [detailNotice, setDetailNotice] = useState<{ id: string; text: string } | null>(null);
   const [detailState, setDetailState] = useState<{
     key: string;
     status: "loading" | "ready" | "error" | "missing";
@@ -983,6 +994,7 @@ export default function LostPetsArea({
   ]);
   const detailKey = JSON.stringify([owner, route.alertId, detailAttempt]);
   const navigate = (tab: LostTab, id?: string) => {
+    setDetailNotice(null);
     const hash = lostHref(tab, id);
     setRoute(readLostRoute(hash));
     if (window.location.hash !== hash) window.location.hash = hash;
@@ -1185,7 +1197,9 @@ export default function LostPetsArea({
             client={client}
             alert={currentDetail.data}
             close={() => navigate(route.tab)}
-            refreshed={() => {
+            initialNotice={detailNotice?.id === currentDetail.data.id ? detailNotice.text : ""}
+            refreshed={(text) => {
+              if (text) setDetailNotice({ id: currentDetail.data!.id, text });
               setDetailAttempt((v) => v + 1);
               setAttempt((v) => v + 1);
             }}
