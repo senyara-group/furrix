@@ -6,6 +6,8 @@ vi.mock('@capacitor/app', () => ({ App: {
   addListener: vi.fn(async (event: string, callback: () => void) => { if (event === 'backButton') native.back = callback; return { remove: native.remove }; }),
   exitApp: native.exit, getLaunchUrl: vi.fn(async () => undefined), getState: vi.fn(async () => ({ isActive: true })),
 } }));
+// L'initialisation mobile (liens profonds, rafraîchissement de session) n'est pas l'objet de ce test.
+vi.mock('../platform/nativeAuth', () => ({ startNativeAuth: vi.fn(async () => () => {}) }));
 import AuthApplication from './AuthApplication';
 import { createFakeSupabase } from '../test/fakeSupabase';
 
