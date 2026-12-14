@@ -122,6 +122,7 @@ export function AppointmentDetail({
   return (
     <Stack gap={4}>
       <AppointmentNotice />
+      {remote.error && !error && <RemoteState {...remote} />}
       {error && (
         <Alert
           tone="err"

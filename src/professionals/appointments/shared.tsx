@@ -1,13 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Loading, Note } from "../../design-system";
 /** Chargement annulé logiquement quand on quitte l’écran ; reprise explicite en cas d’échec. */
+/**
+ * Lecture serveur d'un écran. Une actualisation (`reload`) garde les données affichées jusqu'à la réponse :
+ * l'écran ne se démonte pas, et un échec (réseau coupé) laisse visible ce qui était chargé, avec `error`.
+ * Seul un changement de dépendances (autre compte, autre demande) repart de zéro.
+ */
 export function useRemote<T>(load: () => Promise<T>, dependencies: unknown[]) {
   const [data, setData] = useState<T>(),
     [error, setError] = useState(""),
     [version, setVersion] = useState(0);
+  const loaded = useRef<unknown[] | null>(null);
   useEffect(() => {
     let current = true;
-    setData(undefined);
+    const same = loaded.current !== null && loaded.current.length === dependencies.length
+      && loaded.current.every((d, i) => Object.is(d, dependencies[i]));
+    if (!same) setData(undefined);
+    loaded.current = dependencies;
     setError("");
     void load()
       .then((value) => {

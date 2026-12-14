@@ -25,7 +25,8 @@
     "mobile:prepare:android": "node scripts/mobile.mjs android",
     "mobile:prepare:ios": "node scripts/mobile.mjs ios",
     "android:apk": "node scripts/android-apk.mjs",
-    "test:mobile": "node --test scripts/mobile-config.test.mjs"
+    "test:mobile": "node --test scripts/mobile-config.test.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "8.0.1",
@@ -48,6 +49,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.2",
+    "@playwright/test": "^1.66.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.0.1",
     "@types/react": "^18.3.12",

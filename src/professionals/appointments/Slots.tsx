@@ -256,6 +256,7 @@ function AccountSlotManager({ client, owner }: { client: FurrixClient; owner: st
         </Alert>
       )}
       {closing.error && <Alert tone="err" title={closing.error} />}
+      {remote.error && <RemoteState {...remote} />}
       <PublishSlotForm client={client} onPublished={remote.reload} />
       <SlotBatch client={client} onPublished={remote.reload} state={batch} />
 
