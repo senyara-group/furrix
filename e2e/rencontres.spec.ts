@@ -6,13 +6,16 @@ let alice: Account, bruno: Account, rex: string, moka: string, autre: string;
 // Noms uniques par essai : la base locale garde les comptes des essais précédents.
 const run = Math.random().toString(36).slice(2, 6);
 const A = `Alice ${run}`, B = `Bruno ${run}`;
+// Un lieu propre à l'essai, loin des animaux des essais précédents : avec le filtre
+// « À moins de 5 km », la liste ne montre que les animaux de cet essai.
+const spot = { lat: 44 + Math.random() * 5, lng: 0 + Math.random() * 5 };
 test.beforeAll(async () => {
   alice = await createAccount("rencontre-a", A);
   bruno = await createAccount("rencontre-b", B);
-  rex = await createMeetingPet(alice, "Rex");
+  rex = await createMeetingPet(alice, "Rex", spot);
   // Alice a un deuxième animal : les actions doivent rester rattachées au bon.
-  autre = await createMeetingPet(alice, "Pixel");
-  moka = await createMeetingPet(bruno, "Moka");
+  autre = await createMeetingPet(alice, "Pixel", spot);
+  moka = await createMeetingPet(bruno, "Moka", spot);
 });
 
 /** Depuis la liste, ouvrir la fiche d'un animal et l'aimer au nom de l'animal actif. */
@@ -25,6 +28,8 @@ async function like(page: Page, asPet: string, target: string, owner: string) {
       .catch(async () => page.getByRole("list", { name: "Animal sélectionné" }).getByText(asPet).click());
   }
   await page.getByRole("radio", { name: "Liste" }).or(page.getByRole("button", { name: "Liste" })).first().click();
+  const near = page.getByRole("button", { name: "À moins de 5 km" });
+  if ((await near.getAttribute("aria-pressed")) !== "true") await near.click();
   await page.getByRole("region", { name: "Liste" }).getByRole("button", { name: new RegExp(`^${target} .*Avec ${owner}`) }).click();
   await page.getByRole("button", { name: `J’aime au nom de ${asPet}` }).click();
 }
