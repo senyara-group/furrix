@@ -112,3 +112,20 @@ test("photo du gardien sur un écran de 320 px : aperçu, annulation sans envoi,
   await expect(page.getByRole("img", { name: "Ta photo de gardien" })).toBeVisible();
   await context.close();
 });
+
+test("téléphone : clavier ouvert, la barre d'onglets cède la place ; clavier fermé, elle revient @mobile", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "écran tactile seulement");
+  await signIn(page, owner);
+  await go(page, "#/compte");
+  const tabbar = page.locator(".app-tabbar");
+  await expect(tabbar).toBeVisible();
+  const size = page.viewportSize()!;
+  const field = page.getByRole("textbox").first();
+  await field.focus();
+  await expect(tabbar).toBeVisible(); // le focus seul n'est pas un clavier
+  await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.6) }); // clavier ouvert
+  await expect(tabbar).toBeHidden();
+  await page.setViewportSize(size); // Retour Android : clavier fermé, le champ garde le focus
+  await expect(field).toBeFocused();
+  await expect(tabbar).toBeVisible();
+});
