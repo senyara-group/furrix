@@ -10,6 +10,7 @@ import './account.css';
 import DeleteAccount from './DeleteAccount';
 import { CityInput } from '../places/CityInput';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
+import { PaymentOperations, PaymentOperatorEntry, useAccountView } from '../payments/PaymentOperations';
 
 /** Profil partagé web/mobile et préférences d’alertes existantes, sans activation automatique. */
 export default function AccountArea({ client, owner, email, profile, onSaved, onSignOut, onDeletionSignOut }: {
@@ -17,6 +18,7 @@ export default function AccountArea({ client, owner, email, profile, onSaved, on
   onSaved: (profile: SavedProfile) => void; onSignOut: () => Promise<boolean>;
   onDeletionSignOut?: () => Promise<boolean>;
 }) {
+  const view = useAccountView();
   const [draft, setDraft] = useState({ name: profile.name ?? '', city: profile.city ?? '' });
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false), [leaving, setLeaving] = useState(false);
@@ -42,6 +44,7 @@ export default function AccountArea({ client, owner, email, profile, onSaved, on
     catch (cause) { if (alive.current) setSignOutError(cause instanceof AppError ? cause.message : 'La déconnexion n’a pas abouti. Réessaie.'); }
     finally { signingOut.current = false; if (alive.current) setLeaving(false); }
   };
+  if (view.vue === 'paiements') return <PaymentOperations client={client} dossier={view.dossier} />;
   if (deleting) return <DeleteAccount client={client} onCancel={() => setDeleting(false)} onSignOut={onDeletionSignOut ?? onSignOut} />;
   return <FurrixScope><section className="app-page app-account">
     <p className="app-eyebrow">Ton espace personnel</p><h1>Mon compte</h1>
@@ -57,6 +60,7 @@ export default function AccountArea({ client, owner, email, profile, onSaved, on
     </Stack></form></Card>
     <Card><SectorSettings client={client} owner={owner} activationVariant="out" /></Card>
     <Card><Stack gap={3}><h2>Mon activité</h2><p>Propose tes services avec ce compte, tout en conservant ton espace personnel.</p><a className="app-outline" href="#/services?vue=profil">Mon activité professionnelle</a><a className="app-outline" href="#/garde?vue=profil">Mon profil de gardien</a></Stack></Card>
+    <PaymentOperatorEntry client={client} />
     <AndroidPushSettings/><Card><Stack gap={3}><h2>Cet appareil</h2><Note>La déconnexion ferme ta session sur cet appareil. Tes autres appareils restent connectés.</Note>
       <Button variant="out" loading={leaving} disabled={saving} onClick={() => { void signOut(); }}>Déconnecter cet appareil</Button>
       {signOutError && <Alert tone="err" title={signOutError} />}

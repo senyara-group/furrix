@@ -45,3 +45,34 @@ Suivi dans les sections suivantes au fil des lots :
 - Délai laissé pour payer après acceptation.
 - Règles d'annulation et de remboursement (voir la section dédiée quand elle sera prête).
 - Traitement fiscal de la commission.
+
+## Espace de suivi des paiements (lot du 15 décembre)
+
+**Où :** Mon compte → « Suivi des paiements » (`#/compte?vue=paiements`). L'entrée n'apparaît que pour un compte inscrit et actif dans `sitting_payment_operators`, avec sa session courante. Pour tout autre compte, l'entrée est absente et l'adresse directe affiche « Accès réservé ».
+
+**Ce qu'on y voit :**
+- la liste des dossiers à vérifier : motif en clair, garde, montant, état du paiement et de la demande, et « traitement en cours » quand un traitement tient le dossier ;
+- le dossier détaillé : explication du problème, montant et commission de test, page Stripe connue ou non, délai, et un historique (préparation, retrait/refus, événements Stripe, interventions de l'équipe, clôture administrative) ;
+- aucun identifiant Stripe, nom, message ni coordonnée. Pour retrouver le paiement chez Stripe, on cherche la référence du dossier dans les métadonnées.
+
+**Traitement :** l'écran appelle la route serveur existante `sitting-payment-resolution`.
+- Le texte dit ce que l'action fera **pour ce dossier** : « Terminer le retrait / le refus » (Stripe relu, page fermée seulement si rien n'est payé) ou « Vérifier chez Stripe » (lecture consignée, garde inchangée).
+- Une confirmation est demandée avant l'envoi.
+- Aucune action n'est proposée pour une garde payée, une demande close, ou un dossier sans page Stripe connue. Ce dernier cas relève de la procédure manuelle [Paiements_Refus_Creation.md](Paiements_Refus_Creation.md).
+- **Il n'existe aucun bouton pour déclarer un paiement réussi.**
+- **Reprise sans doublon :** la référence de l'intervention est gardée sur l'appareil (localStorage, deux identifiants techniques seulement) jusqu'à une réponse définitive. Après une coupure, une fermeture ou un rechargement, « Reprendre l'intervention » renvoie la même référence ; le serveur ne refait pas l'action.
+
+**Serveur, lecture seulement** : migration `20261215091500_sitting_payment_operator_console.sql`, **appliquée uniquement sur la base locale de test, à relire avant tout envoi sur DEV** (jamais `db push`).
+- `is_sitting_payment_operator()`, `operator_sitting_payment_reviews(...)` et `operator_sitting_payment_dossier(uuid)` sont exécutables par `authenticated`.
+- Chacune revérifie le rôle et la session avec `require_sitting_payment_operator`, la même règle que la résolution.
+- Aucune écriture, aucun opérateur ajouté.
+
+**Testé :**
+- 7 tests SQL : refus sans rôle, avec un rôle inactif, avec une autre session ou une session expirée, et pour `anon` ; projection sans donnée privée ; registres inchangés. La suite SQL complète passe : 281 tests.
+- 22 tests unitaires : entrée cachée ; action prévue selon chaque cas ; confirmation ; un seul appel malgré un double clic ; reprise avec la même référence après une coupure et une fermeture ; traduction des réponses serveur.
+- 1 parcours Playwright sur la base locale :
+  - un compte ordinaire est refusé ;
+  - l'opérateur ouvre le dossier et lit l'explication ;
+  - après la confirmation, le service local est fermé : on obtient une reprise proposée avec la même référence, et rien n'est modifié en base.
+
+**Pas testé :** une vraie intervention contre Stripe (`done` / `held`). Elle demande d'ouvrir sur DEV `FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED` et `FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED`, après accord.
