@@ -1,4 +1,5 @@
 import {useMessageDraft} from '../meetings/messageDrafts';
+import { CopyMessage, Highlight, PartialHistory, ThreadSearchBar, useThreadSearch } from '../meetings/threadTools';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Button, Card, ChatLayout, ChatThread, Composer, EmptyState, Icon, Loading, MessageBubble, Note, PageHeader, Separator, Stack, StatusBadge,
@@ -30,6 +31,9 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
   const [text,setText,draftRequest]=useMessageDraft('garde:'+owner+':'+sitter);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  // Premier chargement plein (50) : des messages plus anciens existent peut-être et ne sont pas affichés.
+  const [partial, setPartial] = useState(false);
+  const search = useThreadSearch(messages);
   const sendingRef=useRef(false);
   const pending = useRef<{ text: string; id: string }>();
   const alive = useRef(true);
@@ -60,6 +64,7 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
       try {
         const data = await loadSittingMessages(client, owner, sitter, lastId.current);
         if (!alive.current) return;
+        if (lastId.current === undefined) setPartial(data.length === 50);
         if (data.length) { lastId.current = Math.max(lastId.current ?? 0, ...data.map((m) => m.id)); setMessages((v) => merge(v, data)); }
         setError('');
       } catch { if (alive.current) setError('La conversation n’a pas pu être actualisée.'); }
@@ -97,7 +102,7 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
       ? [{ at: sitting.responded_at, key: 'reply', node: <SystemMessage key="reply"><Icon name={sitting.status === 'declined' ? 'close' : 'check'} size={16} />
           {sitting.status === 'declined' ? (role === 'owner' ? `${name} a refusé` : 'Tu as refusé') : (role === 'owner' ? `${name} a accepté` : 'Tu as accepté')} · {stamp(sitting.responded_at)}</SystemMessage> }] : [])] : [];
   const timeline = [...events, ...messages.map((m) => ({ at: m.created_at, key: `m${m.id}`,
-    node: <MessageBubble key={`m${m.id}`} from={m.sender_id === me ? 'me' : 'them'} time={clock(m.created_at)}>{m.text}</MessageBubble> }))]
+    node: <MessageBubble key={`m${m.id}`} anchor={String(m.id)} found={search.found(m.id)} actions={<CopyMessage text={m.text} />} from={m.sender_id === me ? 'me' : 'them'} time={clock(m.created_at)}><Highlight text={m.text} needle={search.needle} /></MessageBubble> }))]
     .sort((x, y) => new Date(x.at).getTime() - new Date(y.at).getTime());
   return <section aria-label="Conversation">
     <PageHeader back={fromMessages ? { label: 'Messages', onClick: () => { window.location.hash = '#/messages'; } } : { label: 'Mes gardes', onClick: () => { window.location.hash = gardeHref({ vue: 'mes-gardes' }); } }} title={`Conversation avec ${name}`}
@@ -117,11 +122,14 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
         {sitting ? <Button as="a" href={gardeHref({ vue: 'probleme', demande: sitting.id })} variant="quiet" size="sm" icon="flag">Signaler un problème</Button> : null}
       </Stack></Card>}>
       <Note icon="homeDoor">Conversation de garde : la demande, l’accord et le paiement restent dans « Mes gardes ».</Note>
+      <ThreadSearchBar search={search} total={messages.length} partial={partial} />
+      {partial ? <PartialHistory shown={messages.length} /> : null}
       <ChatThread className="gd-chat">
         {loading ? <SystemMessage>Chargement des messages…</SystemMessage> : !messages.length && !sitting ? <SystemMessage>Le premier message est à toi.</SystemMessage> : null}
         {timeline.map((item) => item.node)}
       </ChatThread>
       {error ? <Alert tone="err" title={error} /> : null}
+      {text.trim() ? <Note>Ton brouillon reste disponible pendant ta navigation. Il sera effacé à la déconnexion ou à la fermeture de l’application.</Note> : null}
       <Composer className="gd-composer" value={text} onChange={setText} onSend={() => { void send(); }} sending={sending} placeholder={`Écrire à ${name}…`} label="Ton message" />
     </ChatLayout>
   </section>;

@@ -34,6 +34,34 @@
 .fx-bubble--me .fx-bubble__time {
   color: var(--fx-color-ink-on-dark-muted);
 }
+.fx-bubble__actions {
+  margin-left: var(--fx-space-2);
+}
+.fx-bubble__actions button {
+  min-height: 0;
+  padding: 0 var(--fx-space-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* Résultat de recherche : contour visible sans dépendre de la couleur seule. */
+.fx-bubble--match {
+  outline: 2px dashed var(--fx-color-illustration-sun);
+  outline-offset: 2px;
+}
+.fx-bubble--current {
+  outline: 3px solid var(--fx-color-poppy);
+  outline-offset: 2px;
+  scroll-margin: 96px;
+}
+.fx-bubble mark {
+  background: var(--fx-color-illustration-sun);
+  color: var(--fx-color-ink);
+  border-radius: 2px;
+}
 .fx-sysmsg {
   align-self: center;
   display: inline-flex;
@@ -104,4 +132,18 @@
   .fx-chatctx {
     display: none;
   }
+}
+.fx-thread-tools {
+  display: grid;
+  gap: var(--fx-space-2);
+}
+.fx-thread-tools__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+}
+.fx-thread-tools__status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fx-color-ink-muted);
 }

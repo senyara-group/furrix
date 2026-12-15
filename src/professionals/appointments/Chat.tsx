@@ -18,6 +18,7 @@ import {
   Who,
 } from "../../design-system";
 import { useMessageDraft } from "../../meetings/messageDrafts";
+import { CopyMessage, Highlight, PartialHistory, ThreadSearchBar, useThreadSearch } from "../../meetings/threadTools";
 import { AppError } from "../../services/errors";
 import type { FurrixClient } from "../../services/supabaseClient";
 import {
@@ -93,6 +94,8 @@ export function AppointmentChat({
   const pending = useRef<{ text: string; id: string }>();
   const alive = useRef(true);
   const lastId = useRef<number>();
+  const [partial, setPartial] = useState(false);
+  const search = useThreadSearch(messages);
 
   // La demande : qui est l'autre personne, où en est-elle.
   useEffect(() => {
@@ -122,6 +125,7 @@ export function AppointmentChat({
       try {
         const data = await loadProfessionalMessages(client, id, lastId.current);
         if (!alive.current) return;
+        if (lastId.current === undefined) setPartial(data.length === 50);
         if (data.length) {
           lastId.current = Math.max(lastId.current ?? 0, ...data.map((m) => m.id));
           setMessages((v) => merge(v, data));
@@ -246,6 +250,8 @@ export function AppointmentChat({
         <Note icon="calendar">
           Conversation de rendez-vous : seuls toi et {name} la lisez. Le créneau et les réponses restent dans « Mes rendez-vous ».
         </Note>
+        <ThreadSearchBar search={search} total={messages.length} partial={partial} />
+        {partial ? <PartialHistory shown={messages.length} /> : null}
         <ChatThread className="app-pro-chat">
           <SystemMessage>Demande envoyée · {stamp(item.created_at)}</SystemMessage>
           {first}
@@ -257,8 +263,8 @@ export function AppointmentChat({
             </SystemMessage>
           ) : null}
           {messages.map((m) => (
-            <MessageBubble key={m.id} from={m.sender_id === me ? "me" : "them"} time={clock(m.created_at)}>
-              {m.text}
+            <MessageBubble key={m.id} anchor={String(m.id)} found={search.found(m.id)} actions={<CopyMessage text={m.text} />} from={m.sender_id === me ? "me" : "them"} time={clock(m.created_at)}>
+              <Highlight text={m.text} needle={search.needle} />
             </MessageBubble>
           ))}
           {!open ? <SystemMessage>{labels[item.status]}</SystemMessage> : null}
@@ -275,6 +281,9 @@ export function AppointmentChat({
           />
         ) : null}
         {error ? <Alert tone="err" title={error} /> : null}
+        {open && text.trim() ? (
+          <Note>Ton brouillon reste disponible pendant ta navigation. Il sera effacé à la déconnexion ou à la fermeture de l’application.</Note>
+        ) : null}
         {open ? (
           <Composer
             className="app-pro-composer"
