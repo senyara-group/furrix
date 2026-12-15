@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HelpLink } from '../app/tools/HelpLink';
 import {
-  Alert, Button, ButtonRow, Card, ChipGroup, EmptyState, Field, Input, ListHeader, Loading, Note, OptionGroup,
+  Alert, Button, ButtonRow, Card, ChipGroup, EmptyState, Field, ListHeader, Loading, Note, OptionGroup,
   PageHeader, ResultList, ResultRow, Row, SearchLayout, Segmented, Stack, Tag, Text, useBreakpoint, WhenBar,
 } from '../design-system';
 import type { PetRow } from '../types/database';
