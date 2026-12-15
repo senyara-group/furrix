@@ -4,6 +4,8 @@ import { gardeHref } from '../../sitting/links';
 import { appointmentHref, receivedHref, slotsHref } from '../../professionals/appointments/types';
 import { lostHref } from '../../lost-pets/links';
 import { fold, helpHref, readHelpTopic, type HelpTopic } from './helpLinks';
+import { copyLink } from '../../platform/deviceActions';
+import { platformLabel, readVersion, versionLine, type VersionInfo } from './appVersion';
 import './tools.css';
 
 type Topic = { id: HelpTopic; title: string; steps: string[]; links: { label: string; href: string }[] };
@@ -108,6 +110,27 @@ export function searchTopics(query: string, list: Topic[] = topics) {
   });
 }
 
+/** Version et plateforme, à copier pour un signalement. Aucune donnée personnelle. */
+export function VersionCard() {
+  const [info, setInfo] = useState<VersionInfo | null>(null);
+  const [copied, setCopied] = useState<'' | 'ok' | 'fail'>('');
+  useEffect(() => { let live = true; void readVersion().then((v) => { if (live) setInfo(v); }); return () => { live = false; }; }, []);
+  if (!info) return null;
+  const line = versionLine(info);
+  const copy = async () => { try { await copyLink(line); setCopied('ok'); } catch { setCopied('fail'); } };
+  return <Card calm><section aria-labelledby="aide-version-titre"><Stack gap={2}>
+    <h2 id="aide-version-titre">Version de Furrix</h2>
+    <dl className="app-help-version">
+      <div><dt>Version</dt><dd className="fx-num">{info.app ? `${info.app}${info.build ? ` (build ${info.build})` : ''}` : info.web}</dd></div>
+      <div><dt>Plateforme</dt><dd>{platformLabel[info.platform]}</dd></div>
+      <div><dt>Interface</dt><dd className="fx-num">{info.web}+{info.commit}</dd></div>
+    </dl>
+    <p className="app-help-version-hint">À joindre à un signalement : ces informations ne contiennent ni ton compte, ni ton adresse e-mail, ni ton appareil.</p>
+    <div><Button variant="out" size="sm" onClick={() => { void copy(); }}>Copier ces informations</Button></div>
+    <p role="status" className="app-help-version-hint">{copied === 'ok' ? 'Copié.' : copied === 'fail' ? `Copie indisponible ici. Recopie : ${line}` : ''}</p>
+  </Stack></section></Card>;
+}
+
 export function HelpPage() {
   const [query, setQuery] = useState('');
   // Chaque arrivée compte, même vers la rubrique déjà affichée.
@@ -167,6 +190,7 @@ export function HelpPage() {
       action={<Button variant="out" size="sm" onClick={clear}>Effacer la recherche</Button>}>
       Rien ne correspond à « {query.trim()} ». Essaie un autre mot, ou parcours toutes les rubriques.
     </EmptyState>}
+    <VersionCard />
     <Note>Furrix est en bêta privée : certaines fonctions évoluent encore. Cette aide décrit seulement ce qui est disponible aujourd’hui.</Note>
   </section></FurrixScope>;
 }
