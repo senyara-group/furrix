@@ -45,3 +45,13 @@ Suivi dans les sections suivantes au fil des lots :
 - Délai laissé pour payer après acceptation.
 - Règles d'annulation et de remboursement (voir la section dédiée quand elle sera prête).
 - Traitement fiscal de la commission.
+
+## Suite du 15 décembre : où trouver chaque lot
+
+| Sujet | Branche | Fiche |
+|---|---|---|
+| Espace de suivi des paiements (opérateur) | `feat/paiements-suivi-operateur` | ce document, section « Espace de suivi des paiements » ; migration à relire avant DEV |
+| Retour de Stripe, téléphone compris | `feat/paiement-retour-stripe` | `Paiements_Mobile.md` |
+| Cas difficiles et tests | `test/paiements-cas-limites` | `Paiements_Cas_Limites.md` |
+| Annulation après paiement (préparée, fermée) | `feat/annulation-apres-paiement` | `Paiements_Annulation_Remboursement.md` |
+| Liste de contrôle avant les vrais paiements | `docs/checklist-paiements-reels` | `Paiements_Avant_Reel.md` |
