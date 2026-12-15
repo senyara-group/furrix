@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
+import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../hooks/useAuth';
 import type { FurrixClient } from '../services/supabaseClient';
 import { supabase } from '../services/supabaseClient';
@@ -73,6 +75,18 @@ export default function AuthApplication({ client = supabase, documents = legalDo
     setForm((old) => ({ ...old, password: '', confirmPassword: '' }));
   };
   useEffect(() => { heading.current?.focus(); }, [view]);
+  // Bouton Retour d'Android avant connexion : un écran secondaire (inscription, mot de passe oublié…)
+  // ramène à la connexion ; depuis la connexion, il quitte l'appli. Une fois connecté, l'espace gère le retour.
+  const signedIn = auth.status === 'signedIn';
+  const onBack = useRef(() => {});
+  onBack.current = () => { if (view === 'login') void App.exitApp().catch(() => {}); else changeView('login'); };
+  useEffect(() => {
+    if (signedIn || !Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+    let disposed = false, detach: (() => Promise<void>) | undefined;
+    void App.addListener('backButton', () => onBack.current())
+      .then((handle) => { if (disposed) void handle.remove(); else detach = () => handle.remove(); }).catch(() => {});
+    return () => { disposed = true; void detach?.(); };
+  }, [signedIn]);
   // Fin de session (déconnexion, session expirée) ou passage direct à un autre compte :
   // les données gardées en mémoire pour le compte précédent sont effacées.
   const sessionUser = auth.status === 'signedIn' ? auth.user?.id ?? null : null;

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { usePhoneBar } from "../app/phoneBar";
 import {
   Alert,
   Button,
+  ChipGroup,
   DateField,
   Field,
   FurrixScope,
@@ -16,7 +18,7 @@ import "../design-system/styles";
 import type { FurrixClient } from "../services/supabaseClient";
 import type { PetRow } from "../types/database";
 import { PetPhoto } from "../pets/PetPhoto";
-import { approximateLocation, locateTown } from "../meetings/location";
+import { approximateLocation, locateTown, LocationError, locationMessage } from "../meetings/location";
 import { CityInput } from "../places/CityInput";
 import { decimalInput } from "../validation/numbers";
 import { ErrorSummary, type FieldProblem } from "../validation/ErrorSummary";
@@ -112,10 +114,12 @@ function NewAlert({
           latitude: String(point.latitude),
           longitude: String(point.longitude),
         }));
-    } catch {
+    } catch (e) {
       if (alive.current && version === locationVersion.current)
         setError(
-          "Position indisponible. Tu peux renseigner une zone manuellement.",
+          e instanceof LocationError && e.reason === "denied"
+            ? `${locationMessage.denied} Tu peux aussi renseigner une zone manuellement.`
+            : "Position indisponible. Tu peux renseigner une zone manuellement.",
         );
     } finally {
       if (alive.current && version === locationVersion.current) setLocating(false);
@@ -450,10 +454,13 @@ export function SectorSettings({
             : "Ton abonnement est désactivé et ta zone supprimée.",
         );
       }
-    } catch {
+    } catch (e) {
+      // Refus de localisation, commune introuvable… : la cause exacte, comme dans Rencontres et Services.
       if (alive.current)
         setError(
-          "Enregistrement impossible. Vérifie ton accès et l’autorisation de localisation.",
+          e instanceof LocationError
+            ? locationMessage[e.reason]
+            : "Enregistrement impossible. Vérifie ta connexion puis réessaie.",
         );
     } finally {
       running.current = false;
@@ -504,9 +511,10 @@ export function SectorSettings({
         Tu peux choisir le centre d’une commune sans autoriser le GPS. Seul le
         nom saisi est envoyé au service public de géocodage.
       </p>
+      {/* Une seule action principale (la commune) ; la position est une variante discrète, comme dans Garde. */}
       <div className="app-lost-actions">
         <Button
-          variant="out"
+          variant={activationVariant}
           loading={busy}
           disabled={
             sectorLoading || sector === undefined || town.trim().length < 2
@@ -518,7 +526,8 @@ export function SectorSettings({
           Activer les alertes pour cette commune
         </Button>
         <Button
-          variant={activationVariant}
+          variant="quiet"
+          icon="pin"
           disabled={sectorLoading || sector === undefined}
           loading={busy}
           onClick={() => {
@@ -591,27 +600,36 @@ function AlertDetail({
   alert,
   close,
   refreshed,
+  initialNotice = "",
 }: {
   client: FurrixClient;
   alert: LostAlert;
   close: () => void;
-  refreshed: () => void;
+  /** Relecture après un changement ; `text` reste affiché sur la fiche relue. */
+  refreshed: (text?: string) => void;
+  /** Confirmation d'une action qui a fait relire la fiche (ex. « Alerte marquée retrouvée. »). */
+  initialNotice?: string;
 }) {
   const [description, setDescription] = useState(alert.description),
     [instructions, setInstructions] = useState(alert.instructions || "");
   const [seen, setSeen] = useState(localTime()),
     [city, setCity] = useState(alert.city),
     [message, setMessage] = useState(""),
-    [reason, setReason] = useState("");
+    [reason, setReason] = useState(""),
+    [reporting, setReporting] = useState(false);
   const [linkNotice, setLinkNotice] = useState("");
   const [observations, setObservations] = useState<LostSighting[]>([]),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useState(initialNotice),
     [pendingStatus, setPendingStatus] = useState<"found" | "closed">(),
     [busy, setBusy] = useState(false);
   const alive = useAlive(),
     running = useRef(false),
     sighting = useRef(crypto.randomUUID());
+  // Téléphone : la flèche du haut ramène aux alertes (et non à l'accueil) ; le lien du même rôle est masqué.
+  const closing = useRef(close);
+  closing.current = close;
+  usePhoneBar(useMemo(() => ({ title: alert.display_name, back: { label: "Les alertes", onClick: () => closing.current() } }), [alert.display_name]));
   useEffect(() => {
     let active = true;
     void api
@@ -651,7 +669,7 @@ function AlertDetail({
       await operation();
       if (alive.current) {
         setNotice(text);
-        if (refresh) refreshed();
+        if (refresh) refreshed(text);
       }
     } catch (e) {
       if (alive.current) setError(toDataError(e).message);
@@ -662,7 +680,7 @@ function AlertDetail({
   };
   return (
     <section>
-      <Button variant="quiet" onClick={close}>
+      <Button variant="quiet" className="app-lost-back" onClick={close}>
         Revenir aux alertes
       </Button>
       <h2>{alert.display_name}</h2>
@@ -895,29 +913,43 @@ function AlertDetail({
         ))
       )}
       {!alert.is_mine && alert.status === "lost" && (
-        <details>
-          <summary>Signaler cette annonce</summary>
-          <Field label="Motif du signalement">
-            <Textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              maxLength={500}
-            />
-          </Field>
+        <div className="app-lost-report">
           <Button
-            variant="out"
-            loading={busy}
-            disabled={!reason.trim()}
-            onClick={() => {
-              void execute(
-                () => api.reportLost(client, alert.id, reason),
-                "Signalement enregistré pour examen.",
-              );
-            }}
+            variant="quiet"
+            size="sm"
+            icon="flag"
+            iconRight="chevronDown"
+            aria-expanded={reporting}
+            aria-controls="lost-report"
+            onClick={() => setReporting((v) => !v)}
           >
-            Envoyer le signalement
+            Signaler cette annonce
           </Button>
-        </details>
+          {reporting && (
+            <div id="lost-report" className="app-lost-report__body">
+              <Field label="Motif du signalement">
+                <Textarea
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={500}
+                />
+              </Field>
+              <Button
+                variant="out"
+                loading={busy}
+                disabled={!reason.trim()}
+                onClick={() => {
+                  void execute(
+                    () => api.reportLost(client, alert.id, reason),
+                    "Signalement enregistré pour examen.",
+                  );
+                }}
+              >
+                Envoyer le signalement
+              </Button>
+            </div>
+          )}
+        </div>
       )}
       {notice && <Alert tone="ok" title={notice} />}{" "}
       {error && (
@@ -957,6 +989,8 @@ export default function LostPetsArea({
   const [unreadOnly, setUnreadOnly] = useState(false),
     [reading, setReading] = useState<string>();
   const [detailAttempt, setDetailAttempt] = useState(0);
+  // La fiche est relue (et recréée) après un changement de statut : sa confirmation est gardée ici.
+  const [detailNotice, setDetailNotice] = useState<{ id: string; text: string } | null>(null);
   const [detailState, setDetailState] = useState<{
     key: string;
     status: "loading" | "ready" | "error" | "missing";
@@ -983,6 +1017,7 @@ export default function LostPetsArea({
   ]);
   const detailKey = JSON.stringify([owner, route.alertId, detailAttempt]);
   const navigate = (tab: LostTab, id?: string) => {
+    setDetailNotice(null);
     const hash = lostHref(tab, id);
     setRoute(readLostRoute(hash));
     if (window.location.hash !== hash) window.location.hash = hash;
@@ -1144,6 +1179,12 @@ export default function LostPetsArea({
   const shownNotifications = unreadOnly
     ? notifications.filter((n) => !n.read_at)
     : notifications;
+  const open = (tab: LostTab) => {
+    setActionError("");
+    navigate(tab);
+    if (tab === "notifications") setNotificationAttempt((v) => v + 1);
+    else setAttempt((v) => v + 1);
+  };
   const tabs: Array<[LostTab, string]> = [
     ["list", "Les alertes"],
     ["mine", "Mes alertes"],
@@ -1155,23 +1196,24 @@ export default function LostPetsArea({
     <FurrixScope className="app-lost">
       <p className="app-eyebrow">Ensemble, gardons les yeux ouverts</p>
       <h1>Animaux perdus</h1>
-      <div className="app-lost-actions" aria-label="Parcours animaux perdus">
-        {tabs.map(([tab, label]) => (
-          <Button
-            key={tab}
-            disabled={unavailable && tab !== "list"}
-            variant={route.tab === tab ? "ink" : "quiet"}
-            aria-pressed={route.tab === tab}
-            onClick={() => {
-              setActionError("");
-              navigate(tab);
-              if (tab === "notifications") setNotificationAttempt((v) => v + 1);
-              else setAttempt((v) => v + 1);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
+      {/* Les rubriques en puces sur une ligne qui défile ; déclarer une disparition est l'action principale. */}
+      <div className="app-lost-nav">
+        <ChipGroup
+          aria-label="Parcours animaux perdus"
+          className="app-lost-tabs"
+          value={route.tab === "new" ? null : route.tab}
+          options={tabs.filter(([tab]) => tab !== "new").map(([tab, label]) => ({ value: tab, label, disabled: unavailable && tab !== "list" }))}
+          onChange={(tab) => open(tab)}
+        />
+        <Button
+          icon="flag"
+          variant={route.tab === "new" ? "ink" : "main"}
+          aria-pressed={route.tab === "new"}
+          disabled={unavailable}
+          onClick={() => open("new")}
+        >
+          Déclarer une disparition
+        </Button>
       </div>
       {actionError && <Alert tone="err" title={actionError} />}
       {route.invalid ? (
@@ -1185,7 +1227,9 @@ export default function LostPetsArea({
             client={client}
             alert={currentDetail.data}
             close={() => navigate(route.tab)}
-            refreshed={() => {
+            initialNotice={detailNotice?.id === currentDetail.data.id ? detailNotice.text : ""}
+            refreshed={(text) => {
+              if (text) setDetailNotice({ id: currentDetail.data!.id, text });
               setDetailAttempt((v) => v + 1);
               setAttempt((v) => v + 1);
             }}

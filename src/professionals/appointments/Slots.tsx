@@ -8,7 +8,7 @@ import {
   EmptyState,
   Field,
   halfHours,
-  Input,
+  Select,
   Stack,
 } from "../../design-system";
 
@@ -22,7 +22,7 @@ import { ownProfessional } from "../service";
 import { closeSlot, listSlots, publishSlot } from "./service";
 import { agendaHref, slotLabel, slotsHref, timezone } from "./types";
 import { mutationError, RemoteState, useRemote } from "./shared";
-import { SlotBatch, useSlotBatchState } from "./SlotBatch";
+import { DURATIONS, durationLabel, SlotBatch, useSlotBatchState } from "./SlotBatch";
 /** Créneaux publiés par l’établissement, sans horaires fictifs. */
 export function AvailableSlots({
   client,
@@ -160,17 +160,10 @@ export function PublishSlotForm({
               onChange={setStart}
             />
           </Field>
-          <Field label="Durée en minutes">
-            <Input
-              type="number"
-              required
-              min={1}
-              max={1440}
-              step={1}
-              value={duration}
-              disabled={busy}
-              onChange={(e) => setDuration(e.target.value)}
-            />
+          <Field label="Durée du créneau">
+            <Select value={duration} disabled={busy} onChange={(e) => setDuration(e.target.value)}>
+              {DURATIONS.map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
+            </Select>
           </Field>
           <Button variant="main" type="submit" loading={busy}>
             Publier le créneau
@@ -256,6 +249,7 @@ function AccountSlotManager({ client, owner }: { client: FurrixClient; owner: st
         </Alert>
       )}
       {closing.error && <Alert tone="err" title={closing.error} />}
+      {remote.error && <RemoteState {...remote} />}
       <PublishSlotForm client={client} onPublished={remote.reload} />
       <SlotBatch client={client} onPublished={remote.reload} state={batch} />
 

@@ -6,6 +6,7 @@ import type { FurrixClient } from '../services/supabaseClient';
 import { destinations, headerNav, moreNav, routeFromHash, tabNav } from './navigation';
 import { HelpPage } from './tools/Help';
 import { ConnectionNotice } from './ConnectionNotice';
+import { useKeyboardOpen } from './keyboard';
 import { LeaveGuardHost } from './tools/LeaveGuard';
 import { useAccountOverview, type OverviewState } from './useAccountOverview';
 import { PhoneBarContext, type PhoneBarOverride } from './phoneBar';
@@ -67,6 +68,8 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
 }) {
   const [route, setRoute] = useState(() => routeFromHash(window.location.hash));
   const [menuOpen,setMenuOpen]=useState(false);
+  // Clavier ouvert sur téléphone : les onglets du bas cèdent leur place au champ en cours de saisie.
+  const keyboard = useKeyboardOpen();
   const menuToggle=useRef<HTMLElement|null>(null);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState('');
@@ -132,7 +135,7 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
         : <section className="app-page app-pending"><p className="app-eyebrow">Bientôt dans ton quartier</p><h1>{pending?.label || 'Tes conversations'}</h1><span className="app-stage">En préparation</span><p>{pending?.text || 'Tu retrouveras ici les conversations liées à tes matchs, demandes de garde et rendez-vous.'}</p><p>{route === 'rencontres' ? 'Un j’aime, puis un match réciproque : vous pourrez discuter et proposer une rencontre.' : 'Ce service n’est pas encore disponible. Aucune recherche, demande ou réservation n’est envoyée.'}</p><a className="app-outline" href="#/accueil">Revenir à l’accueil <ArrowRight size={18} aria-hidden /></a></section>}
       <footer className="app-footer"><span>furrix · Bien ensemble, tout simplement.</span><a href="#/aide">Aide</a><a href="#/compte">Mon compte</a></footer>
     </main></PhoneBarContext.Provider>
-    <FurrixScope className="app-tabbar"><TabBar items={tabNav} current={currentTab} /></FurrixScope>
+    {!keyboard && <FurrixScope className="app-tabbar"><TabBar items={tabNav} current={currentTab} /></FurrixScope>}
   </div>;
 }
 

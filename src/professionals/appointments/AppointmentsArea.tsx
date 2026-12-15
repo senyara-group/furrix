@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   Alert,
   Button,
+  ButtonRow,
   Card,
   EmptyState,
   Field,
@@ -118,10 +119,17 @@ export function AppointmentDetail({
       </EmptyState>
     );
   const pro = item.role === "professional",
-    open = ["pending", "countered"].includes(item.status);
+    open = ["pending", "countered"].includes(item.status),
+    upcoming = item.status === "confirmed" && new Date(item.ends_at).getTime() > Date.now() && !cancelling;
+  const refresh = (
+    <Button variant="out" icon="retry" disabled={busy} onClick={remote.reload} aria-label="Actualiser le rendez-vous">
+      Actualiser
+    </Button>
+  );
   return (
     <Stack gap={4}>
       <AppointmentNotice />
+      {remote.error && !error && <RemoteState {...remote} />}
       {error && (
         <Alert
           tone="err"
@@ -234,15 +242,27 @@ export function AppointmentDetail({
                 onChange={(e) => setNote(e.target.value)}
               />
             </Field>
-            {item.status === "pending" && (
+            <ButtonRow>
+              {item.status === "pending" && (
+                <Button
+                  variant="main"
+                  icon="check"
+                  loading={busy}
+                  aria-label="Confirmer ce rendez-vous"
+                  onClick={() => void act("confirm", item.slot_id)}
+                >
+                  Confirmer
+                </Button>
+              )}
               <Button
-                variant="main"
+                variant="out"
                 loading={busy}
-                onClick={() => void act("confirm", item.slot_id)}
+                aria-label="Refuser la demande"
+                onClick={() => void act("decline")}
               >
-                Confirmer ce rendez-vous
+                Refuser
               </Button>
-            )}
+            </ButtonRow>
             <Field label="Autre créneau">
               <Select
                 value={alternate}
@@ -268,13 +288,6 @@ export function AppointmentDetail({
             >
               Proposer cet autre créneau
             </Button>
-            <Button
-              variant="quiet"
-              loading={busy}
-              onClick={() => void act("decline")}
-            >
-              Refuser la demande
-            </Button>
           </Stack>
         </Card>
       )}
@@ -289,13 +302,17 @@ export function AppointmentDetail({
               Accepter ce nouveau créneau
             </Button>
           )}
-          <Button
-            variant="out"
-            loading={busy}
-            onClick={() => void act("withdraw")}
-          >
-            Retirer ma demande
-          </Button>
+          <ButtonRow>
+            <Button
+              variant="out"
+              loading={busy}
+              aria-label="Retirer ma demande"
+              onClick={() => void act("withdraw")}
+            >
+              Retirer
+            </Button>
+            {refresh}
+          </ButtonRow>
         </Stack>
       )}
       {item.status === "confirmed" &&
@@ -329,19 +346,21 @@ export function AppointmentDetail({
             </Stack>
           </Card>
         ) : (
-          <Button
-            variant="out"
-            onClick={() => {
-              setNote("");
-              setCancelling(true);
-            }}
-          >
-            Annuler le rendez-vous
-          </Button>
+          <ButtonRow>
+            <Button
+              variant="out"
+              onClick={() => {
+                setNote("");
+                setCancelling(true);
+              }}
+            >
+              Annuler le rendez-vous
+            </Button>
+            {refresh}
+          </ButtonRow>
         ))}
-      <Button variant="out" disabled={busy} onClick={remote.reload}>
-        Actualiser le rendez-vous
-      </Button>
+      {/* Actualiser rejoint la rangée d'actions quand il y en a une ; sinon il reste seul. */}
+      {!(open && !pro) && !upcoming && refresh}
     </Stack>
   );
 }

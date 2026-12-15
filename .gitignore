@@ -29,3 +29,8 @@ supabase/checks/results/
 
 # Cache local du compilateur TypeScript
 *.tsbuildinfo
+
+# Parcours Playwright (résultats locaux)
+test-results/
+playwright-report/
+.e2e/

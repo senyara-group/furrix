@@ -8,7 +8,6 @@ import {
   dayKey,
   Field,
   halfHours,
-  Input,
   Select,
   Stack,
   StatusBadge,
@@ -18,6 +17,12 @@ import { publishSlot } from "./service";
 import { slotLabel, timezone } from "./types";
 
 export const MAX_BATCH = 20;
+/** Durées proposées pour un créneau, en minutes : une liste Furrix plutôt qu'un champ numérique du système. */
+export const DURATIONS = ["10", "15", "20", "30", "45", "60", "90", "120", "180", "240"];
+export const durationLabel = (m: string) => {
+  const n = Number(m);
+  return n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60}` : `${n / 60} h`;
+};
 export type Plan = { date: string; start: string; end: string; duration: string };
 export type PlannedSlot = { starts: string; ends: string };
 
@@ -155,8 +160,10 @@ export function SlotBatch({ client, onPublished, state }: {
               {[...halfHours().slice(1), "23:59"].map((h) => <option key={h} value={h}>{h}</option>)}
             </Select>
           </Field>
-          <Field label="Durée de chaque créneau (minutes)">
-            <Input type="number" inputMode="numeric" min={5} max={1440} step={5} value={plan.duration} onChange={(e) => set({ duration: e.target.value })} />
+          <Field label="Durée de chaque créneau">
+            <Select value={plan.duration} onChange={(e) => set({ duration: e.target.value })}>
+              {DURATIONS.map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
+            </Select>
           </Field>
         </fieldset>
         <Button variant="out" disabled={busy || (sent && !!open.length)} onClick={prepare}>

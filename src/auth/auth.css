@@ -13,7 +13,7 @@ body:has(.furrix-auth){margin:0}
 .fa-panel .fa-hint{font:var(--fx-type-body-sm);color:var(--fx-color-ink-muted)}
 .fa-panel .fx-alert{margin:0 0 20px}
 .fa-form{display:grid;gap:18px}
-.fa-actions{display:grid;gap:10px;margin:8px 0}
+.fa-actions{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}.fa-actions>.fx-btn{flex:1 1 9rem;width:auto;white-space:normal;text-align:center}
 .fa-checks{display:grid;gap:8px;margin:8px 0 16px}
 .fa-links{display:flex;flex-wrap:wrap;gap:4px;margin:16px -12px 0}
 .fa-panel > .fx-btn{margin-top:8px}
