@@ -113,7 +113,7 @@ export async function createPaymentCase(owner: Account, sitter: Account, { withd
     insert into public.sitting_requests(id,owner_id,sitter_id,pet_id,service,starts_at,ends_at,units,unit_price_cents,status,request_id)
      values('${sitting}','${owner.id}','${sitter.id}','${pet}','visite',now()+interval '5 days',now()+interval '6 days',2,2000,'accepted','${sitting}');
     insert into public.sitting_payment_attempts(id,sitting_id,owner_id,sitter_id,stripe_account,units,unit_price_cents,amount_cents,commission_basis_points,application_fee_cents,starts_at,prepared_at,expires_at,stripe_session_id,payment_state)
-     values('${attempt}','${sitting}','${owner.id}','${sitter.id}','acct_e2efictif',2,2000,4000,1250,500,now()+interval '5 days',${now - 7200},${now - 3600},'cs_test_e2e${attempt.replaceAll("-", "")}','prepared');
+     values('${attempt}','${sitting}','${owner.id}','${sitter.id}','acct_e2efictif',2,2000,4000,1250,500,now()+interval '5 days',${now - 7200},${now - 3600},'cs_test_e2e${attempt.replace(/-/g, "")}','prepared');
     ${withdrawal ? `insert into public.sitting_checkout_cancellations(attempt_id,actor_id,action,result) values('${attempt}','${owner.id}','withdraw','pending');` : ""}
   `);
   return { sitting, attempt };

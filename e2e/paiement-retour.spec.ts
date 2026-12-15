@@ -11,7 +11,7 @@ test.beforeAll(async () => {
 /** Ce que ferait la réception signée de Stripe, appliqué directement à la base locale (triggers ignorés pour ce seul essai). */
 const confirmLate = (sitting: string, attempt: string) => localSql(`
   set session_replication_role = replica;
-  update public.sitting_payment_attempts set payment_state='paid', payment_intent_id='pi_e2e${attempt.replaceAll("-", "")}', paid_at=now() where id='${attempt}';
+  update public.sitting_payment_attempts set payment_state='paid', payment_intent_id='pi_e2e${attempt.replace(/-/g, "")}', paid_at=now() where id='${attempt}';
   update public.sitting_requests set status='confirmed', paid_at=(select paid_at from public.sitting_payment_attempts where id='${attempt}') where id='${sitting}';
   set session_replication_role = origin;`);
 
