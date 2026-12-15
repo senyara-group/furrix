@@ -230,7 +230,7 @@ export function SwipeProfile({ photo, media, nameAs: Name = 'p', distance, name,
   return (
     <>
       <div className="fx-profile__photo">
-        {media ?? (photo ? <img src={photo.src} alt={photo.alt} draggable={false} style={photo.position ? { objectPosition: photo.position } : undefined} /> : null)}
+        {media ?? (photo ? <img src={photo.src} alt={photo.alt} decoding="async" draggable={false} style={photo.position ? { objectPosition: photo.position } : undefined} /> : null)}
         {distance ? <span className="fx-profile__dist"><Icon name="pin" size={14} strokeWidth={2.2} />{distance}</span> : null}
       </div>
       <div className="fx-profile__info">
@@ -315,7 +315,7 @@ export type MatchSide = { photo: PhotoSource } | { initials: string };
 
 function MatchFace({ side }: { side: MatchSide }) {
   if ('photo' in side) {
-    return <img className="fx-match__avatar" src={side.photo.src} alt={side.photo.alt ?? ''} style={side.photo.position ? { objectPosition: side.photo.position } : undefined} />;
+    return <img className="fx-match__avatar" decoding="async" src={side.photo.src} alt={side.photo.alt ?? ''} style={side.photo.position ? { objectPosition: side.photo.position } : undefined} />;
   }
   return <span className="fx-mono fx-match__avatar" aria-hidden="true">{side.initials}</span>;
 }

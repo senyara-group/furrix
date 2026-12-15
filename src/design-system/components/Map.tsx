@@ -64,7 +64,7 @@ export interface MapCardProps {
 export function MapCard({ photo, initials, name, tag, meta, linkLabel = 'Voir la fiche', onClick }: MapCardProps) {
   return (
     <button type="button" className="fx-mapcard" onClick={onClick}>
-      {photo ? <img src={photo.src} alt={photo.alt ?? ''} /> : <span className="fx-mono fx-mapcard__mono" aria-hidden="true">{initials}</span>}
+      {photo ? <img loading="lazy" decoding="async" src={photo.src} alt={photo.alt ?? ''} /> : <span className="fx-mono fx-mapcard__mono" aria-hidden="true">{initials}</span>}
       <span className="fx-mapcard__body">
         <span className="fx-res__name">{name}</span>
         {tag}
