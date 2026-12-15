@@ -3,6 +3,7 @@ import { usePhoneBar } from "../app/phoneBar";
 import {
   Alert,
   Button,
+  Checkbox,
   ChipGroup,
   DateField,
   Field,
@@ -354,15 +355,14 @@ function NewAlert({
                 />
               </Field>
             </div>
-            <label className="app-lost-wide app-lost-check">
-              <input
-                type="checkbox"
-                checked={values.photo}
-                onChange={(e) => change("photo", e.target.checked)}
-              />
+            <Checkbox
+              className="app-lost-wide"
+              checked={values.photo}
+              onChange={(e) => change("photo", e.target.checked)}
+            >
               Copier la photo principale de son profil dans l’alerte, si elle
               existe.
-            </label>
+            </Checkbox>
             <p className="app-lost-wide">
               Une notification sera créée dans Furrix pour les abonnés de ce
               secteur. Les notifications push hors application ne sont pas

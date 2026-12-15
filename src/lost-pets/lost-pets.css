@@ -50,16 +50,6 @@
   max-width: 100%;
   margin-block: var(--fx-space-5);
 }
-.app-lost-check {
-  display: flex;
-  align-items: center;
-  gap: var(--fx-space-3);
-  min-height: var(--fx-size-input);
-}
-.app-lost-check input {
-  width: var(--fx-space-5);
-  height: var(--fx-space-5);
-}
 .app-lost-filter {
   display: flex;
   gap: var(--fx-space-4);

@@ -14,7 +14,7 @@ import type { FurrixClient } from '../services/supabaseClient';
 import PetRetirement from './PetRetirement';
 import { PetPhoto } from './PetPhoto';
 import { WebPhotoPicker, type PhotoSend } from './WebPhotoPicker';
-import { Alert, Button, EmptyState, Field, FurrixScope, Input, Select, Textarea } from '../design-system';
+import { Alert, Button, Checkbox, EmptyState, Field, FurrixScope, Input, Select, Textarea } from '../design-system';
 import './pets.css';
 import { CityInput } from '../places/CityInput';
 
@@ -57,7 +57,7 @@ function PetEditor({ client, ownerId, pet, onSaved, onCancel }: { client: Furrix
       <Field label="Objectif *" error={errors.purpose}><Select {...field('purpose')} required><option value="">Choisir un objectif</option>{PET_PURPOSES.map((v) => <option key={v} value={v}>{labels[v]}</option>)}</Select></Field>
       <Field className="pet-full" label="Quelques mots sur lui" error={errors.bio}><Textarea {...field('bio')} maxLength={PET_LIMITS.bio} rows={4} placeholder="Son caractère, ses habitudes…" /></Field>
     </div></fieldset><fieldset disabled={busy}><legend>Pour les rencontres</legend><p className="app-small">Facultatif. Ces informations sont affichées sur sa carte, telles que tu les déclares.</p><div className="pet-fields">
-<div className="pet-full" role="group" aria-labelledby="pet-goals-label"><span id="pet-goals-label">Il cherche</span><div className="pet-checks">{PET_MEETING_GOALS.map(goal=>{const list=values.goals?values.goals.split(','):[];const on=list.includes(goal);return <label key={goal}><input type="checkbox" checked={on} onChange={()=>setValues(v=>({...v,goals:(on?list.filter(g=>g!==goal):[...list,goal]).join(',')}))}/>{meetingLabels[goal]}</label>;})}</div>{errors.goals&&<p role="alert">{errors.goals}</p>}</div>
+<div className="pet-full" role="group" aria-labelledby="pet-goals-label"><span id="pet-goals-label">Il cherche</span><div className="pet-checks">{PET_MEETING_GOALS.map(goal=>{const list=values.goals?values.goals.split(','):[];const on=list.includes(goal);return <Checkbox key={goal} checked={on} onChange={()=>setValues(v=>({...v,goals:(on?list.filter(g=>g!==goal):[...list,goal]).join(',')}))}>{meetingLabels[goal]}</Checkbox>;})}</div>{errors.goals&&<p role="alert">{errors.goals}</p>}</div>
 <Field label="Gabarit" error={errors.size}><Select {...field('size')}><option value="">Non renseigné</option>{PET_SIZES.map(v=><option key={v} value={v}>{meetingLabels[v]}</option>)}</Select></Field>
 <Field label="Caractère" error={errors.temperament}><Input {...field('temperament')} maxLength={PET_MEETING_LIMITS.temperament}/></Field>
 <Field label="S’entend avec" error={errors.good_with}><Input {...field('good_with')} maxLength={PET_MEETING_LIMITS.good_with}/></Field>

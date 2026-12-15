@@ -1,6 +1,6 @@
 import {MessageDraftProvider} from '../meetings/messageDrafts';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ArrowRight, Sun, Dog, LogOut, CalendarDays, PawPrint, Heart, HandHeart, Stethoscope } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, Sun, Dog, CalendarDays, PawPrint, Heart, HandHeart, Stethoscope } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import type { FurrixClient } from '../services/supabaseClient';
 import { destinations, headerNav, moreNav, routeFromHash, tabNav } from './navigation';
@@ -12,7 +12,7 @@ import { useAccountOverview, type OverviewState } from './useAccountOverview';
 import { PhoneBarContext, type PhoneBarOverride } from './phoneBar';
 import '../design-system/styles';
 import './shell.css';
-import { Avatar, FurrixScope, HeaderAction, IconButton, Logo, PhoneBar, SiteHeader, TabBar } from '../design-system';
+import { Avatar, Button, FurrixScope, HeaderAction, IconButton, Logo, PhoneBar, SiteHeader, TabBar } from '../design-system';
 import PetsWorkspace from '../pets/PetsWorkspace';
 import AccountArea from '../account/AccountArea';
 import { AndroidPushProvider, useAndroidPush } from '../push/PushProvider';
@@ -47,7 +47,7 @@ function Home({ overview, activity, firstSteps }: { overview: OverviewState; act
       <div><p className="app-eyebrow"><Sun size={17} aria-hidden /> Le quotidien, en bonne compagnie</p>
         <h1>{name ? `Salut ${name}.` : 'Bienvenue chez toi.'}<br />Et si on prenait<br className="app-desktop-break" /> l’air ensemble ?</h1>
         <p>De nouvelles rencontres, une garde attentionnée,<br className="app-desktop-break" /> les bons professionnels. Tout pour eux, près de toi.</p>
-        <a className="app-primary" href={overview.status==='ready'&&!overview.data?.pets.length?'#/animaux?nouveau=1':'#/animaux'}>{overview.status==='ready'&&!overview.data?.pets.length?'Présenter mon animal':'Retrouver mes animaux'} <ArrowRight size={18} aria-hidden /></a>
+        <Button as="a" iconRight="arrowRight" href={overview.status==='ready'&&!overview.data?.pets.length?'#/animaux?nouveau=1':'#/animaux'}>{overview.status==='ready'&&!overview.data?.pets.length?'Présenter mon animal':'Retrouver mes animaux'}</Button>
       </div>
       <div className="app-park-scene" aria-hidden="true"><div className="app-sun-disc" /><div className="app-hill app-hill-back" /><div className="app-hill app-hill-front" /><div className="app-dog"><Dog size={100} strokeWidth={1.2} /></div><div className="app-scene-note"><PawPrint size={16} /> Les petits bonheurs sont dehors.</div></div>
     </section>
@@ -113,11 +113,11 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
       back={phoneBar?.back ?? (isTab ? undefined : { label: 'Retour à l’accueil', onClick: () => go('accueil') })} /></FurrixScope>
     {menuOpen&&<FurrixScope><nav onClick={(event) => { if ((event.target as HTMLElement).closest('a')) setMenuOpen(false); }} id="app-account-menu" className="app-account-menu" aria-label="Menu du compte"><a href="#/animaux" aria-current={route==='animaux'?'page':undefined}>Mes animaux</a><a href="#/compte" aria-current={route==='compte'?'page':undefined}>Mon compte</a><a href="#/animaux-perdus" aria-current={route==='animaux-perdus'?'page':undefined}>Animaux perdus</a><a href="#/animaux-perdus?notifications">Notifications animaux perdus</a><a href="#/aide" aria-current={route==='aide'?'page':undefined}>Aide</a></nav></FurrixScope>}
     <PhoneBarContext.Provider value={setPhoneBar}><main id="app-content" tabIndex={-1} ref={title}>
-      {overview.status === 'error' && <div className="app-load-error" role="alert">Ton espace n’a pas pu être chargé. <button onClick={retry}>Réessayer</button></div>}
+      {overview.status === 'error' && <div className="app-load-error" role="alert">Ton espace n’a pas pu être chargé. <Button variant="out" size="sm" icon="retry" onClick={retry}>Réessayer</Button></div>}
       <ConnectionNotice onRefresh={preview ? undefined : retry} />
       {localNotice}
       {route === 'accueil' ? <Home overview={overview} activity={activityContent} firstSteps={firstStepsContent} />
-        : route === 'plus' ? <section className="app-page"><h1>Plus</h1><p>Retrouve tes animaux, ton compte et les alertes de ton secteur.</p><nav className="app-more-links" aria-label="Plus de destinations">{moreNav.map((item) => <a className="app-outline" key={item.id} href={item.href}>{item.label}<ArrowRight size={18} aria-hidden /></a>)}</nav></section>
+        : route === 'plus' ? <section className="app-page"><h1>Plus</h1><p>Retrouve tes animaux, ton compte et les alertes de ton secteur.</p><nav className="app-more-links" aria-label="Plus de destinations">{moreNav.map((item) => <Button as="a" variant="out" key={item.id} href={item.href} iconRight="arrowRight">{item.label}</Button>)}</nav></section>
         : route === 'aide' ? <HelpPage />
         : route === 'notifications' && notificationsContent ? notificationsContent
         : route === 'animaux-perdus' && lostContent ? lostContent
@@ -127,12 +127,12 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
         : route === 'garde' && gardeContent ? gardeContent
         : route === 'compte' && accountContent ? accountContent
         : route === 'compte' ? <section className="app-page"><p className="app-eyebrow">Ton espace personnel</p><h1>Mon compte</h1><p>Un seul compte pour le web et les applications mobiles.</p><dl><dt>E-mail</dt><dd>{email || (preview ? 'Non affiché dans cet aperçu' : 'Non renseigné')}</dd><dt>Prénom</dt><dd>{overview.data?.profile.name || 'Non renseigné'}</dd><dt>Ville</dt><dd>{overview.data?.profile.city || 'Non renseignée'}</dd></dl>
-          <p className="app-small">{preview ? 'Cet aperçu n’enregistre aucune modification.' : 'Ton profil sera disponible après le chargement de ton espace.'}</p><button className="app-outline" disabled={!onSignOut || leaving} onClick={() => { void signOut(); }}><LogOut size={18} aria-hidden />{leaving ? 'Déconnexion…' : 'Déconnecter cet appareil'}</button>{error && <p role="alert">{error}</p>}</section>
+          <p className="app-small">{preview ? 'Cet aperçu n’enregistre aucune modification.' : 'Ton profil sera disponible après le chargement de ton espace.'}</p><Button variant="out" disabled={!onSignOut || leaving} onClick={() => { void signOut(); }}>{leaving ? 'Déconnexion…' : 'Déconnecter cet appareil'}</Button>{error && <p role="alert">{error}</p>}</section>
         : route === 'animaux' && petsContent ? petsContent : route === 'animaux' ? <section className="app-page"><p className="app-eyebrow">Ceux qui partagent ta vie</p><h1>Mes animaux</h1>{overview.status === 'loading' ? <p role="status">Chargement des profils…</p>
           : overview.status === 'error' ? <p>Réessaie le chargement de ton espace pour retrouver leurs profils.</p>
           : overview.data?.pets.length ? <div className="app-pet-list">{overview.data.pets.map((pet) => <article key={pet.id}><PawPrint size={26} aria-hidden /><h2>{pet.name}</h2><p>{pet.species}{pet.breed ? ` · ${pet.breed}` : ''}</p><p>{pet.city || 'Ville non renseignée'}</p></article>)}</div>
           : <div className="app-empty"><PawPrint size={42} strokeWidth={1.3} aria-hidden /><h2>Chaque aventure commence avec eux.</h2><p>Aucun animal n’est encore associé à cet espace. La création et l’édition des profils arrivent au prochain lot.</p></div>}</section>
-        : <section className="app-page app-pending"><p className="app-eyebrow">Bientôt dans ton quartier</p><h1>{pending?.label || 'Tes conversations'}</h1><span className="app-stage">En préparation</span><p>{pending?.text || 'Tu retrouveras ici les conversations liées à tes matchs, demandes de garde et rendez-vous.'}</p><p>{route === 'rencontres' ? 'Un j’aime, puis un match réciproque : vous pourrez discuter et proposer une rencontre.' : 'Ce service n’est pas encore disponible. Aucune recherche, demande ou réservation n’est envoyée.'}</p><a className="app-outline" href="#/accueil">Revenir à l’accueil <ArrowRight size={18} aria-hidden /></a></section>}
+        : <section className="app-page app-pending"><p className="app-eyebrow">Bientôt dans ton quartier</p><h1>{pending?.label || 'Tes conversations'}</h1><span className="app-stage">En préparation</span><p>{pending?.text || 'Tu retrouveras ici les conversations liées à tes matchs, demandes de garde et rendez-vous.'}</p><p>{route === 'rencontres' ? 'Un j’aime, puis un match réciproque : vous pourrez discuter et proposer une rencontre.' : 'Ce service n’est pas encore disponible. Aucune recherche, demande ou réservation n’est envoyée.'}</p><Button as="a" variant="out" href="#/accueil" iconRight="arrowRight">Revenir à l’accueil</Button></section>}
       <footer className="app-footer"><span>furrix · Bien ensemble, tout simplement.</span><a href="#/aide">Aide</a><a href="#/compte">Mon compte</a></footer>
     </main></PhoneBarContext.Provider>
     {!keyboard && <FurrixScope className="app-tabbar"><TabBar items={tabNav} current={currentTab} /></FurrixScope>}
