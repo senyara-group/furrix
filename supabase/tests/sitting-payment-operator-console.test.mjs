@@ -82,6 +82,16 @@ test('espace opérateur des paiements : lecture réservée, sans écriture ni do
    assert.equal(dn.reason,'creation_unknown');assert.equal(dn.has_session,false);
   });
 
+  await t.test('intervention en cours : signalée dans la liste et le dossier, lecture sans prise de bail',async()=>{
+   await db.query("insert into sitting_payment_resolutions(id,attempt_id,operator_id,claim,lease_until) values($1,$2,$3,$4,now()+interval '2 minutes')",[uuid(),review.attempt,operator,uuid()]);
+   const row=(await op('select * from operator_sitting_payment_reviews()')).find(r=>r.attempt_id===review.attempt);
+   assert.equal(row.resolution_busy,true);
+   const d=(await op('select operator_sitting_payment_dossier($1) d',[review.attempt]))[0].d;
+   assert.equal(d.resolutions.length,1);assert.equal(d.resolutions[0].busy,true);assert.equal(d.resolutions[0].state,'pending');
+   assert.equal((await db.query("select count(*)::int n from sitting_payment_resolutions where attempt_id=$1",[review.attempt])).rows[0].n,1);
+   await db.query('delete from sitting_payment_resolutions where attempt_id=$1',[review.attempt]);
+  });
+
   await t.test('un dossier sans problème s\'ouvre sans motif ; aucune écriture',async()=>{
    const ok=await fixture({state:'paid',status:'confirmed'});
    const before=(await db.query('select jsonb_agg(to_jsonb(a) order by a.id) d from sitting_payment_attempts a')).rows[0].d;
