@@ -11,13 +11,20 @@ export interface MessageBubbleProps {
   time?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Résultat de recherche : `match` (trouvé) ou `current` (résultat affiché). */
+  found?: 'match' | 'current';
+  /** Petites actions sous le texte (copier…). */
+  actions?: ReactNode;
+  /** Repère pour amener le message à l'écran. */
+  anchor?: string;
 }
 
-export function MessageBubble({ from, time, children, className }: MessageBubbleProps) {
+export function MessageBubble({ from, time, children, className, found, actions, anchor }: MessageBubbleProps) {
   return (
-    <p className={cx('fx-bubble', `fx-bubble--${from}`, className)}>
+    <p className={cx('fx-bubble', `fx-bubble--${from}`, found && `fx-bubble--${found}`, className)} data-message={anchor}
+      aria-current={found === 'current' ? 'true' : undefined}>
       {children}
-      {time ? <span className="fx-bubble__time">{time}</span> : null}
+      {time || actions ? <span className="fx-bubble__time">{time}{actions ? <span className="fx-bubble__actions">{actions}</span> : null}</span> : null}
     </p>
   );
 }
