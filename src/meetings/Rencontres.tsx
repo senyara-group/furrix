@@ -3,7 +3,7 @@ import {
   ActionBar, AnimalCard, AnimalGrid, Alert, Button, Card, Chip, CheckList, DetailLayout, EmptyState, Facts, FurrixScope,
   HeroGallery, IconButton, Loading, MatchPair, Monogram, Note, OptionGroup, Page, PageHeader, PetSwitcher, Row, Segmented,
   Separator, Stack, StatusBadge, Steps, SwipeActions, SwipeDeck, SwipeProfile, Tag, Text, Toast, Who,
-  Icon, Input, MapCard, MapFrame, MapMarker, MapMe, MapNote, Field, useBreakpoint, type SwipeDeckHandle, type SwipeDecision,
+  Icon, MapCard, MapFrame, MapMarker, MapMe, MapNote, Field, useBreakpoint, type SwipeDeckHandle, type SwipeDecision,
 } from '../design-system';
 import type { PetRow } from '../types/database';
 import type { FurrixClient } from '../services/supabaseClient';

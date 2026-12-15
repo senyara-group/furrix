@@ -40,12 +40,3 @@ export async function saveProfessional(
   if (error) throw toDataError(error);
   return data;
 }
-export async function setProfessionalActive(
-  client: FurrixClient,
-  active: boolean,
-) {
-  const { error } = await client.rpc("set_professional_active", {
-    p_active: active,
-  });
-  if (error) throw toDataError(error);
-}

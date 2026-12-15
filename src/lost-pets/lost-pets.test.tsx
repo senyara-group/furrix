@@ -13,7 +13,10 @@ import { pickDate } from "../test/pickers";
 import type { PetRow } from "../types/database";
 import type { LostAlert, LostForm, LocalNotification } from "./types";
 import LostPetsArea from "./LostPetsArea";
-import LocalAlertNotice from "./LocalAlertNotice";
+import { useLocalAlertUnread } from "./useLocalAlertUnread";
+function LocalAlertNotice({ client, owner }: { client: Parameters<typeof useLocalAlertUnread>[0]; owner: string }) {
+  return useLocalAlertUnread(client, owner) ? <aside role="status">alerte</aside> : null;
+}
 import * as api from "./service";
 import * as geo from "../meetings/location";
 import * as cities from '../places/cities';
