@@ -84,3 +84,13 @@ export async function requestAppointment(owner: Account, slot: string, pet: stri
   if (error) throw error;
   return data as string;
 }
+
+/** Animal visible dans Rencontres : zone de rencontre arrondie à Lille. */
+export async function createMeetingPet(owner: Account, name: string, at = { lat: 50.63, lng: 3.06 }) {
+  const id = await createPet(owner, name);
+  const goals = await owner.client.from("pets").update({ meeting_goals: ["balade"], size: "moyen" }).eq("id", id);
+  if (goals.error) throw goals.error;
+  const { error } = await owner.client.rpc("set_pet_meeting_location", { p_pet: id, p_lat: at.lat, p_lng: at.lng });
+  if (error) throw error;
+  return id;
+}
