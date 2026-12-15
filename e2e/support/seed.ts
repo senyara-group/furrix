@@ -2,6 +2,7 @@
  * Comptes fictifs pour les parcours Playwright, créés sur une base Supabase LOCALE uniquement.
  * La clé service_role vient de `supabase status` (machine locale) : jamais d'une base hébergée.
  */
+import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -93,4 +94,27 @@ export async function createMeetingPet(owner: Account, name: string, at = { lat:
   const { error } = await owner.client.rpc("set_pet_meeting_location", { p_pet: id, p_lat: at.lat, p_lng: at.lng });
   if (error) throw error;
   return id;
+}
+
+/**
+ * SQL superutilisateur sur la base LOCALE du parcours (conteneur Docker de `scripts/e2e-supabase.mjs`).
+ * Réservé aux registres financiers qu'aucun rôle applicatif ne peut écrire (opérateurs, tentatives fictives).
+ */
+export function localSql(sql: string): string {
+  localEnv();
+  return execFileSync("docker", ["exec", "-i", "supabase_db_furrix-e2e", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-qtA"], { input: sql, encoding: "utf8" }).trim();
+}
+
+/** Garde acceptée avec une tentative de paiement fictive (aucun appel Stripe) et, au besoin, un retrait interrompu. */
+export async function createPaymentCase(owner: Account, sitter: Account, { withdrawal = true } = {}) {
+  const pet = await createPet(owner, "Recette paiement");
+  const sitting = randomUUID(), attempt = randomUUID(), now = Math.floor(Date.now() / 1000);
+  localSql(`
+    insert into public.sitting_requests(id,owner_id,sitter_id,pet_id,service,starts_at,ends_at,units,unit_price_cents,status,request_id)
+     values('${sitting}','${owner.id}','${sitter.id}','${pet}','visite',now()+interval '5 days',now()+interval '6 days',2,2000,'accepted','${sitting}');
+    insert into public.sitting_payment_attempts(id,sitting_id,owner_id,sitter_id,stripe_account,units,unit_price_cents,amount_cents,commission_basis_points,application_fee_cents,starts_at,prepared_at,expires_at,stripe_session_id,payment_state)
+     values('${attempt}','${sitting}','${owner.id}','${sitter.id}','acct_e2efictif',2,2000,4000,1250,500,now()+interval '5 days',${now - 7200},${now - 3600},'cs_test_e2e${attempt.replaceAll("-", "")}','prepared');
+    ${withdrawal ? `insert into public.sitting_checkout_cancellations(attempt_id,actor_id,action,result) values('${attempt}','${owner.id}','withdraw','pending');` : ""}
+  `);
+  return { sitting, attempt };
 }
