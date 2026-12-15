@@ -109,7 +109,7 @@ export function UseCard({ image, title, children, as: Tag = 'a', className, ...r
 export function HeroGallery({ photos, className }: { photos: PhotoSource[]; className?: string }) {
   return (
     <div className={cx('fx-hero', className)}>
-      {photos.slice(0, 2).map((p) => <img key={p.src} src={p.src} alt={p.alt ?? ''} style={imgStyle(p)} />)}
+      {photos.slice(0, 2).map((p) => <img key={p.src} loading="lazy" decoding="async" src={p.src} alt={p.alt ?? ''} style={imgStyle(p)} />)}
     </div>
   );
 }

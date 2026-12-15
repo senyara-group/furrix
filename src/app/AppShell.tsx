@@ -4,7 +4,6 @@ import { ArrowUpRight, ArrowRight, Sun, Dog, CalendarDays, PawPrint, Heart, Hand
 import type { User } from '@supabase/supabase-js';
 import type { FurrixClient } from '../services/supabaseClient';
 import { destinations, headerNav, moreNav, routeFromHash, tabNav } from './navigation';
-import { HelpPage } from './tools/Help';
 import { ConnectionNotice } from './ConnectionNotice';
 import { useKeyboardOpen } from './keyboard';
 import { LeaveGuardHost } from './tools/LeaveGuard';
@@ -13,8 +12,6 @@ import { PhoneBarContext, type PhoneBarOverride } from './phoneBar';
 import '../design-system/styles';
 import './shell.css';
 import { Avatar, Button, FurrixScope, HeaderAction, IconButton, Logo, PhoneBar, SiteHeader, TabBar } from '../design-system';
-import PetsWorkspace from '../pets/PetsWorkspace';
-import AccountArea from '../account/AccountArea';
 import { AndroidPushProvider, useAndroidPush } from '../push/PushProvider';
 import type { ReactNode } from 'react';
 import { AppError } from '../services/errors';
@@ -26,8 +23,16 @@ const MessagesArea = lazy(loadMessages);
 const ProfessionalsArea = lazy(()=>import('../professionals/ProfessionalsArea'));
 const loadGarde = () => import('../sitting/Garde');
 const GardeArea = lazy(loadGarde);
+// Espaces chargés à la demande (puis préchargés en tâche de fond) : premier affichage plus léger.
+const loadPets = () => import('../pets/PetsWorkspace');
+const loadAccount = () => import('../account/AccountArea');
+const loadLost = () => import('../lost-pets/LostPetsArea');
+const loadHelp = () => import('./tools/Help');
+const PetsWorkspace = lazy(loadPets);
+const AccountArea = lazy(loadAccount);
+const LostPetsArea = lazy(loadLost);
+const HelpPage = lazy(() => loadHelp().then((m) => ({ default: m.HelpPage })));
 const pageLoading = <p role="status" className="app-small">Chargement…</p>;
-import LostPetsArea from '../lost-pets/LostPetsArea';
 import Notifications, { NotificationsProvider, useNotifications } from '../notifications/Notifications';
 import HomeActivity from './home/HomeActivity';
 import FirstSteps from './home/FirstSteps';
@@ -118,7 +123,7 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
       {localNotice}
       {route === 'accueil' ? <Home overview={overview} activity={activityContent} firstSteps={firstStepsContent} />
         : route === 'plus' ? <section className="app-page"><h1>Plus</h1><p>Retrouve tes animaux, ton compte et les alertes de ton secteur.</p><nav className="app-more-links" aria-label="Plus de destinations">{moreNav.map((item) => <Button as="a" variant="out" key={item.id} href={item.href} iconRight="arrowRight">{item.label}</Button>)}</nav></section>
-        : route === 'aide' ? <HelpPage />
+        : route === 'aide' ? <Suspense fallback={pageLoading}><HelpPage /></Suspense>
         : route === 'notifications' && notificationsContent ? notificationsContent
         : route === 'animaux-perdus' && lostContent ? lostContent
         : route === 'rencontres' && meetingsContent ? meetingsContent
@@ -147,18 +152,18 @@ function AppShellContent({ client, user, onSignOut }: { client: FurrixClient; us
   const overview = useAccountOverview(client, user.id);
   const unread=(useNotifications()?.unread ?? 0)>0;
   const petsContent = overview.status === 'ready' && overview.data
-    ? <PetsWorkspace key={user.id} client={client} ownerId={user.id} pets={overview.data.pets} onSaved={overview.savePet} onRetired={overview.retirePet} reload={overview.retry} /> : undefined;
+    ? <Suspense fallback={pageLoading}><PetsWorkspace key={user.id} client={client} ownerId={user.id} pets={overview.data.pets} onSaved={overview.savePet} onRetired={overview.retirePet} reload={overview.retry} /></Suspense> : undefined;
   useEffect(() => {
-    const timer = window.setTimeout(() => { void loadRencontres().catch(() => {}); void loadMessages().catch(() => {}); void loadGarde().catch(() => {}); }, 1500);
+    const timer = window.setTimeout(() => { void loadRencontres().catch(() => {}); void loadMessages().catch(() => {}); void loadGarde().catch(() => {}); for (const load of [loadPets, loadAccount, loadLost, loadHelp]) void load().catch(() => {}); }, 1500);
     return () => window.clearTimeout(timer);
   }, []);
   const meetingsContent = overview.status === 'ready' && overview.data ? <Suspense fallback={pageLoading}><Rencontres key={user.id} client={client} ownerId={user.id} pets={overview.data.pets} /></Suspense> : undefined;
   const messagesContent = overview.status === 'ready' && overview.data ? <Suspense fallback={pageLoading}><MessagesArea key={user.id} client={client} ownerId={user.id} /></Suspense> : undefined;
   const gardeContent = overview.status === 'ready' && overview.data ? <Suspense fallback={pageLoading}><GardeArea key={user.id} client={client} ownerId={user.id} pets={overview.data.pets} /></Suspense> : undefined;
   const accountContent = overview.status === 'ready' && overview.data
-    ? <AccountArea key={user.id} client={client} owner={user.id} email={user.email} profile={overview.data.profile} onSaved={overview.saveProfile} onSignOut={signOut} onDeletionSignOut={onSignOut} /> : undefined;
+    ? <Suspense fallback={pageLoading}><AccountArea key={user.id} client={client} owner={user.id} email={user.email} profile={overview.data.profile} onSaved={overview.saveProfile} onSignOut={signOut} onDeletionSignOut={onSignOut} /></Suspense> : undefined;
   const servicesContent=<Suspense fallback={pageLoading}><ProfessionalsArea key={user.id} client={client} owner={user.id} pets={overview.data?.pets ?? []}/></Suspense>;
-  const lostContent = <LostPetsArea key={`${user.id}:lost`} client={client} owner={user.id} pets={overview.data?.pets || []} />;
+  const lostContent = <Suspense fallback={pageLoading}><LostPetsArea key={`${user.id}:lost`} client={client} owner={user.id} pets={overview.data?.pets || []} /></Suspense>;
   return <AppShellView overview={overview} retry={overview.retry} email={user.email} onSignOut={signOut} petsContent={petsContent} meetingsContent={meetingsContent} messagesContent={messagesContent} gardeContent={gardeContent} accountContent={accountContent} servicesContent={servicesContent} lostContent={lostContent} notificationsContent={<Notifications client={client}/>} activityContent={<HomeActivity key={user.id} client={client} owner={user.id}/>} firstStepsContent={overview.status === 'ready' && overview.data ? <FirstSteps key={user.id} client={client} owner={user.id} profile={overview.data.profile} pets={overview.data.pets}/> : undefined} notificationUnread={unread} />;
 }
 

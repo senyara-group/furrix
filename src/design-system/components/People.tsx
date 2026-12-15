@@ -76,7 +76,7 @@ export function Who({ photo, initials, name, subtitle, className }: WhoProps) {
   return (
     <div className={cx('fx-who', className)}>
       {photo
-        ? <img className="fx-who__img" src={photo.src} alt={photo.alt ?? ''} style={photo.position ? { objectPosition: photo.position } : undefined} />
+        ? <img className="fx-who__img" loading="lazy" decoding="async" src={photo.src} alt={photo.alt ?? ''} style={photo.position ? { objectPosition: photo.position } : undefined} />
         : initials ? <Monogram initials={initials} /> : null}
       <div>
         <p className="fx-who__name">{name}</p>

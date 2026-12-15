@@ -96,7 +96,7 @@ function PhotoViewer({ url, name, returnFocus, onClosed }: { url: string; name: 
       {state === 'loading' && <p className="pet-viewer__state" role="status">Chargement de la photo…</p>}
       {state === 'failed'
         ? <p className="pet-viewer__state" role="status">Photo indisponible pour le moment.</p>
-        : <img src={url} alt={`Portrait de ${name}`} hidden={state !== 'ready'} onLoad={() => setState('ready')} onError={() => setState('failed')}
+        : <img src={url} decoding="async" alt={`Portrait de ${name}`} hidden={state !== 'ready'} onLoad={() => setState('ready')} onError={() => setState('failed')}
           />}
     </div>
   </FurrixScope>, document.body);
