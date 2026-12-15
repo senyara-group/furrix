@@ -5,7 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
 if (existsSync(".env.e2e.local"))
   for (const line of readFileSync(".env.e2e.local", "utf8").split(/\r?\n/)) {
     const m = line.match(/^(E2E_\w+)=(.*)$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+    const key = m?.[1], value = m?.[2];
+    if (key && value !== undefined && !process.env[key]) process.env[key] = value;
   }
 
 /**

@@ -16,13 +16,23 @@ export function useKeyboardOpen() {
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia?.('(hover: none) and (pointer: coarse)').matches) return;
     let tallest = 0;
+    let width = window.innerWidth;
+    let wasOpen = false;
     const height = () => Math.min(window.innerHeight, window.visualViewport?.height ?? window.innerHeight);
     const update = () => {
       const h = height();
       const typing = !!document.activeElement?.matches?.(TEXT_INPUT);
+      // Une rotation change aussi la largeur : la hauteur du portrait ne doit pas servir
+      // de référence en paysage. Si le clavier était ouvert, l'ancienne largeur donne
+      // une référence de hauteur provisoire jusqu'à sa fermeture.
+      if (width !== window.innerWidth) {
+        tallest = wasOpen ? Math.max(h, width) : h;
+        width = window.innerWidth;
+      }
       // Sans clavier, la hauteur pleine sert de référence (rotation comprise).
       if (!typing || h > tallest) tallest = h;
-      setOpen(keyboardOpen(h, tallest, typing));
+      wasOpen = keyboardOpen(h, tallest, typing);
+      setOpen(wasOpen);
     };
     update();
     window.addEventListener('resize', update);

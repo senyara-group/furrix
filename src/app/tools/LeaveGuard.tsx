@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Button, FurrixScope } from '../../design-system';
 import './tools.css';
+import { dismissTopOverlay } from '../../design-system/overlayBack';
 const dirty = new Set<symbol>();
 const changes = new Set<()=>void>();
 const notify = () => changes.forEach(read=>read());
@@ -67,6 +68,7 @@ export function LeaveGuardHost() {
       void App.addListener('backButton',({canGoBack})=>{
         if(restoring.current)return;
         if(pending.current){close();return;}
+        if(dismissTopOverlay())return;
         if(dirty.size){present({kind:'native',back:canGoBack});return;}
         if(canGoBack)window.history.back();else void App.exitApp().catch(()=>{});
       }).then(handle=>{if(disposed)void handle.remove();else detach=()=>handle.remove();}).catch(()=>{});

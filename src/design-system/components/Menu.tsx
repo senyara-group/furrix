@@ -5,6 +5,7 @@ import { useMediaQuery, DESKTOP_QUERY } from '../hooks';
 import { cx } from '../utils';
 import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import './Menu.css';
+import { registerOverlayBack } from '../overlayBack';
 
 export type MenuItem = {
   label: string;
@@ -48,7 +49,8 @@ export function ActionMenu({ label, title, items, icon, variant = 'out', size = 
     list.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
     const away = (e: Event) => { const t = e.target as Node; if (!box.current?.contains(t) && !list.current?.contains(t)) setOpen(false); };
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    const unregister = registerOverlayBack(() => close());
+    return () => { document.removeEventListener('pointerdown', away); unregister(); };
   }, [open]);
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {

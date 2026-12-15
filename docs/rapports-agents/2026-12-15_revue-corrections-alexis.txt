@@ -1,0 +1,44 @@
+FURRIX — REVUE ET CORRECTIONS DES LOTS ALEXIS DU 14 DÉCEMBRE
+État : terminé côté code ; essais E2E locaux et appareil à effectuer.
+
+PÉRIMÈTRE
+Base intégrée : origin/main 01f3cbd.
+Lots rassemblés :
+- fix/rendez-vous-creneaux : 02aaa7e
+- fix/animaux-perdus : a293c33
+- fix/photos-android : c5cb9e6
+- fix/ui-mobile : 97fd973
+- fix/rencontres-messages : 1af89cb
+Les trois derniers ensembles reprennent certains changements des précédents : intégration par ancêtres Git et fusions locales, sans dupliquer les modifications. Aucun conflit de fusion.
+Les branches plus anciennes d'améliorations, d'audit ou de montée de version des outils ne sont pas incluses dans ce lot. Ce rapport ne vaut pas validation de ces branches.
+
+CONSTATS ET CORRECTIONS
+1. Retour Android avec le nouveau menu photo ouvert : le gestionnaire de navigation ne connaissait pas ce menu et pouvait quitter l'application ou la page.
+Correction : les menus ouverts enregistrent une fermeture prioritaire ; le gestionnaire Android ferme d'abord la dernière surface temporaire, sans modifier l'historique. La protection des formulaires non enregistrés reste active au retour suivant. Nettoyage à la fermeture ou au démontage.
+
+2. Clavier après rotation : la détection conservait la hauteur du portrait comme référence en paysage, pouvant laisser les onglets masqués avec le champ encore sélectionné et le clavier fermé.
+Correction : changement de largeur = recalage de la référence ; pendant une saisie déjà détectée, référence provisoire adaptée jusqu'à la fermeture. Tests de rotation avec et sans clavier, puis fermeture du clavier avec focus conservé. La détection reste une heuristique de zone visible et demande un essai sur appareil.
+
+3. Contrôle TypeScript des nouveaux parcours : sept erreurs dans les lectures d'un résultat de match et la lecture des variables locales. Le contrôle habituel n'incluait pas ces fichiers.
+Correction : contrôle explicite du résultat absent, lecture typée des captures, commande typecheck:e2e ajoutée. Version de la nouvelle dépendance Playwright figée à 1.66.0, sans changer les autres versions.
+
+VALIDATION FINALE
+- npm run typecheck : OK.
+- npm run typecheck:e2e : OK.
+- npm test avec TZ=UTC : 927/927, 82 fichiers.
+- npm run build : OK.
+- Tests ciblés clavier, Retour natif et menu : 10/10.
+- npx playwright test --list : 20 scénarios recensés, 5 fichiers.
+- git diff --check : OK.
+Deux défauts reproduits pendant la revue ; quatre tests permanents ajoutés autour du clavier et du menu Android.
+
+LIMITES
+Les vingt parcours Playwright ne sont pas exécutés ici : ils nécessitent une base Supabase locale avec Docker, non disponible sur ce poste. Leur découverte et leur typage ne prouvent pas leur réussite.
+Aucun essai Android ou iPhone sur appareil, aucune nouvelle APK préparée dans cette mission. Les tests natifs utilisent les doubles de test du plugin.
+Aucune modification SQL, installation distante, activation de paiement, opération Stripe ou envoi de message. Pas de changement de commission ni de règle commerciale.
+L'avertissement de compilation sur une clé transition dupliquée appartient à l'ancien prototype Furrix.jsx, hors de ce lot.
+
+SUITE
+Créer une seule demande d'intégration depuis fix/integration-alexis-mobile pour reprendre ces cinq lots et leurs corrections, plutôt que fusionner de nouveau chaque branche source.
+Après intégration, vérifier sur téléphone : menu photo puis Retour ; formulaire modifié puis Retour ; rotation pendant et après saisie ; retour des onglets à la fermeture du clavier.
+Les missions de reprise des paiements et de confort sont remises séparément dans le document local MISSIONS_ALEXIS_SEMAINE_2026-12-15.txt.

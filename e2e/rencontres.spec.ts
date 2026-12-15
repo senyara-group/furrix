@@ -46,9 +46,11 @@ test("deux j'aime → match → message → proposition → acceptation, chez le
   const { data: matches } = await admin().from("matches").select("id,pet_a,pet_b");
   const mine = (matches ?? []).filter((m) => [m.pet_a, m.pet_b].includes(moka));
   expect(mine).toHaveLength(1);
-  expect([mine[0].pet_a, mine[0].pet_b].sort()).toEqual([rex, moka].sort());
-  expect([mine[0].pet_a, mine[0].pet_b]).not.toContain(autre);
-  const matchId = mine[0].id as string;
+  const match = mine[0];
+  if (!match) throw new Error('Le match attendu entre Rex et Moka est absent.');
+  expect([match.pet_a, match.pet_b].sort()).toEqual([rex, moka].sort());
+  expect([match.pet_a, match.pet_b]).not.toContain(autre);
+  const matchId = match.id as string;
 
   // Message de Bruno, reçu par Alice.
   await b.getByRole("link", { name: `Écrire à ${A}` }).click();
