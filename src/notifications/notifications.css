@@ -1,1 +1,4 @@
 .app-notification-actions { display: flex; flex-wrap: wrap; gap: var(--fx-space-3); align-items: center; }
+.app-notification-day { display: grid; gap: var(--fx-space-3); }
+.app-notification-day__title { margin: 0; font-size: 1.05rem; }
+.app-notification-day__unread { font-weight: 400; color: var(--fx-color-ink-muted); }
