@@ -109,3 +109,13 @@ Suivi dans les sections suivantes au fil des lots :
 **Pas testé :**
 - Le vrai retour depuis `checkout.stripe.com` : il demande une fenêtre de recette sur DEV.
 - L'écran de paiement de recette en Playwright : il n'est affiché que pour le projet DEV.
+
+## Suite du 15 décembre : où trouver chaque lot
+
+| Sujet | Branche | Fiche |
+|---|---|---|
+| Espace de suivi des paiements (opérateur) | `feat/paiements-suivi-operateur` | ce document, section « Espace de suivi des paiements » ; migration à relire avant DEV |
+| Retour de Stripe, téléphone compris | `feat/paiement-retour-stripe` | `Paiements_Mobile.md` |
+| Cas difficiles et tests | `test/paiements-cas-limites` | `Paiements_Cas_Limites.md` |
+| Annulation après paiement (préparée, fermée) | `feat/annulation-apres-paiement` | `Paiements_Annulation_Remboursement.md` |
+| Liste de contrôle avant les vrais paiements | `docs/checklist-paiements-reels` | `Paiements_Avant_Reel.md` |
