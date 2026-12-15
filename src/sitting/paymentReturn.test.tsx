@@ -158,3 +158,15 @@ it('application fermée puis rouverte sur le paiement : la vérification reprend
   expect(screen.getByText('Paiement en cours de vérification')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Ouvrir Stripe en mode test' })).toBeNull();
 });
+
+it('téléphone : le repère survit à la fermeture de l’application (localStorage), même contenu minimal', async () => {
+  const { Capacitor } = await import('@capacitor/core');
+  const native = vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+  localStorage.clear();
+  markCheckoutStart(id);
+  expect(sessionStorage.length).toBe(0);
+  expect(Object.keys(JSON.parse(localStorage.getItem('furrix:checkout-return')!)).sort()).toEqual(['at', 'id']);
+  expect(readCheckoutStart()).toBe(id);
+  native.mockRestore();
+  localStorage.clear();
+});

@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -12,17 +13,23 @@ import type { MySitting } from './types';
  */
 const KEY = 'furrix:checkout-return';
 const TTL = 2 * 60 * 60 * 1000;
+/**
+ * Web : l'onglet (sessionStorage) suffit, Stripe revient dans le même onglet.
+ * Android et iPhone : le système peut fermer l'application pendant que Stripe est ouvert ; sessionStorage
+ * serait alors perdu. On garde le même repère (identifiant et heure seulement) dans localStorage, borné à 2 h.
+ */
+const store = (): Storage => Capacitor.isNativePlatform() ? localStorage : sessionStorage;
 export function markCheckoutStart(id: string, now = Date.now()) {
-  try { sessionStorage.setItem(KEY, JSON.stringify({ id, at: now })); } catch { /* Sans stockage : retour générique. */ }
+  try { store().setItem(KEY, JSON.stringify({ id, at: now })); } catch { /* Sans stockage : retour générique. */ }
 }
 export function readCheckoutStart(now = Date.now()): string | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as { id?: unknown; at?: unknown } | null;
+    const v = JSON.parse(store().getItem(KEY) ?? 'null') as { id?: unknown; at?: unknown } | null;
     if (!v || typeof v.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(v.id) || typeof v.at !== 'number' || now - v.at > TTL || v.at > now + 60_000) return null;
     return v.id;
   } catch { return null; }
 }
-export function clearCheckoutStart() { try { sessionStorage.removeItem(KEY); } catch { /* idem */ } }
+export function clearCheckoutStart() { try { store().removeItem(KEY); } catch { /* idem */ } }
 export type ReturnKind = 'retour' | 'interrompu';
 export const returnKind = (hash: string): ReturnKind | null => {
   const v = new URLSearchParams(hash.split('?')[1] ?? '').get('paiement');
