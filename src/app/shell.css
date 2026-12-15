@@ -28,10 +28,6 @@ body:has(.furrix-shell) { margin: 0; }
 .app-hero > div:first-child { padding: 40px; }
 .app-eyebrow { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; margin: 0; }
 .app-hero p:not(.app-eyebrow) { color: #3c4b62; margin: 0 0 26px; }
-.app-primary, .app-outline { display: inline-flex; gap: 16px; align-items: center; justify-content: center; min-height: 48px; padding: 12px 18px; border-radius: 12px; font-weight: 600; }
-.furrix-shell .app-primary { background: var(--app-coral); color: white; }
-.app-outline { border: 1px solid #758092; background: transparent; color: var(--app-ink); }
-.app-outline:disabled { opacity: .65; cursor: default; }
 .app-park-scene { position: relative; min-height: 360px; background: #c8ddd9; overflow: hidden; isolation: isolate; }
 .app-sun-disc { width: 100px; height: 100px; border-radius: 50%; background: #f3d17b; position: absolute; right: 18%; top: 45px; }
 .app-hill { position: absolute; width: 170%; border-radius: 50% 50% 0 0; height: 310px; }
