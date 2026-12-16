@@ -35,6 +35,8 @@ it('facture au compte connecté le montant serveur, commission incluse sans supp
   expect(body.get('payment_intent_data[application_fee_amount]')).toBe('750');
   expect(body.get('allowed_payment_method_types[0]')).toBe('card');
   expect(body.has('payment_method_types[0]')).toBe(false);
+  // Apple Pay et Google Pay sont des portefeuilles du type « card » : ils restent possibles tant qu'aucun filtre ne les retire.
+  expect([...body.keys()].filter((k) => /excluded_payment_method_types|wallet_options|payment_method_options\[card\]/.test(k))).toEqual([]);
   expect(body.get('expires_at')).toBe(String(saved.expires_at));
   expect(body.get('success_url')).toBe('https://furrix.fr/#/garde?vue=mes-gardes&paiement=retour');
   expect(body.get('cancel_url')).toBe('https://furrix.fr/#/garde?vue=mes-gardes&paiement=interrompu');

@@ -26,7 +26,7 @@ Légende : ✅ prêt en test · ⬜ à faire · ❓ décision à prendre (person
 - ⬜ **Clés réelles** : une clé restreinte (`rk_live_`) limitée aux ressources utilisées, rangée seulement dans les secrets Supabase. Elle n'apparaît jamais dans le dépôt, les tickets ou les messages.
 - ⬜ **Destination d'événements réelle**, avec son secret de signature propre, sur les événements déjà reçus en test : `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`. Il faudra y ajouter les remboursements et les litiges quand ce lot existera.
 - ⬜ **Lot de code** pour lever les verrous du mode test : clé, `livemode`, projet et compte imposés. Les tests doivent prouver qu'un mélange test/réel reste refusé.
-- ⬜ **Moyens de paiement** activés : carte, éventuellement Apple Pay ou Google Pay (domaine à enregistrer), et 3D Secure.
+- ⬜ **Moyens de paiement** activés pour les comptes connectés : carte, **Apple Pay et Google Pay** (« Activé par défaut » dans la configuration Connect ; pas de domaine à enregistrer avec Checkout hébergé), et 3D Secure. Détails et recette dans `docs/Paiements_Mobile.md`.
 - ⬜ **Libellé sur le relevé bancaire** (`statement_descriptor`) et **reçus Stripe** : à définir.
 - ⬜ **Radar et règles anti-fraude** : garder les règles par défaut ou en ajouter.
 
