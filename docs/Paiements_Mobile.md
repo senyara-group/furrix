@@ -42,3 +42,27 @@
   - **Liens d'application :** `assetlinks.json` (Android) et `apple-app-site-association` (iOS) publiés sur `furrix.fr`, plus un filtre d'intention dans l'application. C'est un changement d'hébergement et de configuration native.
   - **Adresse de retour propre au téléphone** (`fr.furrix.app://…`) : c'est un changement du serveur Checkout. Attention : une adresse différente pour la même tentative casse la clé de rejeu Stripe. À concevoir avec le module de paiement, pas en retouche.
 - En attendant, la consigne affichée et la vérification à la fermeture évitent l'erreur la plus coûteuse, payer deux fois.
+
+## Apple Pay (iPhone) et Google Pay (Android) — 16 décembre 2026
+
+**Côté code, c'est déjà possible.** La page de paiement est celle de Stripe (Checkout hébergé). Le serveur la crée avec `allowed_payment_method_types = card`, qui *filtre* les moyens éligibles sans les imposer. Apple Pay et Google Pay sont des portefeuilles rattachés au type « carte » : ils passent ce filtre. Aucun paramètre ne les retire (`excluded_payment_method_types`, `wallet_options`…), et un test le garantit désormais (`checkout-adapter.test.ts`). L'écran de paiement le dit à la personne.
+
+Le corps de la requête Checkout **n'a pas été modifié**. Un changement casserait la clé de rejeu Stripe des tentatives en cours.
+
+**Ce qui décide de l'affichage : un réglage Stripe, à faire par Furrix (non fait par l'assistant).**
+- Le paiement est une charge directe sur le compte du gardien. C'est donc la configuration des moyens de paiement **des comptes connectés** qui s'applique : configuration « parente » de la plateforme, configuration « enfant » par gardien.
+- Tableau de bord Stripe (mode test), réglages Connect, moyens de paiement des comptes connectés : mettre **Apple Pay** et **Google Pay** sur « Activé par défaut », et ne pas les « Bloquer ».
+- Les gardiens ont un tableau de bord complet. Ils peuvent désactiver eux-mêmes un moyen « activé par défaut ». Si on veut l'imposer, c'est une décision, et il faudrait passer `payment_method_configuration` à la création de la session (lot serveur à part, voir la remarque sur la clé de rejeu).
+- **Domaine :** pour Checkout hébergé par Stripe, Apple Pay fonctionne sans enregistrement de domaine (doc Stripe Apple Pay, section web). La page s'affiche sur `checkout.stripe.com`, pas sur `furrix.fr`.
+
+**Conditions côté personne :** une carte enregistrée dans Apple Wallet ou Google Wallet ; un appareil et un navigateur compatibles (Safari ou SFSafariViewController sur iPhone, Chrome ou Chrome Custom Tabs sur Android) ; pas de navigation privée ; l'autorisation du navigateur de vérifier les moyens de paiement enregistrés.
+
+**Tester (mode test, aucun débit) :**
+- Apple Pay : un vrai iPhone avec une **vraie** carte dans Wallet et les clés de test. Stripe renvoie un jeton de test, sans débit. Les cartes de test Stripe ne s'ajoutent pas à Wallet.
+- Google Pay : un vrai téléphone Android (ou un émulateur avec les services Google et un compte) avec une **vraie** carte dans Google Wallet, ou la suite de cartes de test de Google.
+- Pas fait ici : l'émulateur n'a pas de carte dans Google Wallet, et ajouter une carte n'est pas du ressort de l'assistant. La documentation Stripe ne dit rien explicitement de SFSafariViewController ni de Custom Tabs : c'est à confirmer sur appareil, en premier point de la recette mobile.
+
+**À vérifier pendant la recette :**
+1. Le bouton Apple Pay ou Google Pay apparaît en haut de la page Stripe.
+2. Le paiement passe, puis le retour dans l'application affiche « vérification » puis « confirmé ».
+3. L'événement signé arrive et le suivi est identique à un paiement par carte : le portefeuille reste une carte pour Stripe.
