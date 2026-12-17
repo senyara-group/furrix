@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "pretest:sql": "node scripts/test-setup.mjs sql",
     "test:sql": "npm test --prefix supabase/tests",
+    "test:sql:pg": "npm run test:pg --prefix supabase/tests",
     "dev:platform": "vite --mode platform",
     "build:platform": "vite build --mode platform",
     "platform:doctor": "node scripts/platform-doctor.mjs",
@@ -26,8 +29,11 @@
     "mobile:prepare:ios": "node scripts/mobile.mjs ios",
     "android:apk": "node scripts/android-apk.mjs",
     "test:mobile": "node --test scripts/mobile-config.test.mjs",
+    "e2e:setup": "node scripts/test-setup.mjs e2e && node scripts/e2e-supabase.mjs start",
+    "e2e:stop": "node scripts/e2e-supabase.mjs stop",
     "test:e2e": "playwright test",
-    "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit"
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit",
+    "check": "npm run typecheck && npm run typecheck:e2e && npm run lint && npm test && npm run test:mobile && npm run test:sql && npm run build"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "8.0.1",
@@ -50,14 +56,19 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.2",
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.0.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "^4.3.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
     "jsdom": "^25.0.1",
     "typescript": "^5.6.3",
+    "typescript-eslint": "8.76.0",
     "vite": "^5.4.0",
     "vitest": "^2.1.9"
   },

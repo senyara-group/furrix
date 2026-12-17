@@ -9,6 +9,12 @@ if (existsSync(".env.e2e.local"))
     if (key && value !== undefined && !process.env[key]) process.env[key] = value;
   }
 
+// Machine neuve : message clair plutôt qu'une application « indisponible » et des échecs en cascade.
+if (!process.env.E2E_SUPABASE_URL)
+  throw new Error("Parcours E2E : base locale absente. Lance d'abord `npm run e2e:setup` (Docker requis), puis `npm run test:e2e`.");
+
+const CI = !!process.env.CI;
+
 /**
  * Parcours de bout en bout sur une base Supabase LOCALE : `node scripts/e2e-supabase.mjs start`, puis `npm run test:e2e`.
  * L'application tourne en mode « e2e » : .env.e2e.local pointe vers cette base.
@@ -19,7 +25,9 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   workers: 1,
-  reporter: [["list"]],
+  forbidOnly: CI,
+  retries: CI ? 1 : 0,
+  reporter: CI ? [["list"], ["github"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL: "http://127.0.0.1:5174",
     locale: "fr-FR",
@@ -33,7 +41,8 @@ export default defineConfig({
   webServer: {
     command: "npx vite --mode e2e --host 127.0.0.1 --port 5174 --strictPort",
     url: "http://127.0.0.1:5174",
-    reuseExistingServer: true,
+    // En local, un serveur e2e déjà lancé est réutilisé ; en CI, toujours un serveur neuf.
+    reuseExistingServer: !CI,
     timeout: 60_000,
   },
 });

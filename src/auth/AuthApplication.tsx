@@ -102,6 +102,7 @@ export default function AuthApplication({ client = supabase, documents = legalDo
       if (disposed) cleanup(); else stop = cleanup;
     });
     return () => { disposed = true; stop?.(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effet voulu à l'identique : ne pas relancer le flux d'authentification à chaque rendu
   }, [client]);
   useEffect(() => {
     if (auth.recovery) {
@@ -131,6 +132,7 @@ export default function AuthApplication({ client = supabase, documents = legalDo
       if (active) { setConsent('error'); setError('Impossible de vérifier les conditions du compte. Réessaie dans un instant.'); }
     });
     return () => { active = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effet voulu à l'identique : ne pas relancer le flux d'authentification à chaque rendu
   }, [client, auth.user?.id, documents?.termsVersion, documents?.privacyVersion, reloadConsent, privateBeta]);
 
   async function run(action: () => Promise<void>) {

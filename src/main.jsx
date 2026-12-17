@@ -6,15 +6,11 @@ import { resolveAppEntry } from './app/entry';
 
 // Connexion puis accueil Plein air par défaut, y compris sur Vercel sans sélecteur explicite.
 const Unavailable = () => <p>Le service n’est pas disponible sur cet environnement. Réessaie plus tard.</p>;
-// Écrans hors parcours principal : chargés seulement s'ils sont choisis (anciens prototypes : développement seulement).
-const Furrix = lazy(() => import('./Furrix.jsx'));
-const FurrixMVP = lazy(() => import('./FurrixMVP.jsx'));
+// Page de diagnostic mobile : chargée seulement si elle est choisie.
 const PlatformCheck = lazy(() => import('./platform/PlatformCheck'));
 const entry = resolveAppEntry(import.meta.env.VITE_FURRIX_APP, import.meta.env.DEV);
 const App = {
   product: ProductApp,
-  legacy: import.meta.env.DEV ? Furrix : ProductApp,
-  mvp: import.meta.env.DEV ? FurrixMVP : ProductApp,
   'platform-check': PlatformCheck,
   'home-preview': import.meta.env.DEV ? AppPreview : Unavailable,
   unavailable: Unavailable,

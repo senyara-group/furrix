@@ -1,9 +1,10 @@
 import {AppError} from '../services/errors';
 import {useInbox,useMessageDraft,type InboxFilter} from './messageDrafts';
+import { CopyMessage, Highlight, ThreadSearchBar, useThreadSearch } from './threadTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActionBar, Alert, Button, Card, ChatLayout, ChipGroup, ChatThread, CheckList, Composer, DetailLayout, EmptyState, Field, FurrixScope, Icon,
-  IconButton, Input, ListHeader, Loading, MessageBubble, Note, OptionGroup, Page, PageHeader, ResultList, ResultRow, Separator, SlotGrid, Stack, StatusBadge,
+  IconButton, Input, Loading, MessageBubble, Note, OptionGroup, Page, PageHeader, ResultList, ResultRow, Separator, SlotGrid, Stack, StatusBadge,
   Steps, SystemMessage, Text, Textarea, Who, type StepState,
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -443,6 +444,7 @@ function Conversation({ client, match, proposal, ownerId }: { client: FurrixClie
   const [olderLoading, setOlderLoading] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [error, setError] = useState('');
+  const search = useThreadSearch(messages);
   const pending = useRef<{ text: string; id: string }>();
   const sendInProgress = useRef(false);
   const alive = useRef(true);
@@ -506,11 +508,13 @@ function Conversation({ client, match, proposal, ownerId }: { client: FurrixClie
       </SideCard>}>
       <Button as="a" href={messagesHref(match.match_id, 'terminer')} variant="quiet" size="sm" icon="xCircle">Mettre fin au match</Button>
       <Note icon="heart">Conversation ouverte gratuitement depuis le match de {match.my_pet_name} et {match.name}, le {day(match.matched_at)}</Note>
+      <ThreadSearchBar search={search} total={messages.length} partial={hasOlder} />
       <ChatThread className="am-chat">
+        {hasOlder && <SystemMessage>Les messages plus anciens ne sont pas encore affichés.</SystemMessage>}
         {hasOlder && <Button variant="quiet" disabled={olderLoading} onClick={() => { void loadOlder(); }}>{olderLoading ? 'Chargement…' : 'Charger les anciens messages'}</Button>}
         <SystemMessage><Icon name="heartFill" size={16} />Match de {match.my_pet_name} et {match.name} · {day(match.matched_at)}, {time(match.matched_at)}</SystemMessage>
         {loading ? <SystemMessage>Chargement des messages…</SystemMessage> : !messages.length ? <SystemMessage>Le premier bonjour est à toi.</SystemMessage> : null}
-        {messages.map((m) => <MessageBubble key={m.id} from={m.sender_id === ownerId ? 'me' : 'them'} time={time(m.created_at)}>{m.text}</MessageBubble>)}
+        {messages.map((m) => <MessageBubble key={m.id} anchor={String(m.id)} found={search.found(m.id)} actions={<CopyMessage text={m.text} />} from={m.sender_id === ownerId ? 'me' : 'them'} time={time(m.created_at)}><Highlight text={m.text} needle={search.needle} /></MessageBubble>)}
       </ChatThread>
       {error ? <Alert tone="err" title={error} /> : null}
       {text.trim()&&<Note>Ton brouillon reste disponible pendant ta navigation. Il sera effacé à la déconnexion ou à la fermeture de l’application.</Note>}

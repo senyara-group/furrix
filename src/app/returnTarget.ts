@@ -49,7 +49,7 @@ export function rememberTarget(hash: string, now = Date.now()) {
 
 /** Lit puis efface la cible : elle ne revient jamais une seconde fois. */
 export function takeTarget(now = Date.now()): string | null {
-  let raw: string | null = null;
+  let raw: string | null;
   try { raw = localStorage.getItem(KEY); localStorage.removeItem(KEY); } catch { return null; }
   if (!raw) return null;
   try {

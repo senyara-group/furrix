@@ -35,6 +35,7 @@ import {
   type Notification,
   type Preference,
 } from "./types";
+import { appendPage, groupByDay, mergeFirstPage } from "./grouping";
 import "./notifications.css";
 type State = {
   items: Notification[];
@@ -83,17 +84,14 @@ export function NotificationsProvider({
             : {},
         );
         if (current.current) {
+          // L'actualisation périodique ne doit pas faire perdre les pages plus anciennes déjà chargées.
+          const deeper = !next && ref.current.length > rows.length;
           setItems((previous) =>
-            next
-              ? [
-                  ...previous,
-                  ...rows.filter((n) => !previous.some((p) => p.id === n.id)),
-                ]
-              : rows,
+            next ? appendPage(previous, rows) : mergeFirstPage(previous, rows),
           );
           if (!next || rows.length)
             setUnread(Number(rows[0]?.unread_total ?? 0));
-          setMore(rows.length === 50);
+          if (!deeper) setMore(rows.length === 50);
           setError(false);
         }
       } catch {
@@ -109,6 +107,7 @@ export function NotificationsProvider({
         }
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- owner recrée volontairement le chargement quand le compte change
     [client, owner],
   );
   useEffect(() => {
@@ -327,41 +326,54 @@ export default function Notifications({ client }: { client: FurrixClient }) {
               Tes prochaines notifications apparaîtront ici.
             </EmptyState>
           )}
-          {state?.items.map((item) => (
-            <Card key={item.id}>
-              <Stack gap={3}>
-                <StatusBadge status={item.read_at ? "ok" : "wait"}>
-                  {item.read_at ? "Lue" : "Non lue"} ·{" "}
-                  {categories[item.category]}
-                </StatusBadge>
-                <h2>{item.title}</h2>
-                <p>
-                  {new Intl.DateTimeFormat("fr-FR", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }).format(new Date(item.created_at))}
-                </p>
-                <div className="app-notification-actions">
-                  <Button
-                    variant="out"
-                    loading={busy}
-                    onClick={() => void act(item, true)}
-                  >
-                    Consulter
-                  </Button>
-                  {!item.read_at && (
-                    <Button
-                      variant="quiet"
-                      loading={busy}
-                      onClick={() => void act(item)}
-                    >
-                      Marquer comme lu
-                    </Button>
+          {state?.items.length ? (
+            groupByDay(state.items).map((group) => (
+              <section key={group.key} className="app-notification-day" aria-labelledby={`notif-${group.key}`}>
+                <h2 id={`notif-${group.key}`} className="app-notification-day__title">
+                  {group.label}
+                  {group.items.some((n) => !n.read_at) && (
+                    <span className="app-notification-day__unread">
+                      {" "}· {group.items.filter((n) => !n.read_at).length} non lue{group.items.filter((n) => !n.read_at).length > 1 ? "s" : ""}
+                    </span>
                   )}
-                </div>
-              </Stack>
-            </Card>
-          ))}
+                </h2>
+                <Stack gap={3}>
+                  {group.items.map((item) => (
+                    <Card key={item.id}>
+                      <Stack gap={3}>
+                        <StatusBadge status={item.read_at ? "ok" : "wait"}>
+                          {item.read_at ? "Lue" : "Non lue"} ·{" "}
+                          {categories[item.category]}
+                        </StatusBadge>
+                        <h3>{item.title}</h3>
+                        <p>
+                          {new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" }).format(new Date(item.created_at))}
+                        </p>
+                        <div className="app-notification-actions">
+                          <Button
+                            variant="out"
+                            loading={busy}
+                            onClick={() => void act(item, true)}
+                          >
+                            Consulter
+                          </Button>
+                          {!item.read_at && (
+                            <Button
+                              variant="quiet"
+                              loading={busy}
+                              onClick={() => void act(item)}
+                            >
+                              Marquer comme lu
+                            </Button>
+                          )}
+                        </div>
+                      </Stack>
+                    </Card>
+                  ))}
+                </Stack>
+              </section>
+            ))
+          ) : null}
           {state?.more && (
             <Button
               variant="out"

@@ -51,5 +51,3 @@ export const supabase: FurrixClient | null = createFurrixClient(
   import.meta.env.VITE_SUPABASE_URL as string | undefined,
   import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined,
 );
-
-export const isSupabaseConfigured = supabase !== null;

@@ -126,7 +126,7 @@ function NewAlert({
       if (alive.current && version === locationVersion.current) setLocating(false);
     }
   };
-  const useTown = async () => {
+  const applyTownCenter = async () => {
     const version = ++locationVersion.current;
     setLocating(true);
     setError("");
@@ -302,7 +302,7 @@ function NewAlert({
                 variant="out"
                 loading={locating}
                 onClick={() => {
-                  void useTown();
+                  void applyTownCenter();
                 }}
               >
                 Utiliser le centre de cette commune

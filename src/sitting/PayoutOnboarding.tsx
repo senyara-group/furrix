@@ -131,6 +131,8 @@ export function PayoutOnboarding({ client, unsaved = false }: {
     } catch {
       if (alive.current) setProblem('browser');
     } finally {
+      // Lien Stripe à usage unique : la référence est effacée volontairement après usage.
+      // eslint-disable-next-line no-useless-assignment
       url = undefined;
       // Sur le web, la page part chez Stripe : l'indicateur reste jusqu'au départ.
       if (alive.current && Capacitor.isNativePlatform()) setStarting(false);

@@ -80,6 +80,17 @@ const fromProfile = (p: OwnProfessional): Draft => ({
   })),
 });
 /** Édition de sa seule activité professionnelle, sans changer son compte personnel. */
+/** Nom libre pour une copie : « Toilettage (copie) », puis « (copie 2) »… dans la limite de 100 caractères. */
+export function copyName(name: string, taken: string[]) {
+  const used = new Set(taken.map((t) => t.trim().toLocaleLowerCase("fr-FR")));
+  const base = name.trim() || "Prestation";
+  for (let n = 1; n < 100; n++) {
+    const suffix = n === 1 ? " (copie)" : ` (copie ${n})`;
+    const candidate = base.slice(0, 100 - suffix.length).trimEnd() + suffix;
+    if (!used.has(candidate.toLocaleLowerCase("fr-FR"))) return candidate;
+  }
+  return base.slice(0, 90) + " (copie)";
+}
 /** Les règles d'enregistrement de l'activité, champ par champ, dans l'ordre du formulaire. */
 function problemsOf(form: Draft): FieldProblem[] {
   const list: FieldProblem[] = [];
@@ -88,9 +99,12 @@ function problemsOf(form: Draft): FieldProblem[] {
   if (!form.species.length) list.push({ id: "pro-species", label: "Animaux accueillis", message: "Choisis au moins un type d’animal." });
   if (form.city.trim().length < 2) list.push({ id: "pro-city", label: "Ville ou commune", message: "Indique ta ville ou commune." });
   else if (!form.position) list.push({ id: "pro-city", label: "Ville ou commune", message: "Confirme le secteur en recherchant ta ville ou avec ta position." });
+  const names = form.services.map((s) => s.name.trim().toLocaleLowerCase("fr-FR"));
   form.services.forEach((s, i) => {
     const n = i + 1;
     if (s.name.trim().length < 2) list.push({ id: `pro-service-${i}-name`, label: `Prestation ${n}`, message: "Donne un nom à la prestation (2 caractères au moins)." });
+    // La demande de rendez-vous retrouve la prestation par son nom : deux noms identiques la rendraient indisponible.
+    else if (names.indexOf(names[i]!) !== i) list.push({ id: `pro-service-${i}-name`, label: `Prestation ${n}`, message: "Ce nom est déjà utilisé par une autre prestation. Donne-lui un nom différent." });
     if (s.price.trim() && (!/^\d{1,5}([,.]\d{1,2})?$/.test(s.price.trim()) || Number(s.price.replace(",", ".")) > 10000))
       list.push({ id: `pro-service-${i}-price`, label: `Tarif ${n}`, message: "Indique un tarif entre 0 et 10 000 €, ou laisse vide." });
     if (!s.unit.trim()) list.push({ id: `pro-service-${i}-unit`, label: `Unité ${n}`, message: "Indique l’unité, par exemple « séance »." });
@@ -131,7 +145,15 @@ export default function ProfessionalProfile({
     [problems, setProblems] = useState<FieldProblem[]>([]),
     [tries, setTries] = useState(0),
     /** Brouillon non envoyé retrouvé à l'ouverture : reprendre ou abandonner. */
-    [pending, setPending] = useState<ProfileDraft<Draft> | null>(null);
+    [pending, setPending] = useState<ProfileDraft<Draft> | null>(null),
+    /** Index de la dernière copie créée, à modifier avant enregistrement. */
+    [copied, setCopied] = useState<number | null>(null);
+  // La copie reçoit le focus, nom sélectionné, pour être renommée tout de suite.
+  useEffect(() => {
+    if (copied === null) return;
+    const input = document.getElementById(`pro-service-${copied}-name`) as HTMLInputElement | null;
+    input?.focus(); input?.select();
+  }, [copied]);
   const problem = (id: string) => problems.find((p) => p.id === id)?.message;
   useLeaveGuard(dirty);
   // Chaque modification non enregistrée est gardée en mémoire pour ce compte (pas dans le navigateur).
@@ -160,6 +182,7 @@ export default function ProfessionalProfile({
     return () => {
       current = false;
       alive.current = false;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- compteur de version incrémenté au démontage exprès (réponses tardives ignorées)
       locVersion.current++;
     };
   }, [client, owner, attempt]);
@@ -228,7 +251,7 @@ export default function ProfessionalProfile({
       sent = args;
       await saveProfessional(client, args);
       dropDraft(owner);
-      if (alive.current) { setSaved(true); setExisting(true); setDirty(false); }
+      if (alive.current) { setSaved(true); setExisting(true); setDirty(false); setCopied(null); }
     } catch {
       // Réponse perdue ou refus : relire le profil avant d'annoncer quoi que ce soit, sans rien renvoyer.
       let confirmed = false;
@@ -237,7 +260,7 @@ export default function ProfessionalProfile({
       }
       if (confirmed) dropDraft(owner);
       if (!alive.current) return;
-      if (confirmed) { setSaved(true); setExisting(true); setDirty(false); }
+      if (confirmed) { setSaved(true); setExisting(true); setDirty(false); setCopied(null); }
       else
         setError(
           "Ton activité n’a pas été enregistrée. Vérifie les informations et réessaie : ta saisie reste sur cet écran.",
@@ -443,8 +466,15 @@ export default function ProfessionalProfile({
                   <h2>Prestations et tarifs indicatifs</h2>
                   <Note>
                     Les tarifs sont déclarés par ton établissement. Un tarif
-                    vide sera affiché « Tarif à demander ».
+                    vide sera affiché « Tarif à demander ». Les rendez-vous déjà
+                    demandés gardent le nom et le tarif enregistrés au moment de
+                    la demande.
                   </Note>
+                  {copied !== null && copied < form.services.length && (
+                    <Alert tone="info" title={`Prestation ${copied + 1} ajoutée, pas encore publiée`}>
+                      Modifie son nom, son tarif ou son unité, puis enregistre le profil. Rien ne change pour les clients avant l’enregistrement.
+                    </Alert>
+                  )}
                   {form.services.map((service, i) => (
                     <div className="app-pro-service-edit" key={i}>
                       <Field label={"Prestation " + (i + 1)} error={problem(`pro-service-${i}-name`)}>
@@ -490,6 +520,19 @@ export default function ProfessionalProfile({
                           }
                         />
                       </Field>
+                      {form.services.length < 20 && (
+                        <Button
+                          variant="quiet"
+                          aria-label={"Dupliquer la prestation " + (i + 1)}
+                          onClick={() => {
+                            const copy = { ...service, name: copyName(service.name, form.services.map((s) => s.name)) };
+                            change({ services: [...form.services.slice(0, i + 1), copy, ...form.services.slice(i + 1)] });
+                            setCopied(i + 1);
+                          }}
+                        >
+                          Dupliquer
+                        </Button>
+                      )}
                       {form.services.length > 1 && (
                         <Button
                           variant="quiet"

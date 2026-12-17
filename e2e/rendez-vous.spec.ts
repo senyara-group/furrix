@@ -2,12 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { createAccount, createPet, createProfessional, publishSlot, type Account } from "./support/seed";
 import { choose, go, openAs } from "./support/app";
 
-let owner: Account, pro: Account, pet: string;
+let owner: Account, pro: Account;
 
 test.beforeAll(async () => {
   owner = await createAccount("proprio", "Alice Test");
   pro = await createAccount("pro", "Paul Test");
-  pet = await createPet(owner, "Rex");
+  await createPet(owner, "Rex");
   await createProfessional(pro, "Cabinet Test");
 });
 

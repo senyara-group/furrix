@@ -1,5 +1,7 @@
 import {
+  useDeferredValue,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -36,6 +38,7 @@ import {
   type ApproximatePosition,
 } from "../meetings/location";
 import { getProfessional, searchProfessionals } from "./service";
+import { matchProfessionals } from "./nameSearch";
 import { CityInput } from "../places/CityInput";
 import { RecentTowns } from "../places/RecentTowns";
 import { addRecentTown } from "../places/recentTownsStore";
@@ -282,6 +285,8 @@ function Directory({
   onSearch,
   display,
   onDisplay,
+  name,
+  onName: setName,
 }: {
   client: FurrixClient;
   owner: string;
@@ -289,6 +294,9 @@ function Directory({
   onSearch: Dispatch<SetStateAction<Search>>;
   display: Display;
   onDisplay: Dispatch<SetStateAction<Display>>;
+  /** Nom cherché, gardé au retour d'une fiche ; séparé de `search` pour ne relancer aucune requête. */
+  name: string;
+  onName: (name: string) => void;
 }) {
   const { isPhone } = useBreakpoint();
   const rows = useRef<HTMLDivElement>(null);
@@ -300,12 +308,16 @@ function Directory({
       "idle",
     ),
     [attempt, setAttempt] = useState(0);
+  // Filtre local sur les résultats déjà chargés : aucune requête, aucune géolocalisation à chaque lettre.
+  const typed = useDeferredValue(name);
+  const shown = useMemo(() => matchProfessionals(results, typed), [results, typed]);
   const alive = useRef(true),
     request = useRef(0);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- compteur de requêtes incrémenté au démontage exprès (réponses tardives ignorées)
       request.current++;
     };
   }, []);
@@ -338,10 +350,10 @@ function Directory({
   }, [client, search, attempt]);
   // Un repère sélectionné qui n'est plus dans les résultats (nouvelle recherche) est oublié.
   useEffect(() => {
-    if (status === "ready" && display.selected && !results.some((p) => p.professional_id === display.selected))
+    if (status === "ready" && display.selected && !shown.some((p) => p.professional_id === display.selected))
       onDisplay((d) => ({ ...d, selected: null }));
-  }, [status, results, display.selected, onDisplay]);
-  const points: MapPoint[] = results.map((p) => ({
+  }, [status, shown, display.selected, onDisplay]);
+  const points: MapPoint[] = shown.map((p) => ({
     id: p.professional_id,
     name: p.name,
     short: p.distance_km === null ? undefined : `≈ ${p.distance_km} km`,
@@ -476,6 +488,17 @@ function Directory({
               label: n + " km",
             }))}
           />
+          <Field label="Nom de l’établissement ou du service" optional hint="Par exemple : clinique, toilettage chat, vaccin.">
+            <Input
+              type="search"
+              value={name}
+              maxLength={80}
+              autoComplete="off"
+              enterKeyHint="search"
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape" && name) { e.preventDefault(); setName(""); } }}
+            />
+          </Field>
         </Stack>
       </Card>
       {status === "idle" ? (
@@ -487,7 +510,9 @@ function Directory({
         <section aria-label="Résultats" className="app-pro-found">
           <h2 className="app-pro-results" aria-live="polite">
             {status === "ready"
-              ? `${results.length} activité${results.length > 1 ? "s" : ""} près de ${search.label}`
+              ? typed.trim()
+                ? `${shown.length} activité${shown.length > 1 ? "s" : ""} pour « ${typed.trim()} » près de ${search.label}`
+                : `${results.length} activité${results.length > 1 ? "s" : ""} près de ${search.label}`
               : status === "loading"
                 ? `Recherche près de ${search.label}…`
                 : `Activités près de ${search.label}`}
@@ -545,10 +570,10 @@ function Directory({
             results={
               status === "loading" ? (
                 <Loading label="Recherche des professionnels…" />
-              ) : status === "error" ? null : results.length ? (
+              ) : status === "error" ? null : shown.length ? (
                 <div ref={rows}>
                   <ResultList>
-                    {results.map((p) => (
+                    {shown.map((p) => (
                       <li key={p.professional_id}>
                         <ResultRow
                           as="a"
@@ -576,11 +601,20 @@ function Directory({
                   </ResultList>
                   {results.length === 50 && (
                     <Note>
-                      Les 50 activités les plus proches sont affichées. Affine la
-                      catégorie ou le rayon.
+                      {typed.trim()
+                        ? "La recherche par nom porte sur les 50 activités les plus proches. Réduis le rayon ou choisis une catégorie pour chercher plus finement."
+                        : "Les 50 activités les plus proches sont affichées. Affine la catégorie ou le rayon."}
                     </Note>
                   )}
                 </div>
+              ) : typed.trim() && results.length ? (
+                <EmptyState
+                  icon="search"
+                  title={`Aucune activité ne correspond à « ${typed.trim()} »`}
+                  action={<Button variant="out" onClick={() => setName("")}>Effacer le nom</Button>}
+                >
+                  {results.length} activité{results.length > 1 ? "s" : ""} dans ce secteur, mais aucune avec ce nom ou ce service.
+                </EmptyState>
               ) : (
                 <EmptyState
                   icon="search"
@@ -634,7 +668,8 @@ export default function ProfessionalsArea({
       radius: 10,
       category: "",
     }),
-    [display, setDisplay] = useState<Display>({ mode: "liste", selected: null });
+    [display, setDisplay] = useState<Display>({ mode: "liste", selected: null }),
+    [name, setName] = useState("");
   useEffect(() => {
     const changed = () => setParams(read());
     window.addEventListener("hashchange", changed);
@@ -652,7 +687,7 @@ export default function ProfessionalsArea({
         ) : id ? (
           <ProfessionalDetail key={id} client={client} id={id} owner={owner} />
         ) : (
-          <Directory client={client} owner={owner} search={search} onSearch={setSearch} display={display} onDisplay={setDisplay} />
+          <Directory client={client} owner={owner} search={search} onSearch={setSearch} display={display} onDisplay={setDisplay} name={name} onName={setName} />
         )}
       </Page>
     </FurrixScope>
