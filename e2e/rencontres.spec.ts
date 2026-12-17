@@ -60,6 +60,13 @@ test("deux j'aime → match → message → proposition → acceptation, chez le
   await go(a, `#/messages?match=${matchId}`);
   await expect(a.getByText("Bonjour Alice, Moka adore les balades !")).toBeVisible();
   await expect(a.getByText(/Match de Rex et Moka/)).toBeVisible();
+  // Recherche dans les messages chargés : résultat marqué, puis fermeture.
+  await a.getByRole("button", { name: "Rechercher dans la conversation" }).click();
+  await a.getByLabel("Rechercher dans la conversation").fill("BALADES");
+  await expect(a.getByText("Résultat 1 sur 1.")).toBeVisible();
+  await expect(a.locator("mark", { hasText: "balades" })).toBeVisible();
+  await a.getByRole("button", { name: "Fermer la recherche" }).click();
+  await expect(a.locator("mark")).toHaveCount(0);
 
   // Proposition d'Alice : balade, lieu, un créneau.
   await go(a, `#/messages?match=${matchId}&vue=proposer`);
