@@ -1,0 +1,5 @@
+.app-payops__list{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
+.app-payops__row{display:grid;gap:.25rem;padding:.9rem 1rem;border:1px solid var(--fx-line,#e3ddd3);border-radius:14px;background:var(--fx-card,#fff);color:inherit;text-decoration:none}
+.app-payops__row:hover,.app-payops__row:focus-visible{border-color:var(--fx-ink,#1d2b27)}
+.app-payops__head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;justify-content:space-between}
+.app-payops__meta{font-size:.85rem;opacity:.75}

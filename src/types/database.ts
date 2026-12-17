@@ -126,6 +126,9 @@ export type Database = {
       retire_pet_profile: {Args:{p_pet:string};Returns:undefined};
       list_app_notifications: {Args:{p_limit?:number;p_before?:string;p_before_id?:string;p_id?:string};Returns:Notification[]};
       read_app_notification: {Args:{p_id:string};Returns:undefined};
+      is_sitting_payment_operator: {Args:Record<string,never>;Returns:boolean};
+      operator_sitting_payment_reviews: {Args:{p_limit?:number;p_after_prepared_at?:number;p_after_id?:string};Returns:Record<string,unknown>[]};
+      operator_sitting_payment_dossier: {Args:{p_attempt:string};Returns:Record<string,unknown>};
       read_all_app_notifications: {Args:Record<string,never>;Returns:undefined};
       get_notification_preferences: {Args:Record<string,never>;Returns:Preference[]};
       set_notification_preference: {Args:{p_category:string;p_push:boolean};Returns:undefined};
