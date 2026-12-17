@@ -19,6 +19,7 @@ import { PayoutOnboarding } from './PayoutOnboarding';
 import { SetupSteps } from '../app/home/SetupSteps';
 import { useLeaveGuard } from '../app/tools/LeaveGuard';
 import { HelpLink } from '../app/tools/HelpLink';
+import { PaymentReturnNotice, returnKind } from './paymentReturn';
 import type { MySitting, ServicePrice, SitterAbsence, SitterKind, SitterOutdoor, SittingService, SittingThread } from './types';
 
 function SittingRow({ s }: { s: MySitting }) {
@@ -34,6 +35,7 @@ function SittingRow({ s }: { s: MySitting }) {
 export function MySittings({ client }: { client: FurrixClient }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; sittings: MySitting[]; threads: SittingThread[] }>({ status: 'loading', sittings: [], threads: [] });
   const [attempt, setAttempt] = useState(0);
+  const [returned] = useState(() => returnKind(window.location.hash));
   useEffect(() => {
     let current = true; setState((s) => ({ ...s, status: 'loading' }));
     void Promise.all([listMySittings(client), listSittingThreads(client)]).then(([sittings, threads]) => { if (current) setState({ status: 'ready', sittings, threads }); })
@@ -45,6 +47,7 @@ export function MySittings({ client }: { client: FurrixClient }) {
   const loose = state.threads.filter((t) => !t.sitting_id);
   return <section aria-label="Mes gardes">
     <PageHeader back={{ label: 'Faire garder', onClick: () => { window.location.hash = gardeHref(); } }} title="Mes gardes" subtitle="Tes demandes de garde, et celles que l’on te confie si tu es gardien." showTitleOnPhone />
+    {returned && <PaymentReturnNotice client={client} kind={returned} onSettled={() => setAttempt((a) => a + 1)} />}
     <HelpLink topic="suivi">Aide : suivre une demande</HelpLink>
     <Row className="gd-shortcuts"><Button as="a" href={gardeHref({ vue: 'profil' })} variant="quiet" size="sm" icon="homeDoor">Mon profil de gardien</Button></Row>
     {state.status === 'loading' ? <Loading label="Chargement de tes gardes…" />

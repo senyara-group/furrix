@@ -16,7 +16,7 @@ const link='https://checkout.stripe.com/c/pay/cs_test_fictif#fictif';
 const fake=(data:unknown={status:'checkout_ready',url:link},error:unknown=null)=>{
  const invoke=vi.fn(async()=>({data,error}));return {invoke,client:{functions:{invoke}} as unknown as FurrixClient};
 };
-afterEach(()=>{cleanup();vi.restoreAllMocks();vi.mocked(openSecureBrowser).mockReset();vi.mocked(openSecureBrowser).mockResolvedValue(()=>{});});
+afterEach(()=>{cleanup();sessionStorage.clear();vi.restoreAllMocks();vi.mocked(openSecureBrowser).mockReset();vi.mocked(openSecureBrowser).mockResolvedValue(()=>{});});
 it.each([[undefined,undefined],['true','https://other.supabase.co'],['false','https://jemikzqgbpaivlujnfgl.supabase.co'],['TRUE','https://jemikzqgbpaivlujnfgl.supabase.co']])('affichage de recette fermé pour %j / %j',(flag,url)=>{
  expect(checkout.checkoutTestUiEnabled(flag,url)).toBe(false);
 });
@@ -48,7 +48,9 @@ it('clic explicite : ouverture hors WebView, sans stockage du lien ni confirmati
  vi.spyOn(checkout,'prepareSittingCheckout').mockResolvedValue(link);const change=vi.fn(),before=JSON.stringify({...localStorage}),beforeSession=JSON.stringify({...sessionStorage});
  render(<CheckoutPanel client={createFakeSupabase().client} s={row()} onChange={change}/>);fireEvent.click(screen.getByRole('button',{name:'Ouvrir Stripe en mode test'}));
  await waitFor(()=>expect(openSecureBrowser).toHaveBeenCalledWith(link,expect.any(Function)));expect(change).not.toHaveBeenCalled();
- expect(JSON.stringify({...localStorage})).toBe(before);expect(JSON.stringify({...sessionStorage})).toBe(beforeSession);
+ expect(JSON.stringify({...localStorage})).toBe(before);expect(beforeSession).toBe('{}');
+ // Seul repère de retour : l'identifiant de la demande et l'heure, jamais le lien Stripe.
+ expect(Object.keys(sessionStorage)).toEqual(['furrix:checkout-return']);const mark=JSON.parse(sessionStorage.getItem('furrix:checkout-return')!);expect(Object.keys(mark).sort()).toEqual(['at','id']);expect(mark.id).toBe(id);expect(JSON.stringify(mark)).not.toContain('stripe');
 });
 it('double clic : une seule préparation',async()=>{
  let resolve!:(url:string)=>void;const prepare=vi.spyOn(checkout,'prepareSittingCheckout').mockImplementation(()=>new Promise<string>(r=>{resolve=r;}));
