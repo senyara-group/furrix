@@ -5,6 +5,8 @@ export const categories = {
 } as const;
 export type Category = keyof typeof categories;
 export type ProfessionalService = {
+  /** Identifiant stable (attribué par le serveur s'il manque) ; absent seulement sur une réponse d'une ancienne version. */
+  id?: string;
   name: string;
   unit: string;
   price_cents: number | null;

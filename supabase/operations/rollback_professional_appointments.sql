@@ -1,4 +1,5 @@
 begin;
+-- Appliquer d'abord rollback_professional_service_ids.sql si les identifiants de prestation sont en place.
 -- La messagerie Services dépend des rendez-vous : elle est retirée d'abord (voir rollback_professional_messages.sql).
 do $$ begin
   if to_regclass('public.account_deletions') is not null then drop trigger if exists forget_professional_messages on public.account_deletions; end if;

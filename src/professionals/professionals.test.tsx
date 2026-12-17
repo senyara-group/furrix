@@ -187,7 +187,7 @@ it("enregistre son profil sans changer de compte, avec tarifs convertis et secte
       p_lat: 50.63,
       p_lng: 3.06,
       p_services: [
-        { name: "Consultation", unit: "prestation", price_cents: 4550 },
+        { id: expect.any(String), name: "Consultation", unit: "prestation", price_cents: 4550 },
       ],
     }),
   );

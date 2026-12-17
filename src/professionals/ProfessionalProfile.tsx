@@ -39,7 +39,9 @@ import {
   type OwnProfessional,
   type SaveProfessionalArgs,
 } from "./types";
-export type ServiceDraft = { name: string; price: string; unit: string };
+/** `id` : identifiant stable de la prestation, créé dès l'ajout (une copie reçoit le sien). */
+export type ServiceDraft = { id: string; name: string; price: string; unit: string };
+const newService = (): ServiceDraft => ({ id: crypto.randomUUID(), name: "", price: "", unit: "prestation" });
 type Draft = {
   name: string;
   category: Category;
@@ -66,14 +68,17 @@ const empty: Draft = {
   website: "",
   active: false,
   position: null,
-  services: [{ name: "", price: "", unit: "prestation" }],
+  services: [],
 };
+const emptyDraft = (): Draft => ({ ...empty, services: [newService()] });
 const fromProfile = (p: OwnProfessional): Draft => ({
   ...p,
   phone: p.phone ?? "",
   website: p.website ?? "",
   position: { latitude: p.latitude, longitude: p.longitude },
   services: p.services.map((s) => ({
+    // Prestation enregistrée avant les identifiants : l'enregistrement suivant lui en attribue un.
+    id: s.id ?? crypto.randomUUID(),
     name: s.name,
     unit: s.unit,
     price: s.price_cents === null ? "" : String(s.price_cents / 100),
@@ -103,7 +108,7 @@ function problemsOf(form: Draft): FieldProblem[] {
   form.services.forEach((s, i) => {
     const n = i + 1;
     if (s.name.trim().length < 2) list.push({ id: `pro-service-${i}-name`, label: `Prestation ${n}`, message: "Donne un nom à la prestation (2 caractères au moins)." });
-    // La demande de rendez-vous retrouve la prestation par son nom : deux noms identiques la rendraient indisponible.
+    // Deux prestations au même nom seraient impossibles à distinguer pour la personne qui réserve (refusé aussi par le serveur).
     else if (names.indexOf(names[i]!) !== i) list.push({ id: `pro-service-${i}-name`, label: `Prestation ${n}`, message: "Ce nom est déjà utilisé par une autre prestation. Donne-lui un nom différent." });
     if (s.price.trim() && (!/^\d{1,5}([,.]\d{1,2})?$/.test(s.price.trim()) || Number(s.price.replace(",", ".")) > 10000))
       list.push({ id: `pro-service-${i}-price`, label: `Tarif ${n}`, message: "Indique un tarif entre 0 et 10 000 €, ou laisse vide." });
@@ -118,8 +123,10 @@ function problemsOf(form: Draft): FieldProblem[] {
 
 /** Le profil relu correspond-il à ce qui vient d'être envoyé ? (réponse perdue : on relit avant d'annoncer un succès) */
 function sameProfile(p: OwnProfessional, a: SaveProfessionalArgs) {
-  const services = (list: { name: string; unit: string; price_cents: number | null }[]) =>
-    JSON.stringify(list.map((x) => [x.name, x.unit, x.price_cents]));
+  // Identifiants comparés seulement si le serveur les renvoie (avant la migration, il les retirait).
+  const withIds = p.services.every((x) => x.id);
+  const services = (list: { id?: string; name: string; unit: string; price_cents: number | null }[]) =>
+    JSON.stringify(list.map((x) => [withIds ? x.id : null, x.name, x.unit, x.price_cents]));
   return p.name === a.p_name && p.category === a.p_category && p.city === a.p_city && p.bio === a.p_bio &&
     [...p.species].sort().join() === [...a.p_species].sort().join() && p.hours === a.p_hours &&
     p.accessibility === a.p_accessibility && (p.phone ?? "") === a.p_phone && (p.website ?? "") === a.p_website &&
@@ -171,7 +178,7 @@ export default function ProfessionalProfile({
     void ownProfessional(client, owner)
       .then((p) => {
         if (!current) return;
-        setForm(p ? fromProfile(p) : { ...empty });
+        setForm(p ? fromProfile(p) : emptyDraft());
         setDirty(false);
         setPending(readDraft<Draft>(owner));
         setExisting(p !== null);
@@ -242,6 +249,7 @@ export default function ProfessionalProfile({
         p_phone: form.phone.trim(),
         p_website: website,
         p_services: form.services.map((s) => ({
+          id: s.id,
           name: s.name.trim(),
           unit: s.unit.trim(),
           price_cents: s.price.trim() ? euroCents(s.price) : null,
@@ -476,7 +484,7 @@ export default function ProfessionalProfile({
                     </Alert>
                   )}
                   {form.services.map((service, i) => (
-                    <div className="app-pro-service-edit" key={i}>
+                    <div className="app-pro-service-edit" key={service.id}>
                       <Field label={"Prestation " + (i + 1)} error={problem(`pro-service-${i}-name`)}>
                         <Input
                           id={`pro-service-${i}-name`}
@@ -525,7 +533,7 @@ export default function ProfessionalProfile({
                           variant="quiet"
                           aria-label={"Dupliquer la prestation " + (i + 1)}
                           onClick={() => {
-                            const copy = { ...service, name: copyName(service.name, form.services.map((s) => s.name)) };
+                            const copy = { ...service, id: crypto.randomUUID(), name: copyName(service.name, form.services.map((s) => s.name)) };
                             change({ services: [...form.services.slice(0, i + 1), copy, ...form.services.slice(i + 1)] });
                             setCopied(i + 1);
                           }}
@@ -555,7 +563,7 @@ export default function ProfessionalProfile({
                         change({
                           services: [
                             ...form.services,
-                            { name: "", price: "", unit: "prestation" },
+                            newService(),
                           ],
                         })
                       }

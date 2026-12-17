@@ -13,8 +13,11 @@ import {
 import type { FurrixClient } from "../../services/supabaseClient";
 import type { PetRow } from "../../types/database";
 import { getProfessional } from "../service";
-import { servicePrice } from "../types";
+import { servicePrice, type ProfessionalService } from "../types";
 import { listSlots, requestAppointment } from "./service";
+
+/** Valeur du choix : l'identifiant, ou le nom pour une prestation enregistrée avant les identifiants. */
+const serviceKey = (s: ProfessionalService) => s.id ?? "nom:" + s.name;
 import { appointmentHref, slotLabel, timezone } from "./types";
 import {
   AppointmentNotice,
@@ -57,7 +60,8 @@ export default function AppointmentRequest({
     };
   }, []);
   const submit = async () => {
-    if (lock.current || !pet || !service) return;
+    const chosen = remote.data?.profile?.services.find((s) => serviceKey(s) === service);
+    if (lock.current || !pet || !chosen) return;
     const payload = JSON.stringify([selected, pet, service, message, share]);
     if (pending.current?.payload !== payload)
       pending.current = { payload, id: crypto.randomUUID() };
@@ -68,7 +72,10 @@ export default function AppointmentRequest({
       const id = await requestAppointment(client, {
         p_slot: selected,
         p_pet: pet,
-        p_service: service,
+        p_service: chosen.name,
+        // Identifiant stable : la demande vise la bonne prestation même si elle est renommée entre-temps.
+        // Envoyé seulement s'il existe : un serveur sans la migration ne connaît pas ce paramètre (et ne renvoie pas d'identifiant).
+        ...(chosen.id ? { p_service_id: chosen.id } : {}),
         p_message: message,
         p_share: share,
         p_request: pending.current.id,
@@ -110,8 +117,9 @@ export default function AppointmentRequest({
         }
       />
     );
+  // Prestations sans identifiant (enregistrées avant leur introduction) : un nom en double reste ambigu, donc masqué.
   const services = profile.services.filter(
-    (s) => profile.services.filter((x) => x.name === s.name).length === 1,
+    (s) => s.id || profile.services.filter((x) => x.name === s.name).length === 1,
   );
   return (
     <Stack gap={4}>
@@ -162,7 +170,7 @@ export default function AppointmentRequest({
             >
               <option value="">Choisir une prestation</option>
               {services.map((s) => (
-                <option key={s.name} value={s.name}>
+                <option key={serviceKey(s)} value={serviceKey(s)}>
                   {s.name} · {servicePrice(s)}
                 </option>
               ))}

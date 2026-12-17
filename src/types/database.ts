@@ -132,7 +132,7 @@ export type Database = {
       publish_professional_slot: {Args:{p_id:string;p_starts:string;p_ends:string};Returns:undefined};
       close_professional_slot: {Args:{p_id:string};Returns:undefined};
       list_professional_slots: {Args:{p_professional:string};Returns:Slot[]};
-      request_professional_appointment: {Args:{p_slot:string;p_pet:string;p_service:string;p_message:string;p_share:boolean;p_request:string};Returns:string};
+      request_professional_appointment: {Args:{p_slot:string;p_pet:string;p_service:string;p_message:string;p_share:boolean;p_request:string;p_service_id?:string|null};Returns:string};
       update_professional_appointment: {Args:{p_id:string;p_action:string;p_slot?:string;p_note?:string};Returns:undefined};
       list_professional_appointments: {Args:{p_id?:string};Returns:Appointment[]};
       send_professional_message: {Args:{p_appointment:string;p_text:string;p_request:string};Returns:ProMessage};

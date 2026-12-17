@@ -70,7 +70,7 @@ it("conserve la demande après une réponse perdue, rejoue le même identifiant 
     website: null,
     distance_km: null, latitude: 50.63, longitude: 3.06,
     services: [
-      { name: "Consultation", unit: "consultation", price_cents: 4500 },
+      { id: "50000000-0000-4000-8000-000000000001", name: "Consultation", unit: "consultation", price_cents: 4500 },
     ],
   });
   vi.spyOn(service, "listSlots").mockResolvedValue([slot]);
@@ -94,7 +94,7 @@ it("conserve la demande après une réponse perdue, rejoue le même identifiant 
   );
   await screen.findByRole("combobox", { name: "Ton animal" });
   chooseValue("Ton animal", "pet");
-  chooseValue("Prestation", "Consultation");
+  chooseValue("Prestation", "50000000-0000-4000-8000-000000000001");
   const share = screen.getByRole("checkbox") as HTMLInputElement;
   expect(share.checked).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Envoyer la demande" }));
@@ -108,6 +108,8 @@ it("conserve la demande après une réponse perdue, rejoue le même identifiant 
     expect(window.location.hash).toContain("rendezvous=appointment"),
   );
   expect(send.mock.calls[0]?.[1].p_share).toBe(false);
+  // La prestation est désignée par son identifiant (le nom reste joint pour l'affichage et les anciens serveurs).
+  expect(send.mock.calls[0]?.[1]).toMatchObject({ p_service: "Consultation", p_service_id: "50000000-0000-4000-8000-000000000001" });
   expect(send.mock.calls[1]?.[1].p_request).toBe(send.mock.calls[0]?.[1].p_request);
 });
 it("le propriétaire accepte uniquement le créneau affiché et attend la réponse du serveur", async () => {

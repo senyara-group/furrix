@@ -9,7 +9,7 @@
  * Usage : node scripts/e2e-supabase.mjs start | stop
  */
 import { execFileSync, execSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -31,6 +31,10 @@ if (process.argv[2] === "stop") {
   process.exit(0);
 }
 
+// Base toujours neuve : une base déjà démarrée garderait d'anciennes migrations (supabase start ne les réapplique pas).
+if (existsSync(join(work, "supabase/config.toml"))) {
+  try { run(["stop", "--no-backup"]); } catch { /* déjà arrêtée */ }
+}
 rmSync(work, { recursive: true, force: true });
 mkdirSync(join(work, "supabase"), { recursive: true });
 cpSync(join(root, "supabase/migrations"), join(work, "supabase/migrations"), { recursive: true });

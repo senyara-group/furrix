@@ -42,11 +42,14 @@ it("dupliquer : nouvelle ligne juste après, éditable, rien d’envoyé avant l
   expect((screen.getByLabelText(/^Tarif 1 \(€\)/) as HTMLInputElement).value).toBe("45");
   fireEvent.click(screen.getByRole("button", { name: "Enregistrer mon activité" }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-  expect(save.mock.calls[0]![1].p_services).toEqual([
-    { name: "Toilettage chien", unit: "séance", price_cents: 4500 },
-    { name: "Toilettage chat", unit: "séance", price_cents: 3800 },
-    { name: "Coupe des griffes", unit: "séance", price_cents: 1000 },
+  const sent = save.mock.calls[0]![1].p_services;
+  expect(sent).toEqual([
+    { id: expect.any(String), name: "Toilettage chien", unit: "séance", price_cents: 4500 },
+    { id: expect.any(String), name: "Toilettage chat", unit: "séance", price_cents: 3800 },
+    { id: expect.any(String), name: "Coupe des griffes", unit: "séance", price_cents: 1000 },
   ]);
+  // La copie a son propre identifiant : jamais celui de la prestation d'origine.
+  expect(new Set(sent.map((s) => s.id)).size).toBe(3);
 });
 
 it("deux prestations du même nom : enregistrement refusé avant le serveur", async () => {
@@ -65,4 +68,22 @@ it("les rendez-vous déjà demandés gardent leur nom et tarif : c’est dit à 
   vi.spyOn(service, "ownProfessional").mockResolvedValue(own);
   render(<ProfessionalProfile client={createFakeSupabase().client} owner={owner} />);
   expect(await screen.findByText(/Les rendez-vous déjà demandés gardent le nom et le tarif enregistrés/)).toBeTruthy();
+});
+
+it("modifier et dupliquer conservent les identifiants existants ; la copie reçoit le sien", async () => {
+  const ids = ["60000000-0000-4000-8000-000000000001", "60000000-0000-4000-8000-000000000002"];
+  vi.spyOn(service, "ownProfessional").mockResolvedValue({ ...own, services: own.services.map((s, i) => ({ ...s, id: ids[i] })) });
+  const save = vi.spyOn(service, "saveProfessional").mockResolvedValue({} as never);
+  render(<ProfessionalProfile client={createFakeSupabase().client} owner={owner} />);
+  await screen.findByLabelText("Prestation 1");
+  fireEvent.change(name(1), { target: { value: "Toilettage chien complet" } });
+  fireEvent.click(screen.getByRole("button", { name: "Dupliquer la prestation 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer mon activité" }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  const sent = save.mock.calls[0]![1].p_services as { id: string; name: string }[];
+  expect(sent.map((s) => s.name)).toEqual(["Toilettage chien complet", "Coupe des griffes", "Coupe des griffes (copie)"]);
+  expect(sent[0]!.id).toBe(ids[0]);
+  expect(sent[1]!.id).toBe(ids[1]);
+  expect(sent[2]!.id).not.toBe(ids[1]);
+  expect(sent[2]!.id).toMatch(/^[0-9a-f-]{36}$/);
 });

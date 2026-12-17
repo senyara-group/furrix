@@ -41,3 +41,24 @@ La carte du prototype n’est pas reproduite sous une apparence géographique tr
 La PR 32 est fusionnée et la migration est appliquée sur DEV. Restent à réaliser : publication d’un profil depuis l’application avec les vrais comptes, compilation Android/iOS et recette sur appareils. Les sondes SQL d’activation ne remplacent pas cette recette.
 
 Activation DEV le 19 novembre 2026 après accord : migration distante 20261119171727, fichier local aligné sans modification du SQL. RLS active, accès anonyme et écritures directes client refusés ; lecture et recherche vérifiées sous le rôle authentifié du compte bêta, dans une transaction annulée. Aucun profil ajouté. Les conseillers signalent les trois RPC authentifiées prévues ; aucun accès anonyme à ces fonctions. La recette via l’application et les appareils reste à réaliser.
+
+## Identifiant unique des prestations (17 décembre 2026)
+
+**Avant ce changement,** les prestations étaient enregistrées dans le profil, sans identifiant, et une demande de rendez-vous retrouvait sa prestation par son **nom**. Deux prestations au même nom rendaient la réservation impossible (« Prestation indisponible »). Un renommage entre l'affichage et l'envoi faisait aussi échouer la demande.
+
+**Ce qui change** (migration `20261217100000_professional_service_ids.sql`, retour arrière `operations/rollback_professional_service_ids.sql`) :
+
+- **Les prestations existantes reçoivent un identifiant.** Il est stable : modifier le nom ou le tarif ne le change pas. Une prestation **dupliquée** reçoit son propre identifiant.
+- **Le serveur refuse les doublons** : deux prestations au même nom (sans tenir compte des majuscules ni des espaces), ou au même identifiant. L'application les bloquait déjà avant l'envoi.
+- **Une demande de rendez-vous désigne la prestation par son identifiant** (`p_service_id`), conservé dans `professional_appointments.service_id`. Le rendez-vous garde toujours sa **copie** du nom, de l'unité et du tarif au moment de la demande : les rendez-vous existants ne changent pas quand la prestation est modifiée ou retirée.
+- **Les rendez-vous existants sont rattachés à leur prestation** quand son nom n'en désigne qu'une seule. Sinon, ils gardent leur copie, sans référence.
+
+**Compatibilité :**
+- Une ancienne version de l'application, encore ouverte, peut toujours demander un rendez-vous par le nom.
+- La nouvelle version n'envoie l'identifiant que s'il existe. Elle fonctionne donc aussi avec un serveur pas encore migré.
+
+**Vérifié :**
+- 7 tests SQL (`supabase/tests/professional-service-ids.test.mjs`) : création, modification, duplication, doublons, demande par identifiant ou par nom, prestation retirée, retour arrière puis réapplication.
+- Tests de l'écran et parcours Playwright des rendez-vous sur une base locale migrée.
+
+**À faire avant DEV :** relire la migration, puis l'appliquer, après accord, comme les autres.

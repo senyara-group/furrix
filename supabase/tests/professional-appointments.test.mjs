@@ -344,6 +344,15 @@ test("rendez-vous professionnels : rôles, consentement, disponibilités et tran
         await db.exec(
           await readFile(
             new URL(
+              "../operations/rollback_professional_service_ids.sql",
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        );
+        await db.exec(
+          await readFile(
+            new URL(
               "../operations/rollback_professional_appointments.sql",
               import.meta.url,
             ),
@@ -354,6 +363,15 @@ test("rendez-vous professionnels : rôles, consentement, disponibilités et tran
           await readFile(
             new URL(
               "../migrations/20261120100223_professional_appointments.sql",
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        );
+        await db.exec(
+          await readFile(
+            new URL(
+              "../migrations/20261217100000_professional_service_ids.sql",
               import.meta.url,
             ),
             "utf8",
