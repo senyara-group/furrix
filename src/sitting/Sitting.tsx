@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ActionBar, Alert, Button, Card, CheckList, Icon, ChatThread, DetailLayout, Field, Log, LogItem, MessageBubble, Note, OptionGroup, PageHeader,
-  Recap, RecapRow, Row, Separator, Stack, StatusBadge, Steps, SystemMessage, Text, Textarea, Who, type StepState,
+  ActionBar, Alert, Button, Card, CheckList, Icon, DetailLayout, Field, Log, LogItem, Note, OptionGroup, PageHeader,
+  Recap, RecapRow, Row, Separator, Stack, StatusBadge, Steps, Text, Textarea, Who, type StepState,
 } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
 import { addSittingUpdate, blockSittingContact, listMySittings, listSittingUpdates, reportSitting, updateSittingRequest } from './service';
