@@ -1,3 +1,4 @@
+import { logPaymentStripeDiagnostic } from "../_shared/sitting-stripe-diagnostics.ts";
 // Version alignée sur les autres fonctions Supabase.
 // deno-lint-ignore no-import-prefix
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
@@ -22,7 +23,10 @@ const verify = enabled
   : () => Promise.reject(Error("unavailable"));
 Deno.serve(
   paymentEventsHandler(
-    { verify, retrieve: paymentReceiptReader(key) },
+    {
+      verify,
+      retrieve: paymentReceiptReader(key, fetch, logPaymentStripeDiagnostic),
+    },
     async (receipt) => {
       const { error } = await admin.rpc("record_sitting_payment", {
         p_receipt: receipt,

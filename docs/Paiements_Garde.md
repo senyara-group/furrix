@@ -1,6 +1,6 @@
 # Paiement des gardes — préparation du 25 novembre 2026
 
-> État courant au 1er décembre 2026 : les six migrations financières sont installées sur DEV et les quatre fonctions de paiement sont déployées, mais la recette reste fermée. Une destination Stripe de test est créée ; sa clé de signature doit encore être renseignée dans Supabase. Les sections antérieures relatent les états lors de chaque lot ; voir la dernière section pour le déploiement courant.
+> État courant au 1er décembre 2026 : les six migrations financières et les quatre fonctions sont installées sur DEV. Le récepteur signé est configuré et actif ; Checkout, annulation et résolution restent fermés. Le code de recette fusionné en PR #80 est déployé. Aucun parcours de paiement ni livraison Stripe signée encore validé ; voir la dernière section.
 
 ## Diagnostic serveur — lot du 27 novembre 2026
 
@@ -414,6 +414,22 @@ Ce lot ne change aucune migration, aucun montant commercial et aucune variable d
 
 Validation du lot : 785 tests applicatifs réussis, contrôle TypeScript et compilation web réussis. Vérification Deno des trois points d’entrée réussie. SQL inchangé : aucune migration ni nouvelle exécution des suites SQL/concurrence. Les 18 nouveaux cas vérifient les conditions d’ouverture, le refus des autres projets/clés et la configuration du récepteur. Aucun déploiement ni changement de variable distante dans ce lot.
 
+### Déploiement après fusion de la PR #80 (1er décembre 2026)
+
+Source fusionnée : `3f9346e`. Les trois routes `sitting-checkout`, `sitting-checkout-cancellation` et `sitting-payment-resolution` sont déployées en version 5, avec `verify_jwt=true`. Pour chacune, les huit fichiers retournés par Supabase sont identiques aux sources de main après normalisation des fins de ligne. Aucune migration appliquée dans ce lot.
+
+Les trois routes refusent les appels sans authentification à la passerelle (401). Avec le jeton public anonyme identifié comme tel, elles répondent 503 `unavailable` : la recette reste fermée. Il ne s’agit pas d’un contrôle avec une session propriétaire. Avant déploiement, la base contient zéro tentative et zéro événement.
+
+Il reste à afficher le parcours de test dans la compilation web via `VITE_SITTING_TEST_CHECKOUT=true`, puis à redéployer le site. L’accès Vercel dans le navigateur nécessite une connexion du titulaire. Aucun réglage Vercel ni interrupteur Supabase n’a été modifié dans ce lot. Les tests de la PR #80 restent applicables : code runtime inchangé depuis leur exécution (785 tests, TypeScript, build et Deno).
+
+### Affichage web et préparation de la recette (1er décembre 2026)
+
+Dans Vercel, variable publique de configuration `VITE_SITTING_TEST_CHECKOUT=true`, environnement Production du projet Furrix. Redéploiement du commit fusionné `3f9346e`, identifiant `AjzPawLH6TNofBQ8afii6RPqDY1x`, statut Ready, domaine `furrix.fr`. Le module Garde servi contient Checkout. L’affichage effectif sur une demande éligible reste à vérifier.
+
+Dans Supabase, `FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED`, `FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED` et `FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED` sont enregistrés à `true`. `FURRIX_STRIPE_CHECKOUT_ENABLED` reste à `false` : aucune nouvelle session de paiement ne peut être créée. Le récepteur signé reste ouvert. Le rôle opérateur reste réservé au compte autorisé.
+
+Lecture préalable : deux demandes de garde au total, aucune acceptée, future et non payée. Aucune demande entre les deux comptes de recette n’existe. Le gardien de recette a bien un compte Stripe relié. Il reste à préparer une demande fictive future depuis le compte propriétaire et à la faire accepter par le gardien, puis à vérifier les capacités Stripe avant l’ouverture de Checkout. Aucun paiement créé et aucune livraison Stripe signée encore validée dans ce lot.
+
 ### Premier essai Checkout : adaptation à Endive (1er décembre 2026)
 
 Demande fictive `f34c8a64-043e-481e-baff-d4926c82c2cd`, créée depuis le compte propriétaire de recette, puis acceptée via l’interface du gardien de recette. Toutou, du 3 au 5 décembre, deux nuits à 20 €. Les identités ont été vérifiées en lecture seule après envoi : propriétaire et gardien attendus, statut `accepted`, aucun paiement.
@@ -443,3 +459,33 @@ Deux défauts reproduits par des tests temporaires, retirés après exécution :
 - Si le profil professionnel est lu mais que `list_professional_slots` échoue, `loadJourneyRemote` rejette toute la branche et renvoie `pro=undefined`. Il faut conserver l’activité et les prestations connues, avec l’état des créneaux inconnu.
 
 Recommandation : corriger ces cas avant fusion. Les suites actuelles ne couvrent pas ces deux pannes partielles.
+
+### Création Checkout réussie après correction Endive (1er décembre 2026)
+
+PR #83 fusionnée, main `1750079`. La tentative précédente de Toutou a dépassé son échéance et reste conservée, sans session reliée. Le parcours interdit une deuxième demande ouverte pour le même propriétaire/gardien/animal : un envoi à d’autres dates pour Toutou est refusé et aucune nouvelle ligne n’est créée. Aucun contournement du registre ni changement de délai n’est effectué.
+
+Un animal distinct « Recette Stripe », explicitement fictif, est créé via le compte propriétaire. Demande indépendante `cb673e0d-90c4-4aea-941a-7699c0b4055e`, du 8 au 10 décembre à 18 h, deux nuits à 20 €. Elle est envoyée et acceptée via les interfaces des deux comptes de recette.
+
+Ouverture temporaire de `FURRIX_STRIPE_CHECKOUT_ENABLED=true`, puis clic propriétaire : Checkout s’ouvre avec « Garde d’animal Furrix », 40 €. La base confirme une seule tentative pour cette demande, session de test reliée, commission 500 centimes, bail libéré, demande encore `accepted`, paiement encore `prepared`. L’adaptateur a vérifié `livemode=false` avant de relier la session. Aucun lien Checkout stocké dans ce document.
+
+Après ouverture, `FURRIX_STRIPE_CHECKOUT_ENABLED` repasse à `false` pour empêcher d’autres créations. La session déjà ouverte reste payable pendant son délai initial d’une heure ; le récepteur signé, l’annulation et la résolution restent ouverts pour la suivre. Le titulaire doit encore terminer le paiement fictif chez Stripe. Ni paiement ni confirmation de garde ni livraison signée encore validés à cette étape.
+
+Suivi nécessaire : permettre la clôture auditée du premier dossier, sans session connue après un refus de validation Stripe. L’outil actuel maintient ce cas en rapprochement. Ne pas effacer l’ancienne tentative, forcer la garde à `withdrawn`, ni présenter la création de la seconde garde comme la résolution de la première.
+
+### Paiement fictif confirmé (1er décembre 2026)
+
+Le titulaire termine le paiement dans Stripe, puis consulte les notifications Furrix. La navigation n’empêche pas le traitement serveur. Lecture après paiement pour la demande `cb673e0d-90c4-4aea-941a-7699c0b4055e` : `status=confirmed`, `paid_at=2026-12-01T15:53:15Z`, tentative `payment_state=paid`, session et PaymentIntent reliés, montant 4000 centimes, commission 500 centimes. Une seule tentative pour cette garde.
+
+La confirmation est donc enregistrée en base après le parcours réel de test ; elle ne repose pas sur une URL de retour ni sur l’action de cliquer une notification. Les nouvelles créations restent fermées depuis l’ouverture de la page Stripe. La première tentative refusée reste conservée et nécessite toujours son suivi séparé. Ce résultat valide le paiement réussi sur le web et sa confirmation serveur ; il ne valide pas les remboursements, litiges, refus de carte, annulation après encaissement ou les applications natives.
+
+L’événement signé `checkout.session.completed` est enregistré avec `result=paid` à 15:53:18 UTC, soit quelques secondes après le paiement. Le récepteur signé et la confirmation atomique sont validés pour ce scénario réussi.
+
+### Annulation avant paiement validée (1er décembre 2026)
+
+Nouvelle demande fictive `9e2aa72e-dabc-4c27-9e19-75afff99948c` pour « Recette Stripe », du 15 au 17 décembre à 18 h, deux nuits à 20 €. Envoi et acceptation via les interfaces propriétaire/gardien. Ouverture temporaire de Checkout, préparation de la session puis fermeture immédiate des nouvelles créations. Aucun moyen de paiement renseigné ni paiement soumis pour cette session.
+
+Depuis le suivi propriétaire dans un autre onglet : « Ne pas donner suite », puis confirmation du retrait. Résultat affiché : « Demande retirée ». En base : `status=withdrawn`, `paid_at=null`, tentative `payment_state=expired`, annulation `result=expired`, baux Checkout et annulation libérés. Événement signé `checkout.session.expired` reçu avec `result=expired`. Le rechargement de l’ancienne page Stripe ne propose plus de paiement et indique une session terminée ou expirée ; la base précise bien une expiration impayée.
+
+Ce scénario valide l’expiration provoquée par l’annulation ; l’expiration naturelle au terme du délai n’a pas été attendue. La garde de test déjà payée reste confirmée ; la première tentative de Toutou reste conservée, sans session connue, et devra être rapprochée séparément.
+
+Fenêtre refermée : `FURRIX_STRIPE_CHECKOUT_ENABLED`, `FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED`, `FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED` et `FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED` sont à `false`. Le récepteur signé reste ouvert pour les notifications tardives. Les trois routes protégées répondent 503 `unavailable` avec le jeton public anonyme ; ce contrôle n’utilise pas une session utilisateur. Aucun changement de code ni de migration dans ce lot.
