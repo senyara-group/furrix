@@ -8,16 +8,23 @@
  *
  * Usage : node scripts/e2e-supabase.mjs start | stop
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
 const work = join(root, ".e2e");
 const cli = ["--yes", "supabase@" + readFileSync(join(root, "supabase/cli-version.txt"), "utf8").trim()];
-const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+// Arguments fixes (chemin de travail entre guillemets) : une seule chaîne, sans avertissement de Node sous Windows.
 const run = (args, capture = false) =>
-  execFileSync(npx, [...cli, ...args, "--workdir", work], { stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit", encoding: "utf8", shell: process.platform === "win32" });
+  execSync(["npx", ...cli, ...args, "--workdir", JSON.stringify(work)].join(" "), { stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit", encoding: "utf8" });
+
+try {
+  execFileSync("docker", ["info"], { stdio: "ignore" });
+} catch {
+  console.error("Docker ne répond pas : démarre Docker Desktop (ou le service Docker), puis relance cette commande.");
+  process.exit(1);
+}
 
 if (process.argv[2] === "stop") {
   run(["stop", "--no-backup"]);

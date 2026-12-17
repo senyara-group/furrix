@@ -31,7 +31,7 @@ npm run build          # build de production
 npm run platform:sync  # build + cap sync (iOS / Android)
 ```
 
-Avant de rendre la main : `npm run typecheck`, `npm test` et `npm run build` doivent passer.
+Avant de rendre la main : `npm run check` doit passer (TypeScript, ESLint, tests unitaires, SQL, build) ; parcours Playwright : `docs/Tests.md`.
 
 ## Organisation du code
 
@@ -43,7 +43,6 @@ src/
   services/ hooks/    Accès Supabase et hooks réutilisables
   platform/           Intégration Capacitor (auth native, stockage sécurisé)
   validation/ types/  Validation des formulaires, types de la base
-  Furrix.jsx, FurrixMVP.jsx   Anciens prototypes (développement uniquement, ne pas étendre)
 supabase/             Migrations, fonctions, tests SQL
 docs/                 Documentation produit et technique (français)
 ```
