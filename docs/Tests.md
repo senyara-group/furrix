@@ -46,8 +46,8 @@ Les réglages de l'application (bêta privée, documents d'utilisation, pas de c
 
 | Fichier | Parcours |
 |---|---|
-| `compte.spec.ts` | Invitation bêta, mot de passe et notice ; lien d'invitation invalide ; inscription fermée sans invitation ; mot de passe oublié par e-mail ; lien de récupération déjà utilisé (problème connu, marqué `test.fail`) ; suppression du compte, avec mauvais mot de passe puis confirmation |
-| `inscription-publique.spec.ts` | Inscription ouverte : trois déclarations obligatoires, conditions tracées côté serveur, « Avant de continuer » pour un compte sans acceptation |
+| `compte.spec.ts` | Invitation bêta, mot de passe et notice ; lien d'invitation invalide ; inscription fermée sans invitation ; mot de passe oublié par e-mail ; lien de récupération déjà utilisé ou expiré : « Lien indisponible » et nouveau lien proposé ; suppression du compte, avec mauvais mot de passe puis confirmation |
+| `inscription-publique.spec.ts` | Inscription ouverte : trois déclarations obligatoires, conditions tracées côté serveur, « Avant de continuer » pour un compte sans acceptation ; accès encore fermé côté serveur : message explicatif après acceptation |
 | `garde.spec.ts` | Demande de garde depuis la fiche, notification au gardien, acceptation (arrêt avant le paiement), refus avec confirmation, notifications lues |
 | `professionnels.spec.ts` | Création et modification du profil pro (prestations dupliquées, nom en double refusé, identifiants stables), recherche par ville, par nom et par position, profil en pause absent de la recherche |
 | `messagerie-historique.spec.ts` | Conversation de 130 messages : messages précédents par pages, recherche dans tout l'historique |

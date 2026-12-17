@@ -12,7 +12,7 @@
 
 | Point | Résultat |
 |---|---|
-| Démarrage | OK. À froid sur l'émulateur : écran blanc d'environ 6 s après l'écran de lancement, à revoir sur un vrai téléphone. |
+| Démarrage | **Corrigé.** Avant : écran blanc d'environ 6 s après le logo de lancement. Maintenant, le logo reste affiché jusqu'au premier écran de l'application (connexion visible en 4 s environ à froid sur l'émulateur). |
 | Navigation et bouton Retour | OK. Retour remonte l'historique (Messages → Services → Garde → Accueil). Depuis l'accueil, il quitte l'application. |
 | Retour pendant la saisie d'un formulaire | OK. « Quitter sans enregistrer ? » s'affiche. Un second Retour ferme la confirmation et garde la saisie. |
 | Retour sur une feuille (choix de photo) | OK. La feuille se ferme, la page reste. |
@@ -28,9 +28,10 @@
 - **`src/app/keyboard.ts`** (`revealFocusedField`) : clavier ouvert, si le champ en saisie sort de la zone visible (rotation, clavier qui s'agrandit), il est ramené au centre. Test dans `keyboard.test.ts`.
 - **`src/design-system/styles/native.css`** : un fond fixe couvre la barre d'état transparente dans l'application.
 - **`src/beta/beta.css`** : le bandeau bêta commence sous la barre d'état.
+- **Démarrage** (`@capacitor/splash-screen`, `capacitor.config.ts`, `src/main.jsx`) : le logo de lancement est masqué au premier rendu de l'application, 10 s au plus. Sur le web, `index.html` affiche un écran de chargement au lieu d'une page vide.
 
 ## À vérifier sur un vrai téléphone
 
-- Temps de démarrage à froid.
+- Temps de démarrage à froid (le logo couvre maintenant toute l'attente).
 - Localisation réelle.
 - Notifications push, après ton accord.

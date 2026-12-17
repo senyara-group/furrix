@@ -72,3 +72,22 @@ test("compte sans acceptation des conditions : « Avant de continuer » bloque l
   await expect(page.getByRole("button", { name: "Ouvrir le menu du compte" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Avant de continuer." })).toHaveCount(0);
 });
+
+test("accès encore fermé côté serveur : après les trois cases, un message l'explique au lieu de ne rien faire", async ({ page }) => {
+  const address = email("acces-ferme"), secret = password();
+  const created = await admin().auth.admin.createUser({ email: address, password: secret, email_confirm: true });
+  if (created.error) throw created.error;
+  await page.goto("/#/auth/login");
+  await page.getByLabel("Ton e-mail").fill(address);
+  await page.getByLabel("Mot de passe").fill(secret);
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(page.getByRole("heading", { name: "Avant de continuer." })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Je déclare avoir au moins 18 ans." }).check();
+  await page.getByRole("checkbox", { name: /J’accepte les/ }).check();
+  await page.getByRole("checkbox", { name: /J’ai pris connaissance/ }).check();
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await expect(page.getByText(/ton accès à Furrix n’est pas encore ouvert/)).toBeVisible();
+  // Les réponses sont bien enregistrées côté serveur.
+  const consent = await admin().from("registration_consents").select("terms_version").eq("user_id", created.data.user.id).single();
+  expect(consent.data?.terms_version).toBe("e2e-1");
+});

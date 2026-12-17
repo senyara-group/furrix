@@ -24,8 +24,19 @@ const blank: RegistrationForm = { email: '', password: '', confirmPassword: '', 
 const titles: Record<View, string> = { login: 'Heureux de te retrouver.', signup: 'Bienvenue chez Furrix.',
   confirmation: 'Consulte tes e-mails.', forgot: 'Retrouvons ton compte.', reset: 'Un nouveau départ.', callback: 'Vérification du lien…', invite: 'Ton invitation' };
 
+/**
+ * Lien d'e-mail refusé par Supabase (déjà utilisé, expiré) : le serveur renvoie vers l'accueil avec
+ * « #error=…&error_code=otp_expired », sans l'écran visé. Lu au chargement, avant que le SDK ne nettoie l'adresse.
+ */
+export function linkErrorIn(url: string) {
+  const parsed = new URL(url);
+  const hash = parsed.hash.replace(/^#\/?/, '');
+  return parsed.searchParams.has('error_code') || /(^|[&?])error(_code)?=/.test(hash);
+}
+
 function initialView(): View {
   if (window.location.hash.startsWith('#/auth/invite')) return 'invite';
+  if (linkErrorIn(window.location.href)) return 'callback';
   if (window.location.hash.startsWith('#/auth/reset')) return 'reset';
   return window.location.hash.startsWith('#/auth/callback') ? 'callback' : 'login';
 }
@@ -64,7 +75,10 @@ export default function AuthApplication({ client = supabase, documents = legalDo
   const [error, setError] = useState('');
   const [consent, setConsent] = useState<'loading' | 'required' | 'accepted' | 'error'>('loading');
   const [reloadConsent, setReloadConsent] = useState(0);
+  // Conditions acceptées à l'instant : si le serveur ne les montre toujours pas, l'accès reste fermé côté serveur.
+  const justAccepted = useRef(false);
   const [callbackFailed, setCallbackFailed] = useState(false);
+  const [openedWithLinkError] = useState(() => linkErrorIn(window.location.href));
   const [deletionDismissed, setDeletionDismissed] = useState(false);
   const lock = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -115,19 +129,23 @@ export default function AuthApplication({ client = supabase, documents = legalDo
     const url = new URL(window.location.href);
     const badLink = url.searchParams.has('error') || url.searchParams.has('error_code')
       || url.hash.includes('error=') || url.hash.includes('error_code=');
-    if (badLink || auth.status === 'signedOut') {
+    if (badLink || openedWithLinkError || auth.status === 'signedOut') {
       setError('Ce lien est expiré ou invalide. Demande un nouveau lien depuis cet appareil.');
       setCallbackFailed(true);
     }
     // Les paramètres sensibles ne restent pas dans l'historique après initialisation du SDK.
     window.history.replaceState(null, '', `${url.pathname}#/auth/callback`);
-  }, [view, auth.status, auth.recovery]);
+  }, [view, auth.status, auth.recovery, openedWithLinkError]);
   useEffect(() => {
     let active = true;
     if (privateBeta || !client || !auth.user || !documents) { setConsent('required'); return; }
     setConsent('loading');
     void hasAcceptedDocuments(client, auth.user.id, documents).then((accepted) => {
-      if (active) setConsent(accepted ? 'accepted' : 'required');
+      if (!active) return;
+      setConsent(accepted ? 'accepted' : 'required');
+      if (!accepted && justAccepted.current)
+        setError('Tes réponses sont enregistrées, mais ton accès à Furrix n’est pas encore ouvert. Réessaie plus tard ou contacte l’équipe.');
+      justAccepted.current = false;
     }).catch(() => {
       if (active) { setConsent('error'); setError('Impossible de vérifier les conditions du compte. Réessaie dans un instant.'); }
     });
@@ -232,6 +250,7 @@ export default function AuthApplication({ client = supabase, documents = legalDo
         <Declarations form={form} set={set} documents={documents} />
         <Button block loading={busy} onClick={() => { void run(async () => {
           await acceptDocuments(client, documents, form.adult, form.terms, form.privacy);
+          justAccepted.current = true;
           // Relire la trace serveur : pas d'accès à l'accueil sur un simple succès local.
           setReloadConsent((n) => n + 1);
         }); }}>Continuer</Button></>

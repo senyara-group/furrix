@@ -99,11 +99,8 @@ test.describe("mot de passe oublié", () => {
     await expect(page.getByText("Bêta privée · Version de test")).toBeVisible();
   });
 
-  // PROBLÈME CONNU, non corrigé : le code de récupération ne doit pas être modifié sans accord.
-  // Lien déjà utilisé ou expiré : Supabase renvoie vers « /#error=access_denied&error_code=otp_expired » (sans #/auth/reset),
-  // et l'application affiche la connexion sans aucun message. Ce test passera quand l'erreur sera expliquée.
-  test("lien déjà utilisé ou expiré : message clair et nouveau lien proposé", async ({ page }) => {
-    test.fail(true, "Lien de récupération expiré : aucun message affiché (voir le commentaire ci-dessus).");
+  // Lien déjà utilisé ou expiré : Supabase renvoie vers « /#error=access_denied&error_code=otp_expired » (sans #/auth/reset).
+  test("lien déjà utilisé ou expiré : message clair et nouveau lien proposé @mobile", async ({ page }) => {
     const account = await createAccount("oubli-vieux", "Omar Test");
     await go(page, "#/auth/login");
     await page.getByRole("button", { name: "Mot de passe oublié ?" }).click();
@@ -113,8 +110,12 @@ test.describe("mot de passe oublié", () => {
     const used = await fetch(link, { redirect: "manual" });
     expect(used.status).toBeGreaterThanOrEqual(300);
     await page.goto(link);
-    await expect(page.getByText(/expiré|invalide/i).first()).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByRole("button", { name: "Demander un nouveau lien" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lien indisponible" })).toBeVisible();
+    await expect(page.getByText("Ce lien est expiré ou invalide. Demande un nouveau lien depuis cet appareil.")).toBeVisible();
+    // Le code d'erreur ne reste pas dans l'adresse.
+    await expect(page).toHaveURL(/#\/auth\/callback$/);
+    await page.getByRole("button", { name: "Demander un nouveau lien" }).click();
+    await expect(page.getByRole("button", { name: "Recevoir le lien" })).toBeVisible();
   });
 });
 

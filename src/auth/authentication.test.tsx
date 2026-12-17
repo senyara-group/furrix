@@ -132,3 +132,14 @@ it('garde le formulaire de nouveau mot de passe avec une session deja ouverte', 
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   expect(screen.queryByText('Espace connecte')).toBeNull();
 });
+
+describe('lien d’e-mail refusé par le serveur', () => {
+  it('reconnaît l’erreur renvoyée vers l’accueil (lien déjà utilisé ou expiré)', async () => {
+    const { linkErrorIn } = await import('./AuthApplication');
+    expect(linkErrorIn('http://127.0.0.1:5174/#error=access_denied&error_code=otp_expired&error_description=Email+link&sb=')).toBe(true);
+    expect(linkErrorIn('https://furrix.fr/?error_code=otp_expired#/auth/callback')).toBe(true);
+    expect(linkErrorIn('https://furrix.fr/#/auth/reset')).toBe(false);
+    expect(linkErrorIn('https://furrix.fr/#/auth/login')).toBe(false);
+    expect(linkErrorIn('https://furrix.fr/#/garde?vue=suivi')).toBe(false);
+  });
+});
