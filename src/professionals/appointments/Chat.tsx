@@ -18,11 +18,12 @@ import {
   Who,
 } from "../../design-system";
 import { useMessageDraft } from "../../meetings/messageDrafts";
-import { CopyMessage, Highlight, PartialHistory, ThreadSearchBar, useThreadSearch } from "../../meetings/threadTools";
+import { CopyMessage, Highlight, MESSAGE_PAGE, OlderMessagesButton, ThreadSearchBar, useOlderMessages, useThreadSearch } from "../../meetings/threadTools";
 import { AppError } from "../../services/errors";
 import type { FurrixClient } from "../../services/supabaseClient";
 import {
   listAppointments,
+  loadOlderProfessionalMessages,
   loadProfessionalMessages,
   sendProfessionalMessage,
 } from "./service";
@@ -94,8 +95,10 @@ export function AppointmentChat({
   const pending = useRef<{ text: string; id: string }>();
   const alive = useRef(true);
   const lastId = useRef<number>();
-  const [partial, setPartial] = useState(false);
   const search = useThreadSearch(messages);
+  // Premier chargement plein (50) : les messages plus anciens se chargent par pages.
+  const older = useOlderMessages((before) => loadOlderProfessionalMessages(client, id, before), messages[0]?.id, (items) => setMessages((v) => merge(v, items)));
+  const setHasOlder = older.setHasOlder;
 
   // La demande : qui est l'autre personne, où en est-elle.
   useEffect(() => {
@@ -125,7 +128,7 @@ export function AppointmentChat({
       try {
         const data = await loadProfessionalMessages(client, id, lastId.current);
         if (!alive.current) return;
-        if (lastId.current === undefined) setPartial(data.length === 50);
+        if (lastId.current === undefined) setHasOlder(data.length === MESSAGE_PAGE);
         if (data.length) {
           lastId.current = Math.max(lastId.current ?? 0, ...data.map((m) => m.id));
           setMessages((v) => merge(v, data));
@@ -142,7 +145,7 @@ export function AppointmentChat({
     return poll(load, 10_000, () => {
       alive.current = false;
     });
-  }, [client, id, attempt]);
+  }, [client, id, attempt, setHasOlder]);
 
   const send = async () => {
     const value = text.trim();
@@ -250,9 +253,9 @@ export function AppointmentChat({
         <Note icon="calendar">
           Conversation de rendez-vous : seuls toi et {name} la lisez. Le créneau et les réponses restent dans « Mes rendez-vous ».
         </Note>
-        <ThreadSearchBar search={search} total={messages.length} partial={partial} />
-        {partial ? <PartialHistory shown={messages.length} /> : null}
-        <ChatThread className="app-pro-chat">
+        <ThreadSearchBar search={search} total={messages.length} partial={older.hasOlder} older={older} />
+        <ChatThread className="app-pro-chat" aria-busy={older.loading || undefined}>
+          <OlderMessagesButton older={older} />
           <SystemMessage>Demande envoyée · {stamp(item.created_at)}</SystemMessage>
           {first}
           {loading && !messages.length ? (

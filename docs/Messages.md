@@ -29,3 +29,23 @@ Chaque catégorie a son propre état. Une catégorie en panne est nommée dans l
 Lu / non lu : non traité dans ce lot. Il faut une migration (marqueur de lecture par participant et par conversation, exposé par les trois fonctions de liste), à faire séparément.
 
 Validation : huit scénarios dans `src/meetings/messages-inbox.test.tsx`, trois tests existants adaptés (liens `depuis=messages`, titre d’erreur partielle). Suite Vitest complète : 344 tests. Contrôle des types et compilation web réussis. Aperçu local avec données simulées à 375 et 1280 px : textes longs, filtres, recherche, brouillon puis retour, sans débordement horizontal ni erreur JavaScript. Pas de migration Supabase.
+
+## Anciens messages et recherche dans les longues conversations (17 décembre 2026)
+
+Rencontres, garde et rendez-vous partagent le même outil (`useOlderMessages`, `src/meetings/threadTools.tsx`).
+
+**Avant ce changement,** les conversations de garde et de rendez-vous affichaient seulement leurs 50 derniers messages. Seules les rencontres permettaient de remonter plus loin.
+
+**Ce qui change :**
+
+- **« Charger les messages précédents » en haut du fil,** tant qu'il en reste. Chaque clic charge 50 messages de plus. Le message qui était en haut reste en vue, les précédents s'affichent au-dessus. En cas d'échec, un message apparaît avec « Réessayer », et les messages déjà affichés restent.
+- **Chercher dans toute la conversation.** Si l'historique n'est pas entièrement chargé, la recherche le dit et propose ce bouton. Il charge tout l'historique, jusqu'à 2 000 messages, et la recherche porte alors sur l'ensemble.
+- **Touche Entrée dans la recherche :**
+  - Entrée affiche le résultat plus ancien, Maj+Entrée le plus récent.
+  - Sur téléphone, la première Entrée (touche « Rechercher » du clavier) valide la recherche et referme le clavier, sans sauter le premier résultat.
+  - Entrée n'agit pas pendant la saisie d'un mot (clavier prédictif, accents), et n'envoie jamais le formulaire autour.
+- **Actualisation :** les messages arrivés depuis la dernière actualisation sont lus du plus ancien au plus récent. Une rafale de plus de 50 messages n'en perd plus aucun en garde ni en rendez-vous.
+
+**Vérifié :**
+- Tests de l'écran : pages successives jusqu'au début de la conversation, recherche dans tout l'historique, échec puis nouvel essai, touche Entrée.
+- Parcours Playwright avec une conversation de rendez-vous de 130 messages, sur ordinateur et sur le profil téléphone (`e2e/messagerie-historique.spec.ts`).

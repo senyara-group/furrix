@@ -78,11 +78,19 @@ export async function listSittingThreads(client: FurrixClient): Promise<SittingT
   const { data, error } = await client.rpc('list_sitting_threads', {});
   if (error) throw toDataError(error); return data ?? [];
 }
-/** 50 derniers messages d'une conversation de garde ; avec `after`, seulement ceux arrivés depuis. */
+/**
+ * 50 derniers messages d'une conversation de garde ; avec `after`, les 50 suivants arrivés depuis
+ * (du plus ancien au plus récent : une rafale de plus de 50 messages n'en saute aucun, la suite vient à l'actualisation).
+ */
 export async function loadSittingMessages(client: FurrixClient, owner: string, sitter: string, after?: number): Promise<SittingMessage[]> {
   let query = client.from('sitting_messages').select('*').eq('owner_id', owner).eq('sitter_id', sitter);
   if (after !== undefined) query = query.gt('id', after);
-  const { data, error } = await query.order('id', { ascending: false }).limit(50);
+  const { data, error } = await query.order('id', { ascending: after !== undefined }).limit(50);
+  if (error) throw toDataError(error); return after === undefined ? (data ?? []).reverse() : data ?? [];
+}
+/** Page de 50 messages antérieurs à `before`, du plus ancien au plus récent. */
+export async function loadOlderSittingMessages(client: FurrixClient, owner: string, sitter: string, before: number): Promise<SittingMessage[]> {
+  const { data, error } = await client.from('sitting_messages').select('*').eq('owner_id', owner).eq('sitter_id', sitter).lt('id', before).order('id', { ascending: false }).limit(50);
   if (error) throw toDataError(error); return (data ?? []).reverse();
 }
 export async function sendSittingMessage(client: FurrixClient, owner: string, sitter: string, text: string, requestId: string): Promise<SittingMessage> {

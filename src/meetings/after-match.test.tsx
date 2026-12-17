@@ -148,11 +148,11 @@ it('retrouve les anciens messages au-dela de la premiere page', async () => {
   const make = (id: number): MatchMessage => ({ id, match_id: 'm1', sender_id: me, text: 'Message '+id, read: false, created_at: '2026-11-19T09:00:00Z', request_id: 'r'+id });
   vi.mocked(service.loadMessages).mockResolvedValue(Array.from({length:50},(_,i)=>make(i+51)));
   const older = vi.spyOn(service, 'loadOlderMessages').mockResolvedValue([make(50)]);
-  const button = await screen.findByRole('button', { name: 'Charger les anciens messages' });
+  const button = await screen.findByRole('button', { name: 'Charger les messages précédents' });
   fireEvent.click(button);
   await screen.findByText('Message 50');
   expect(older).toHaveBeenCalledWith(fake.client, 'm1', 51);
-  expect(screen.queryByRole('button', { name: 'Charger les anciens messages' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Charger les messages précédents' })).toBeNull();
 });
 
 it('fin de match : confirmation explicite, aucun appel en choisissant de garder le match', async () => {

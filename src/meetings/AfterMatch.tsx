@@ -1,6 +1,6 @@
 import {AppError} from '../services/errors';
 import {useInbox,useMessageDraft,type InboxFilter} from './messageDrafts';
-import { CopyMessage, Highlight, ThreadSearchBar, useThreadSearch } from './threadTools';
+import { CopyMessage, Highlight, MESSAGE_PAGE, OlderMessagesButton, ThreadSearchBar, useOlderMessages, useThreadSearch } from './threadTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActionBar, Alert, Button, Card, ChatLayout, ChipGroup, ChatThread, CheckList, Composer, DetailLayout, EmptyState, Field, FurrixScope, Icon,
@@ -441,14 +441,14 @@ function Conversation({ client, match, proposal, ownerId }: { client: FurrixClie
   const [loading, setLoading] = useState(true);
   const [text, setText, draftRequest] = useMessageDraft(match.match_id);
   const [sending, setSending] = useState(false);
-  const [olderLoading, setOlderLoading] = useState(false);
-  const [hasOlder, setHasOlder] = useState(false);
   const [error, setError] = useState('');
   const search = useThreadSearch(messages);
   const pending = useRef<{ text: string; id: string }>();
   const sendInProgress = useRef(false);
   const alive = useRef(true);
   const merge = (old: MatchMessage[], incoming: MatchMessage[]) => [...new Map([...old, ...incoming].map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id);
+  const older = useOlderMessages((before) => loadOlderMessages(client, match.match_id, before), messages[0]?.id, (items) => setMessages((v) => merge(v, items)));
+  const setHasOlder = older.setHasOlder;
   // Dernier message reçu par actualisation (pas par envoi : un message de l'autre, plus ancien, pourrait sinon être sauté).
   const lastId = useRef<number>();
   useEffect(() => {
@@ -458,7 +458,7 @@ function Conversation({ client, match, proposal, ownerId }: { client: FurrixClie
       try {
         const data = await loadMessages(client, match.match_id, lastId.current);
         if (!alive.current) return;
-        if (lastId.current === undefined) setHasOlder(data.length === 50);
+        if (lastId.current === undefined) setHasOlder(data.length === MESSAGE_PAGE);
         if (data.length) { lastId.current = Math.max(lastId.current ?? 0, ...data.map((m) => m.id)); setMessages((v) => merge(v, data)); }
         setError('');
       }
@@ -467,16 +467,7 @@ function Conversation({ client, match, proposal, ownerId }: { client: FurrixClie
     };
     void load();
     return poll(load, 10_000, () => { alive.current = false; });
-  }, [client, match.match_id]);
-  const loadOlder = async () => {
-    if (olderLoading || !messages[0]) return;
-    setOlderLoading(true);
-    try {
-      const data = await loadOlderMessages(client, match.match_id, messages[0].id);
-      if (alive.current) { setMessages(v => merge(v, data)); setHasOlder(data.length === 50); }
-    } catch { if (alive.current) setError('Les anciens messages n’ont pas pu être chargés.'); }
-    finally { if (alive.current) setOlderLoading(false); }
-  };
+  }, [client, match.match_id, setHasOlder]);
   const send = async () => {
     const value = text.trim(); if (!value || sendInProgress.current) return;
     sendInProgress.current = true;
@@ -508,10 +499,9 @@ function Conversation({ client, match, proposal, ownerId }: { client: FurrixClie
       </SideCard>}>
       <Button as="a" href={messagesHref(match.match_id, 'terminer')} variant="quiet" size="sm" icon="xCircle">Mettre fin au match</Button>
       <Note icon="heart">Conversation ouverte gratuitement depuis le match de {match.my_pet_name} et {match.name}, le {day(match.matched_at)}</Note>
-      <ThreadSearchBar search={search} total={messages.length} partial={hasOlder} />
-      <ChatThread className="am-chat">
-        {hasOlder && <SystemMessage>Les messages plus anciens ne sont pas encore affichés.</SystemMessage>}
-        {hasOlder && <Button variant="quiet" disabled={olderLoading} onClick={() => { void loadOlder(); }}>{olderLoading ? 'Chargement…' : 'Charger les anciens messages'}</Button>}
+      <ThreadSearchBar search={search} total={messages.length} partial={older.hasOlder} older={older} />
+      <ChatThread className="am-chat" aria-busy={older.loading || undefined}>
+        <OlderMessagesButton older={older} />
         <SystemMessage><Icon name="heartFill" size={16} />Match de {match.my_pet_name} et {match.name} · {day(match.matched_at)}, {time(match.matched_at)}</SystemMessage>
         {loading ? <SystemMessage>Chargement des messages…</SystemMessage> : !messages.length ? <SystemMessage>Le premier bonjour est à toi.</SystemMessage> : null}
         {messages.map((m) => <MessageBubble key={m.id} anchor={String(m.id)} found={search.found(m.id)} actions={<CopyMessage text={m.text} />} from={m.sender_id === ownerId ? 'me' : 'them'} time={time(m.created_at)}><Highlight text={m.text} needle={search.needle} /></MessageBubble>)}

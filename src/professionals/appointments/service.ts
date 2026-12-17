@@ -71,11 +71,20 @@ export async function updateAppointment(
   failure(error);
 }
 
-/** Messages d'une demande (50 derniers) ; avec `after`, seulement ceux arrivés depuis. */
+/**
+ * Messages d'une demande (50 derniers) ; avec `after`, les 50 suivants arrivés depuis, du plus ancien au plus récent
+ * (une rafale de plus de 50 messages n'en saute aucun : la suite vient à l'actualisation suivante).
+ */
 export async function loadProfessionalMessages(client: FurrixClient, appointment: string, after?: number) {
   let query = client.from("professional_messages").select("*").eq("appointment_id", appointment);
   if (after !== undefined) query = query.gt("id", after);
-  const { data, error } = await query.order("id", { ascending: false }).limit(50);
+  const { data, error } = await query.order("id", { ascending: after !== undefined }).limit(50);
+  if (error) throw toDataError(error);
+  return after === undefined ? (data ?? []).reverse() : data ?? [];
+}
+/** Page de 50 messages antérieurs à `before`, du plus ancien au plus récent. */
+export async function loadOlderProfessionalMessages(client: FurrixClient, appointment: string, before: number) {
+  const { data, error } = await client.from("professional_messages").select("*").eq("appointment_id", appointment).lt("id", before).order("id", { ascending: false }).limit(50);
   if (error) throw toDataError(error);
   return (data ?? []).reverse();
 }

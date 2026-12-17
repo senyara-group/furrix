@@ -1,5 +1,5 @@
 import {useMessageDraft} from '../meetings/messageDrafts';
-import { CopyMessage, Highlight, PartialHistory, ThreadSearchBar, useThreadSearch } from '../meetings/threadTools';
+import { CopyMessage, Highlight, MESSAGE_PAGE, OlderMessagesButton, ThreadSearchBar, useOlderMessages, useThreadSearch } from '../meetings/threadTools';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Button, Card, ChatLayout, ChatThread, Composer, EmptyState, Icon, Loading, MessageBubble, Note, PageHeader, Separator, Stack, StatusBadge,
@@ -7,7 +7,7 @@ import {
 } from '../design-system';
 import { AppError } from '../services/errors';
 import type { FurrixClient } from '../services/supabaseClient';
-import { getSitter, listMySittings, listSittingThreads, loadSittingMessages, sendSittingMessage } from './service';
+import { getSitter, listMySittings, listSittingThreads, loadOlderSittingMessages, loadSittingMessages, sendSittingMessage } from './service';
 import { clock, nameOf, period, phaseOf, shortPeriod, stamp, statusOf } from './format';
 import { gardeHref } from './links';
 import type { MySitting, SittingMessage } from './types';
@@ -31,9 +31,10 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
   const [text,setText,draftRequest]=useMessageDraft('garde:'+owner+':'+sitter);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  // Premier chargement plein (50) : des messages plus anciens existent peut-être et ne sont pas affichés.
-  const [partial, setPartial] = useState(false);
   const search = useThreadSearch(messages);
+  // Premier chargement plein (50) : des messages plus anciens existent peut-être ; ils se chargent par pages.
+  const older = useOlderMessages((before) => loadOlderSittingMessages(client, owner, sitter, before), messages[0]?.id, (items) => setMessages((v) => merge(v, items)));
+  const setHasOlder = older.setHasOlder;
   const sendingRef=useRef(false);
   const pending = useRef<{ text: string; id: string }>();
   const alive = useRef(true);
@@ -64,7 +65,7 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
       try {
         const data = await loadSittingMessages(client, owner, sitter, lastId.current);
         if (!alive.current) return;
-        if (lastId.current === undefined) setPartial(data.length === 50);
+        if (lastId.current === undefined) setHasOlder(data.length === MESSAGE_PAGE);
         if (data.length) { lastId.current = Math.max(lastId.current ?? 0, ...data.map((m) => m.id)); setMessages((v) => merge(v, data)); }
         setError('');
       } catch { if (alive.current) setError('La conversation n’a pas pu être actualisée.'); }
@@ -72,7 +73,7 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
     };
     void load();
     return poll(load, 10_000, () => { alive.current = false; });
-  }, [client, owner, sitter]);
+  }, [client, owner, sitter, setHasOlder]);
 
   const send = async () => {
     const value = text.trim(); if (!value||sendingRef.current) return;
@@ -122,9 +123,9 @@ export function SittingChat({ client, me, owner, sitter, fromMessages = false }:
         {sitting ? <Button as="a" href={gardeHref({ vue: 'probleme', demande: sitting.id })} variant="quiet" size="sm" icon="flag">Signaler un problème</Button> : null}
       </Stack></Card>}>
       <Note icon="homeDoor">Conversation de garde : la demande, l’accord et le paiement restent dans « Mes gardes ».</Note>
-      <ThreadSearchBar search={search} total={messages.length} partial={partial} />
-      {partial ? <PartialHistory shown={messages.length} /> : null}
-      <ChatThread className="gd-chat">
+      <ThreadSearchBar search={search} total={messages.length} partial={older.hasOlder} older={older} />
+      <ChatThread className="gd-chat" aria-busy={older.loading || undefined}>
+        <OlderMessagesButton older={older} />
         {loading ? <SystemMessage>Chargement des messages…</SystemMessage> : !messages.length && !sitting ? <SystemMessage>Le premier message est à toi.</SystemMessage> : null}
         {timeline.map((item) => item.node)}
       </ChatThread>
