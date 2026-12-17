@@ -26,7 +26,7 @@ export function PaymentOperatorEntry({ client }: { client: FurrixClient }) {
   const [allowed, setAllowed] = useState(false);
   useEffect(() => { let alive = true; void isPaymentOperator(client).then((ok) => { if (alive) setAllowed(ok); }); return () => { alive = false; }; }, [client]);
   if (!allowed) return null;
-  return <Card><Stack gap={3}><h2>Suivi des paiements</h2><p>Espace réservé à l’équipe : paiements bloqués ou à vérifier.</p><a className="app-outline" href={OPERATOR_HREF}>Ouvrir le suivi des paiements</a></Stack></Card>;
+  return <Card><Stack gap={3}><h2>Suivi des paiements</h2><p>Espace réservé à l’équipe : paiements bloqués ou à vérifier.</p><Button as="a" variant="out" href={OPERATOR_HREF}>Ouvrir le suivi des paiements</Button></Stack></Card>;
 }
 
 export function PaymentOperations({ client, dossier }: { client: FurrixClient; dossier: string | null }) {
