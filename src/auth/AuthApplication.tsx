@@ -191,8 +191,11 @@ export default function AuthApplication({ client = supabase, documents = legalDo
   const working = busy || auth.pending;
   let deletionRequested = false;
   try { deletionRequested = sessionStorage.getItem(deletionNoticeKey) === '1'; } catch {}
+  // Stripe renvoie vers furrix.fr : sur téléphone, cette page s'ouvre dans le navigateur sécurisé, hors de l'application.
+  const stripeReturn = /[?&]paiement=(retour|interrompu)(&|$)/.test(window.location.hash);
   const notices = <>{deletionRequested && !deletionDismissed && <Alert tone="info" title="Demande de suppression enregistrée" actions={<Button variant="quiet" onClick={() => { try { sessionStorage.removeItem(deletionNoticeKey); } catch {} setDeletionDismissed(true); }}>Fermer ce message</Button>}>L’accès au compte est fermé. Le nettoyage des données et des photos continue côté serveur et sera repris en cas de panne.</Alert>}{(error || auth.error) && <Alert tone="err" title={error || auth.error} />}
-    {(message || auth.notice) && <Alert tone="ok" title={message || auth.notice} />}</>;
+    {(message || auth.notice) && <Alert tone="ok" title={message || auth.notice} />}
+    {view === 'login' && stripeReturn && <Alert tone="info" title="Retour de la page de paiement">Si tu as payé depuis l’application Furrix, ferme simplement cette page : l’application vérifie le paiement d’elle-même. Ne paie pas une deuxième fois. Sinon, connecte-toi pour suivre ta garde.</Alert>}</>;
 
   if (view === 'invite') return <BetaInvitation client={client} enabled={privateBeta}
     verified={() => { auth.startPasswordSetup(); setView('reset'); }} cancel={() => changeView('login')} />;
