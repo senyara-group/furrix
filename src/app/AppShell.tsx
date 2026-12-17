@@ -1,5 +1,6 @@
 import {MessageDraftProvider} from '../meetings/messageDrafts';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { PageBoundary, retryableLazy } from './loadFailure';
 import { ArrowUpRight, ArrowRight, Sun, Dog, CalendarDays, PawPrint, Heart, HandHeart, Stethoscope } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -18,20 +19,20 @@ import { AppError } from '../services/errors';
 // Rencontres et Messages : chargées à part, pour alléger le démarrage de l'app (préchargées juste après).
 const loadRencontres = () => import('../meetings/Rencontres');
 const loadMessages = () => import('../meetings/AfterMatch');
-const Rencontres = lazy(loadRencontres);
-const MessagesArea = lazy(loadMessages);
-const ProfessionalsArea = lazy(()=>import('../professionals/ProfessionalsArea'));
+const Rencontres = retryableLazy(loadRencontres);
+const MessagesArea = retryableLazy(loadMessages);
+const ProfessionalsArea = retryableLazy(()=>import('../professionals/ProfessionalsArea'));
 const loadGarde = () => import('../sitting/Garde');
-const GardeArea = lazy(loadGarde);
+const GardeArea = retryableLazy(loadGarde);
 // Espaces chargés à la demande (puis préchargés en tâche de fond) : premier affichage plus léger.
 const loadPets = () => import('../pets/PetsWorkspace');
 const loadAccount = () => import('../account/AccountArea');
 const loadLost = () => import('../lost-pets/LostPetsArea');
 const loadHelp = () => import('./tools/Help');
-const PetsWorkspace = lazy(loadPets);
-const AccountArea = lazy(loadAccount);
-const LostPetsArea = lazy(loadLost);
-const HelpPage = lazy(() => loadHelp().then((m) => ({ default: m.HelpPage })));
+const PetsWorkspace = retryableLazy(loadPets);
+const AccountArea = retryableLazy(loadAccount);
+const LostPetsArea = retryableLazy(loadLost);
+const HelpPage = retryableLazy(() => loadHelp().then((m) => ({ default: m.HelpPage })));
 const pageLoading = <p role="status" className="app-small">Chargement…</p>;
 import Notifications, { NotificationsProvider, useNotifications } from '../notifications/Notifications';
 import HomeActivity from './home/HomeActivity';
@@ -121,7 +122,7 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
       {overview.status === 'error' && <div className="app-load-error" role="alert">Ton espace n’a pas pu être chargé. <Button variant="out" size="sm" icon="retry" onClick={retry}>Réessayer</Button></div>}
       <ConnectionNotice onRefresh={preview ? undefined : retry} />
       {localNotice}
-      {route === 'accueil' ? <Home overview={overview} activity={activityContent} firstSteps={firstStepsContent} />
+      <PageBoundary key={route}>{route === 'accueil' ? <Home overview={overview} activity={activityContent} firstSteps={firstStepsContent} />
         : route === 'plus' ? <section className="app-page"><h1>Plus</h1><p>Retrouve tes animaux, ton compte et les alertes de ton secteur.</p><nav className="app-more-links" aria-label="Plus de destinations">{moreNav.map((item) => <Button as="a" variant="out" key={item.id} href={item.href} iconRight="arrowRight">{item.label}</Button>)}</nav></section>
         : route === 'aide' ? <Suspense fallback={pageLoading}><HelpPage /></Suspense>
         : route === 'notifications' && notificationsContent ? notificationsContent
@@ -137,7 +138,7 @@ export function AppShellView({ overview, retry, email, onSignOut, preview = fals
           : overview.status === 'error' ? <p>Réessaie le chargement de ton espace pour retrouver leurs profils.</p>
           : overview.data?.pets.length ? <div className="app-pet-list">{overview.data.pets.map((pet) => <article key={pet.id}><PawPrint size={26} aria-hidden /><h2>{pet.name}</h2><p>{pet.species}{pet.breed ? ` · ${pet.breed}` : ''}</p><p>{pet.city || 'Ville non renseignée'}</p></article>)}</div>
           : <div className="app-empty"><PawPrint size={42} strokeWidth={1.3} aria-hidden /><h2>Chaque aventure commence avec eux.</h2><p>Aucun animal n’est encore associé à cet espace. La création et l’édition des profils arrivent au prochain lot.</p></div>}</section>
-        : <section className="app-page app-pending"><p className="app-eyebrow">Bientôt dans ton quartier</p><h1>{pending?.label || 'Tes conversations'}</h1><span className="app-stage">En préparation</span><p>{pending?.text || 'Tu retrouveras ici les conversations liées à tes matchs, demandes de garde et rendez-vous.'}</p><p>{route === 'rencontres' ? 'Un j’aime, puis un match réciproque : vous pourrez discuter et proposer une rencontre.' : 'Ce service n’est pas encore disponible. Aucune recherche, demande ou réservation n’est envoyée.'}</p><Button as="a" variant="out" href="#/accueil" iconRight="arrowRight">Revenir à l’accueil</Button></section>}
+        : <section className="app-page app-pending"><p className="app-eyebrow">Bientôt dans ton quartier</p><h1>{pending?.label || 'Tes conversations'}</h1><span className="app-stage">En préparation</span><p>{pending?.text || 'Tu retrouveras ici les conversations liées à tes matchs, demandes de garde et rendez-vous.'}</p><p>{route === 'rencontres' ? 'Un j’aime, puis un match réciproque : vous pourrez discuter et proposer une rencontre.' : 'Ce service n’est pas encore disponible. Aucune recherche, demande ou réservation n’est envoyée.'}</p><Button as="a" variant="out" href="#/accueil" iconRight="arrowRight">Revenir à l’accueil</Button></section>}</PageBoundary>
       <footer className="app-footer"><span>furrix · Bien ensemble, tout simplement.</span><a href="#/aide">Aide</a><a href="#/compte">Mon compte</a></footer>
     </main></PhoneBarContext.Provider>
     {!keyboard && <FurrixScope className="app-tabbar"><TabBar items={tabNav} current={currentTab} /></FurrixScope>}
