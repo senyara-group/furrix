@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { keyboardOpen, useKeyboardOpen } from './keyboard';
+import { keyboardOpen, revealFocusedField, useKeyboardOpen } from './keyboard';
 
 const initialWidth = window.innerWidth, initialHeight = window.innerHeight;
 afterEach(() => {
@@ -50,4 +50,23 @@ it('une rotation pendant la saisie garde le clavier détecté, puis rend les ong
   expect(result.current).toBe(true);
   act(() => viewport(900, 450));
   expect(result.current).toBe(false);
+});
+
+it('champ en saisie caché par le clavier (après rotation) : ramené au centre de la zone visible', () => {
+  const input = document.createElement('input');
+  document.body.append(input);
+  input.focus();
+  const scroll = vi.fn();
+  input.scrollIntoView = scroll;
+  input.getBoundingClientRect = () => ({ top: 262, bottom: 314 } as DOMRect);
+  expect(revealFocusedField(150)).toBe(true);
+  expect(scroll).toHaveBeenCalledWith({ block: 'center' });
+  // Champ déjà visible : rien ne bouge.
+  scroll.mockClear();
+  input.getBoundingClientRect = () => ({ top: 40, bottom: 92 } as DOMRect);
+  expect(revealFocusedField(150)).toBe(false);
+  expect(scroll).not.toHaveBeenCalled();
+  // Case à cocher : pas un champ de saisie.
+  const box = document.createElement('input'); box.type = 'checkbox'; document.body.append(box); box.focus();
+  expect(revealFocusedField(10)).toBe(false);
 });

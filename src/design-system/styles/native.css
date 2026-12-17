@@ -8,6 +8,16 @@ html[data-native=true] {
   -webkit-touch-callout: none;
   overscroll-behavior: none;
 }
+/* Barre d'état Android transparente (affichage bord à bord) : le contenu qui défile ne passe plus sous l'heure et les icônes. */
+html[data-native=true] body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--safe-area-inset-top, var(--fx-safe-top));
+  background: var(--fx-color-surface-page);
+  z-index: 1000;
+  pointer-events: none;
+}
 html[data-native=true] .fx-btn,
 html[data-native=true] .fx-ib,
 html[data-native=true] .fx-send,

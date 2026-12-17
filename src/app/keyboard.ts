@@ -7,6 +7,16 @@ export function keyboardOpen(height: number, tallest: number, typing: boolean) {
   return typing && tallest > 0 && height < tallest * 0.75;
 }
 
+/** Champ en cours de saisie hors de la zone visible (rotation, clavier qui grandit) : ramené au centre. */
+export function revealFocusedField(visibleHeight: number) {
+  const field = document.activeElement as HTMLElement | null;
+  if (!field?.matches?.(TEXT_INPUT)) return false;
+  const box = field.getBoundingClientRect();
+  if (box.top >= 0 && box.bottom <= visibleHeight) return false;
+  field.scrollIntoView?.({ block: 'center' });
+  return true;
+}
+
 /**
  * Clavier virtuel ouvert : un champ de saisie a le focus ET la zone visible a nettement rétréci.
  * Le focus seul ne suffit pas : sur Android, Retour ferme le clavier sans quitter le champ.
@@ -33,6 +43,8 @@ export function useKeyboardOpen() {
       if (!typing || h > tallest) tallest = h;
       wasOpen = keyboardOpen(h, tallest, typing);
       setOpen(wasOpen);
+      // Après une rotation clavier ouvert, le navigateur ne ramène pas le champ en vue : il serait caché sous le clavier.
+      if (wasOpen) requestAnimationFrame(() => revealFocusedField(height()));
     };
     update();
     window.addEventListener('resize', update);
