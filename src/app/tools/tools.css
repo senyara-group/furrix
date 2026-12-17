@@ -42,3 +42,8 @@
 .app-help-list h2 { scroll-margin-top: calc(var(--fx-space-8, 64px) + var(--fx-space-4)); }
 .app-help-list h2:focus-visible { outline: 2px solid var(--fx-color-ink); outline-offset: 4px; border-radius: var(--fx-radius-xs); }
 .app-help-context { display: inline-flex; align-items: center; gap: var(--fx-space-1); min-height: 44px; color: var(--fx-color-ink); }
+.app-help-version { display: grid; gap: var(--fx-space-1); margin: 0; }
+.app-help-version div { display: flex; gap: var(--fx-space-2); }
+.app-help-version dt { min-width: 7rem; color: var(--fx-color-ink-soft); }
+.app-help-version dd { margin: 0; }
+.app-help-version-hint { margin: 0; font-size: .875rem; }
