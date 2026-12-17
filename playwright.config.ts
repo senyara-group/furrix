@@ -35,14 +35,26 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "web", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, grep: /@mobile/ },
+    { name: "web", use: { ...devices["Desktop Chrome"] }, testIgnore: /inscription-publique/ },
+    { name: "mobile", use: { ...devices["Pixel 7"] }, grep: /@mobile/, testIgnore: /inscription-publique/ },
+    // Inscription ouverte (après la bêta privée) : même base, application construite sans bêta privée.
+    { name: "inscription", use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:5175" }, testMatch: /inscription-publique/ },
   ],
-  webServer: {
-    command: "npx vite --mode e2e --host 127.0.0.1 --port 5174 --strictPort",
-    url: "http://127.0.0.1:5174",
-    // En local, un serveur e2e déjà lancé est réutilisé ; en CI, toujours un serveur neuf.
-    reuseExistingServer: !CI,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: "npx vite --mode e2e --host 127.0.0.1 --port 5174 --strictPort",
+      url: "http://127.0.0.1:5174",
+      // En local, un serveur e2e déjà lancé est réutilisé ; en CI, toujours un serveur neuf.
+      reuseExistingServer: !CI,
+      timeout: 60_000,
+    },
+    {
+      command: "npx vite --mode e2e --host 127.0.0.1 --port 5175 --strictPort",
+      url: "http://127.0.0.1:5175",
+      // Les variables déjà définies l'emportent sur .env.e2e.local ; cache Vite séparé du premier serveur.
+      env: { VITE_PRIVATE_BETA: "false", FURRIX_VITE_CACHE: "node_modules/.vite-inscription" },
+      reuseExistingServer: !CI,
+      timeout: 60_000,
+    },
+  ],
 });

@@ -2,8 +2,9 @@
 /**
  * Base Supabase LOCALE pour les parcours Playwright (Docker requis).
  *
- * - copie supabase/migrations et supabase/config.toml dans .e2e/ (jamais modifiés dans le dépôt) ;
- * - active l'API et la connexion par e-mail sur cette copie uniquement ;
+ * - copie supabase/migrations, supabase/functions et supabase/config.toml dans .e2e/ (jamais modifiés dans le dépôt) ;
+ * - active l'API, la connexion par e-mail, la boîte mail de test (Mailpit) et la fonction de suppression de compte
+ *   sur cette copie uniquement ;
  * - démarre la base avec toutes les migrations, puis écrit .env.e2e.local (ignoré par git).
  *
  * Usage : node scripts/e2e-supabase.mjs start | stop
@@ -38,15 +39,21 @@ if (existsSync(join(work, "supabase/config.toml"))) {
 rmSync(work, { recursive: true, force: true });
 mkdirSync(join(work, "supabase"), { recursive: true });
 cpSync(join(root, "supabase/migrations"), join(work, "supabase/migrations"), { recursive: true });
+cpSync(join(root, "supabase/functions"), join(work, "supabase/functions"), { recursive: true });
 let config = readFileSync(join(root, "supabase/config.toml"), "utf8");
 config = config
   .replace('project_id = "furrix-dev"', 'project_id = "furrix-e2e"')
   .replace(/\[api\]\r?\n#[^\n]*\r?\nenabled = false/, "[api]\nenabled = true")
   .replace(/enable_signup = false/g, "enable_signup = true")
-  .replace("enable_confirmations = true", "enable_confirmations = false");
+  .replace("enable_confirmations = true", "enable_confirmations = false")
+  // Liens d'e-mail (mot de passe oublié) vers l'application des parcours.
+  .replace('site_url = "http://127.0.0.1:5173"', 'site_url = "http://127.0.0.1:5174"')
+  .replace("additional_redirect_urls = []", 'additional_redirect_urls = ["http://127.0.0.1:5174/**", "http://127.0.0.1:5175/**"]')
+  // Fonction de suppression de compte servie localement, activée pour cette base jetable seulement.
+  .replace(/\[edge_runtime\]\r?\nenabled = false/, '[edge_runtime]\nenabled = true\n\n[edge_runtime.secrets]\nFURRIX_ACCOUNT_DELETION_ENABLED = "true"');
 writeFileSync(join(work, "supabase/config.toml"), config);
 
-run(["start", "-x", "studio,imgproxy,vector,logflare,supavisor,realtime,edge-runtime,mailpit"]);
+run(["start", "-x", "studio,imgproxy,vector,logflare,supavisor,realtime"]);
 const status = Object.fromEntries(
   run(["status", "-o", "env"], true).split(/\r?\n/).map((l) => l.match(/^(\w+)="?([^"]*)"?$/)).filter(Boolean).map((m) => [m[1], m[2]]),
 );
@@ -58,6 +65,17 @@ writeFileSync(join(root, ".env.e2e.local"), [
   `E2E_SUPABASE_URL=${status.API_URL}`,
   `E2E_ANON_KEY=${status.ANON_KEY}`,
   `E2E_SERVICE_ROLE_KEY=${status.SERVICE_ROLE_KEY}`,
+  `E2E_MAIL_URL=${status.INBUCKET_URL ?? status.MAILPIT_URL ?? "http://127.0.0.1:54324"}`,
+  // Réglages fixes : les parcours ne dépendent pas du .env.local de la machine (lu aussi par Vite en mode e2e).
+  "VITE_PRIVATE_BETA=true",
+  "VITE_REGISTRATION_ENABLED=true",
+  "VITE_TERMS_URL=https://furrix.fr/conditions",
+  "VITE_TERMS_VERSION=e2e-1",
+  "VITE_PRIVACY_URL=https://furrix.fr/confidentialite",
+  "VITE_PRIVACY_VERSION=e2e-1",
+  "VITE_MAPBOX_TOKEN_WEB=",
+  "VITE_MAPBOX_TOKEN_APP=",
+  "VITE_SITTING_TEST_CHECKOUT=false",
   "",
 ].join("\n"));
 console.log("Base locale prête. Lance : npm run test:e2e");

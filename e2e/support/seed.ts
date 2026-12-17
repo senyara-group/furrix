@@ -94,3 +94,27 @@ export async function createMeetingPet(owner: Account, name: string, at = { lat:
   if (error) throw error;
   return id;
 }
+
+/** Gardien actif à Lille, tous les jours, chiens jusqu'à 30 kg, garde chez lui à 25 € la nuit. */
+export async function createSitter(sitter: Account) {
+  const { error } = await sitter.client.rpc("save_sitter_offer", {
+    p_kind: "particulier", p_bio: "Gardien fictif pour les parcours de test.", p_city: "Lille", p_lat: 50.63, p_lng: 3.06,
+    p_species: ["chien"], p_max_weight: 30, p_outdoor: "jardin_clos", p_services: [{ service: "chez_gardien", price_cents: 2500 }],
+    p_active: true, p_weekdays: [1, 2, 3, 4, 5, 6, 7], p_capacity: 2, p_periods: [],
+  });
+  if (error) throw error;
+}
+
+/** Demande de garde (sans paiement) de `days` nuits à partir de `inDays` jours, 10 h. */
+export async function requestSitting(owner: Account, sitter: string, pet: string, inDays: number, days = 2) {
+  const starts = new Date();
+  starts.setDate(starts.getDate() + inDays);
+  starts.setHours(10, 0, 0, 0);
+  const ends = new Date(starts.getTime() + days * 86400_000);
+  const { data, error } = await owner.client.rpc("create_sitting_request", {
+    p_sitter: sitter, p_pet: pet, p_service: "chez_gardien", p_starts: starts.toISOString(), p_ends: ends.toISOString(),
+    p_message: "Demande créée pour un parcours de test.", p_request: randomUUID(),
+  });
+  if (error) throw error;
+  return (data as { id: string }).id;
+}

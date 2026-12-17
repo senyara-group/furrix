@@ -35,6 +35,27 @@ npm run test:e2e
 - Lancer un seul fichier : `npx playwright test e2e/rencontres.spec.ts`.
 - Rapport après un échec en CI : artefact `rapport-playwright` de l'exécution GitHub.
 
+**Base locale des parcours.** `scripts/e2e-supabase.mjs` copie la configuration Supabase dans `.e2e/` sans toucher au dépôt. Dans cette copie, il active :
+- la boîte mail de test Mailpit (`E2E_MAIL_URL`) ;
+- les fonctions Edge, dont la suppression de compte ;
+- les liens d'e-mail vers `127.0.0.1:5174`.
+
+Les réglages de l'application (bêta privée, documents d'utilisation, pas de carte) sont fixés dans `.env.e2e.local` : les parcours ne dépendent pas du `.env.local` de la machine.
+
+**Deux serveurs.** L'application tourne en bêta privée sur le port 5174, comme DEV. Une seconde copie, sans bêta privée, tourne sur le port 5175 pour l'inscription ouverte (projet `inscription`).
+
+| Fichier | Parcours |
+|---|---|
+| `compte.spec.ts` | Invitation bêta, mot de passe et notice ; lien d'invitation invalide ; inscription fermée sans invitation ; mot de passe oublié par e-mail ; lien de récupération déjà utilisé (problème connu, marqué `test.fail`) ; suppression du compte, avec mauvais mot de passe puis confirmation |
+| `inscription-publique.spec.ts` | Inscription ouverte : trois déclarations obligatoires, conditions tracées côté serveur, « Avant de continuer » pour un compte sans acceptation |
+| `garde.spec.ts` | Demande de garde depuis la fiche, notification au gardien, acceptation (arrêt avant le paiement), refus avec confirmation, notifications lues |
+| `professionnels.spec.ts` | Création et modification du profil pro (prestations dupliquées, nom en double refusé, identifiants stables), recherche par ville, par nom et par position, profil en pause absent de la recherche |
+| `messagerie-historique.spec.ts` | Conversation de 130 messages : messages précédents par pages, recherche dans tout l'historique |
+| `chargement-erreur.spec.ts` | Écran qui ne charge pas : message et « Réessayer » |
+| `rendez-vous.spec.ts`, `creneaux-groupes.spec.ts`, `rencontres.spec.ts`, `animaux-perdus.spec.ts`, `photos.spec.ts` | Parcours existants |
+
+Le service public des communes est simulé dans les tests : aucun appel réseau ne sort de la machine.
+
 ### Concurrence PostgreSQL
 
 La base locale des parcours écoute sur le port 54322 et accepte 100 connexions. Le test ouvre environ 2 connexions par paire, donc on reste à **20 paires** :

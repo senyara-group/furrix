@@ -9,6 +9,8 @@ let commit = 'local';
 try { commit = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* hors dépôt */ }
 export default defineConfig({
   plugins: [react()],
+  // Second serveur des parcours e2e (inscription ouverte) : cache de dépendances séparé.
+  ...(process.env.FURRIX_VITE_CACHE ? { cacheDir: process.env.FURRIX_VITE_CACHE } : {}),
   define: { __FURRIX_WEB_VERSION__: JSON.stringify(pkg.version), __FURRIX_COMMIT__: JSON.stringify(commit) },
   build: {
     sourcemap: true,
