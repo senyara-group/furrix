@@ -102,3 +102,37 @@ Le postflight renforcé relu dans la branche fix/garde-postflight-cloture-stripe
 La fonction de clôture reste inaccessible à anon, authenticated et service_role. Le contrôle de sécurité est complet et retrouve les mêmes quatre catégories d'alertes préexistantes, avec les mêmes nombres : aucun nouvel avertissement de sécurité signalé pour cette migration. Les références et limites de ces alertes figurent dans la section précédente. Aucun interrupteur, secret, fonction Edge ou compte Stripe modifié.
 
 Le dernier lot de contrôles Claude n'était pas encore dans origin/main lors de l'installation ; il ne modifie pas la migration appliquée. Les rapports de préparation conservent leurs références historiques et ne décrivent pas cet état après installation.
+
+## Synchronisation complète avec DEV (17 décembre 2026)
+
+Comparaison de **tout** l'historique : 43 fichiers dans `main` (`d9502ba`), 42 migrations enregistrées sur DEV. Empreinte MD5 du SQL enregistré par Supabase comparée à chaque fichier, après retrait des blancs et des points-virgules (puis des commentaires et de `begin`/`commit` quand Supabase les a retirés).
+
+| Écart | Constat | Traitement |
+|---|---|---|
+| `unified_notifications` | Fichier `20261120100904`, version DEV `20261120103721`, contenu identique (`6bbbd7ad…`) | Renommage repris de `chore/notifications-dev` (565e39f), sans modification du SQL |
+| `20261209123859_audit_securite_performance` | Appliquée sur DEV, absente de `main`. Mêmes instructions que le fichier d'Alexis (`02be18e`) ; DEV a enregistré la version sans commentaires ni `begin`/`commit` (`94667f41…` des deux côtés) | Fichier ajouté tel quel (auteur conservé) |
+| `20261202164042_account_deletion_closed_payments` | Dans `main`, absente de DEV. Contrôle avant installation exécuté sur DEV le 17/12 : `etat = a_installer`, aucun bail actif, aucune suppression en attente | À appliquer sur DEV après accord, puis renommer à la version attribuée |
+| `20261215091500_sitting_payment_operator_console` | Dans `main`, absente de DEV | À appliquer sur DEV après accord, puis renommer à la version attribuée ; contrôle `supabase/checks/sitting-payment-operator-console-postflight.sql` |
+
+Les 39 autres migrations sont identiques (`meetings_performance` : identique hors commentaires).
+
+### Reproductibilité vérifiée sur bases locales jetables
+
+Trois bases Supabase locales (CLI 2.122.0) reconstruites depuis les fichiers, puis comparées par empreintes de schéma (fonctions et droits, règles RLS, colonnes, contraintes, index, déclencheurs, droits des tables, extensions) :
+
+- **Copie de DEV** (42 migrations dans l'ordre de DEV) : identique au vrai DEV sur 1 241 objets. Seules différences : 3 déclencheurs internes du stockage Supabase, plus récents sur la plateforme, et des fins de ligne Windows (`\r\n`) dans 11 corps de fonctions sur DEV (identiques après normalisation, comme le font déjà nos contrôles).
+- **DEV après application** des deux migrations manquantes, dans l'ordre où elles seront appliquées.
+- **Fichiers du dépôt dans leur ordre** (avant renommage).
+
+Les deux dernières bases sont strictement identiques (1 250 objets) : l'ordre relatif de `20261202164042` et de `20261209123859` est sans effet. Les deux migrations ne modifient que 12 fonctions et ajoutent 1 déclencheur, tous liés à la suppression de compte et à l'espace opérateur.
+
+### Après application sur DEV
+
+`apply_migration` attribue sa propre version. Une fois les deux migrations appliquées :
+
+1. relever les deux versions avec `list_migrations` ;
+2. renommer les deux fichiers à ces versions, sans modifier le SQL ;
+3. mettre à jour `supabase/tests/account-deletion-closed-payments.test.mjs` (nom du fichier ciblé et seuil des migrations ignorées) et les mentions des deux noms dans la documentation ;
+4. relancer `npm run test:sql` et la reconstruction locale.
+
+La migration `20261217100000_professional_service_ids` d'Alexis, en cours sur ses branches, devra être appliquée **après** ces deux migrations, puis renommée de la même façon.
