@@ -7,7 +7,7 @@ Ce dossier doit contenir, avant de lancer `npx cap sync` :
 
 **Ces fichiers ne peuvent pas être générés automatiquement** — ils dépendent de la charte
 graphique définitive de Furrix (le logo utilisé dans l'app est actuellement une illustration
-de patte SVG générique, voir `PAWS.chien` dans `src/Furrix.jsx`).
+de patte SVG générique, dessinée dans l'ancien prototype, retiré depuis).
 
 ## Génération automatique de toutes les tailles
 

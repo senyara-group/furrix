@@ -317,6 +317,7 @@ function Directory({
     alive.current = true;
     return () => {
       alive.current = false;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- compteur de requêtes incrémenté au démontage exprès (réponses tardives ignorées)
       request.current++;
     };
   }, []);

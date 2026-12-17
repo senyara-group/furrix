@@ -107,6 +107,7 @@ export function NotificationsProvider({
         }
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- owner recrée volontairement le chargement quand le compte change
     [client, owner],
   );
   useEffect(() => {

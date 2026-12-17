@@ -182,6 +182,7 @@ export default function ProfessionalProfile({
     return () => {
       current = false;
       alive.current = false;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- compteur de version incrémenté au démontage exprès (réponses tardives ignorées)
       locVersion.current++;
     };
   }, [client, owner, attempt]);

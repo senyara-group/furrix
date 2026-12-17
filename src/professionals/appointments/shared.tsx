@@ -31,6 +31,7 @@ export function useRemote<T>(load: () => Promise<T>, dependencies: unknown[]) {
     return () => {
       current = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- dépendances transmises par l'appelant ; load est volontairement figé
   }, [...dependencies, version]);
   return { data, error, reload: () => setVersion((v) => v + 1) };
 }

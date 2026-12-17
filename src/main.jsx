@@ -1,7 +1,5 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import Furrix from './Furrix.jsx';
-import FurrixMVP from './FurrixMVP.jsx';
 import PlatformCheck from './platform/PlatformCheck';
 import ProductApp from './app/ProductApp';
 import { AppPreview } from './app/AppShell';
@@ -12,8 +10,6 @@ const Unavailable = () => <p>Le service n’est pas disponible sur cet environne
 const entry = resolveAppEntry(import.meta.env.VITE_FURRIX_APP, import.meta.env.DEV);
 const App = {
   product: ProductApp,
-  legacy: import.meta.env.DEV ? Furrix : ProductApp,
-  mvp: import.meta.env.DEV ? FurrixMVP : ProductApp,
   'platform-check': PlatformCheck,
   'home-preview': import.meta.env.DEV ? AppPreview : Unavailable,
   unavailable: Unavailable,

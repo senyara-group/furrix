@@ -74,6 +74,7 @@ function PhotoViewer({ url, name, returnFocus, onClosed }: { url: string; name: 
       siblings.forEach((el, i) => { el.inert = inert[i] ?? false; });
       // Attendre un éventuel remontage de StrictMode avant de retirer l'entrée d'un écran réellement quitté.
       queueMicrotask(() => {
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- monté une seule fois ; le compteur de génération est lu au démontage exprès
         if (generation.current !== active) return;
         if (ours.current && !closing.current && window.history.state?.furrixPhotoId === token && window.location.href === address) {
           ours.current = false;
@@ -82,6 +83,7 @@ function PhotoViewer({ url, name, returnFocus, onClosed }: { url: string; name: 
         if (returnFocus?.isConnected) returnFocus.focus();
       });
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- monté une seule fois ; le compteur de génération est lu au démontage exprès
   }, []);
   const close = () => {
     if (closing.current) return;

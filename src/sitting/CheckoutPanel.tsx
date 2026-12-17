@@ -12,6 +12,7 @@ export function CheckoutPanel({client,s,onChange}:{client:FurrixClient;s:MySitti
  const [busy,setBusy]=useState<'start'|'refresh'|null>(null),[problem,setProblem]=useState<CheckoutProblem|null>(null),[message,setMessage]=useState(''),[refreshError,setRefreshError]=useState(false);
  const locked=useRef(false),alive=useRef(true),release=useRef<(()=>void)|null>(null),generation=useRef(0);
  const closedDuringStart=useRef(false);
+ // eslint-disable-next-line react-hooks/exhaustive-deps -- compteur de génération lu au démontage exprès (remontage StrictMode)
  useEffect(()=>{alive.current=true;const version=++generation.current;return()=>{if(generation.current===version){alive.current=false;release.current?.();release.current=null;}};},[s.id]);
  const refresh=async()=>{
   if(locked.current)return;locked.current=true;setBusy('refresh');setRefreshError(false);
