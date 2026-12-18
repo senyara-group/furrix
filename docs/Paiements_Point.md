@@ -62,7 +62,7 @@ Suivi dans les sections suivantes au fil des lots :
 - **Il n'existe aucun bouton pour déclarer un paiement réussi.**
 - **Reprise sans doublon :** la référence de l'intervention est gardée sur l'appareil (localStorage, deux identifiants techniques seulement) jusqu'à une réponse définitive. Après une coupure, une fermeture ou un rechargement, « Reprendre l'intervention » renvoie la même référence ; le serveur ne refait pas l'action.
 
-**Serveur, lecture seulement** : migration `20261215091500_sitting_payment_operator_console.sql`, **appliquée uniquement sur la base locale de test, à relire avant tout envoi sur DEV** (jamais `db push`).
+**Serveur, lecture seulement** : migration `20261218142801_sitting_payment_operator_console.sql` (fichier initial `20261215091500`), **installée sur DEV le 18 décembre 2026** avec `apply_migration`, sans `db push` ; contrôle après : `installee` (voir [l'alignement d'historique](Supabase_Alignement_Historique.md#installation-dev-du-18-décembre-2026)).
 - `is_sitting_payment_operator()`, `operator_sitting_payment_reviews(...)` et `operator_sitting_payment_dossier(uuid)` sont exécutables par `authenticated`.
 - Chacune revérifie le rôle et la session avec `require_sitting_payment_operator`, la même règle que la résolution.
 - Aucune écriture, aucun opérateur ajouté.

@@ -230,16 +230,16 @@ test('suppression de compte : seules les tentatives impayées closes et prouvée
  }finally{await db.close();}
 });
 
-// Contrôles d'installation de 20261202164042 : base arrêtée à 20261202142831, avec données réelles de test.
+// Contrôles d'installation de 20261218142649 (fichier initial 20261202164042) : base dans l'ordre DEV jusqu'à 20261209123859, avec données réelles de test.
 test('contrôles d’installation : avant, après, empreintes, retour arrière et réapplication',async t=>{
  const { PGlite }=await import('@electric-sql/pglite');
  const { readdir }=await import('node:fs/promises');
  const file=name=>readFile(new URL(name,import.meta.url),'utf8');
- const target='20261202164042_account_deletion_closed_payments.sql';
+ const target='20261218142649_account_deletion_closed_payments.sql';
  const db=new PGlite();
  await db.exec((await file('./meetings-fixture.mjs')).match(/await db\.exec\(`([\s\S]*?)`\);/)[1]);
  for(const name of (await readdir(new URL('../migrations/',import.meta.url))).filter(n=>n.endsWith('.sql')).sort()){
-  if(name>='20261202164042'||name.endsWith('_android_push_scheduler.sql'))continue;
+  if(name>='20261218142649'||name.endsWith('_android_push_scheduler.sql'))continue;
   let sql=await file('../migrations/'+name);
   if(name.includes('0002_rate'))sql=sql.replace(/create extension if not exists pg_cron;[\s\S]*?(?=-- ═══ IDEMPOTENCE)/,'');
   await db.exec(sql);

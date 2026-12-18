@@ -1,4 +1,4 @@
--- Contrôle AVANT installation de 20261202164042_account_deletion_closed_payments.
+-- Contrôle AVANT installation de 20261218142649_account_deletion_closed_payments (fichier initial 20261202164042).
 -- Lecture seule : aucune réparation. Toute divergence lève une exception et arrête la procédure.
 -- Résultat : etat = 'a_installer' (base attendue, migration absente) ou 'deja_installee' (définitions installées reconnues :
 -- exécuter alors le contrôle après installation, ne pas réappliquer). Aucun identifiant ni contenu personnel n'est affiché.

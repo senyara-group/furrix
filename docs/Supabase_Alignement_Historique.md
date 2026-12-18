@@ -111,8 +111,8 @@ Comparaison de **tout** l'historique : 43 fichiers dans `main` (`d9502ba`), 42 m
 |---|---|---|
 | `unified_notifications` | Fichier `20261120100904`, version DEV `20261120103721`, contenu identique (`6bbbd7ad…`) | Renommage repris de `chore/notifications-dev` (565e39f), sans modification du SQL |
 | `20261209123859_audit_securite_performance` | Appliquée sur DEV, absente de `main`. Mêmes instructions que le fichier d'Alexis (`02be18e`) ; DEV a enregistré la version sans commentaires ni `begin`/`commit` (`94667f41…` des deux côtés) | Fichier ajouté tel quel (auteur conservé) |
-| `20261202164042_account_deletion_closed_payments` | Dans `main`, absente de DEV. Contrôle avant installation exécuté sur DEV le 17/12 : `etat = a_installer`, aucun bail actif, aucune suppression en attente | À appliquer sur DEV après accord, puis renommer à la version attribuée |
-| `20261215091500_sitting_payment_operator_console` | Dans `main`, absente de DEV | À appliquer sur DEV après accord, puis renommer à la version attribuée ; contrôle `supabase/checks/sitting-payment-operator-console-postflight.sql` |
+| `20261202164042_account_deletion_closed_payments` | Dans `main`, absente de DEV. Contrôle avant installation exécuté sur DEV le 17/12 : `etat = a_installer`, aucun bail actif, aucune suppression en attente | Appliquée le 18/12, version `20261218142649` (voir plus bas) |
+| `20261215091500_sitting_payment_operator_console` | Dans `main`, absente de DEV | Appliquée le 18/12, version `20261218142801` (voir plus bas) |
 
 Les 39 autres migrations sont identiques (`meetings_performance` : identique hors commentaires).
 
@@ -136,3 +136,40 @@ Les deux dernières bases sont strictement identiques (1 250 objets) : l'ordre r
 4. relancer `npm run test:sql` et la reconstruction locale.
 
 La migration `20261217100000_professional_service_ids` d'Alexis, en cours sur ses branches, devra être appliquée **après** ces deux migrations, puis renommée de la même façon.
+
+## Installation DEV du 18 décembre 2026
+
+Après autorisation explicite, application sur `jemikzqgbpaivlujnfgl` des deux seules migrations ci-dessus, l'une après l'autre, avec `apply_migration` et le contenu exact des fichiers de `main` (`20059f3`). Aucun `db push`, aucun `migration repair`, aucune autre migration.
+
+**Avant** (juste avant la première écriture) :
+
+- Sauvegarde plateforme prouvée par `supabase backups list` : sauvegarde physique `COMPLETED` du 18/12 à 05:48 UTC (une par jour depuis le 11/12). PITR non activé.
+- `account-deletion-closed-payments-preflight.sql` : `etat = a_installer`. Aucun bail actif sur les tentatives, les annulations, les résolutions, les suppressions ni les comptes Stripe gardiens.
+- Historique : 42 migrations, dernière `20261209123859`.
+- Interrupteurs : `sitting-checkout`, `sitting-checkout-cancellation` et `sitting-payment-resolution` répondent 401 sans jeton et 503 `unavailable` avec la clé publique ; `sitting-payment-events` répond 400 à un appel non signé (réception active).
+- `account-deletion-closed-payments-fingerprint.sql` relevé (9 registres, comptages et md5 uniquement).
+
+| Fichier initial | Version attribuée | Nouveau fichier | Contrôle après |
+|---|---|---|---|
+| `20261202164042_account_deletion_closed_payments.sql` | **`20261218142649`** | `20261218142649_account_deletion_closed_payments.sql` | postflight sans exception, 2 diagnostics « paiement » concordants ; preflight relancé : `deja_installee` ; empreintes identiques à celles d'avant |
+| `20261215091500_sitting_payment_operator_console.sql` | **`20261218142801`** | `20261218142801_sitting_payment_operator_console.sql` | postflight : `installee`, 1 opérateur actif, 1 dossier à vérifier ; empreintes toujours identiques |
+
+Les fichiers sont renommés sans modifier une seule ligne SQL. Le test de la première migration cible le nouveau nom ; sa base de test suit désormais l'ordre réel de DEV (`20261209123859` avant `20261218142649`), ordre déjà démontré sans effet ci-dessus. Les en-têtes des contrôles et du retour arrière citent la nouvelle version ; leur logique reste inchangée, car l'historique est relu par nom.
+
+Après installation : 44 migrations sur DEV. Le seul dossier à vérifier reste celui de motif `creation_unknown`, inchangé et non traité ici. Le contrôle de sécurité retrouve les trois mêmes catégories ; `authenticated_security_definer_function_executable` passe de 64 à 67 avec exactement les trois lectures opérateur (`is_sitting_payment_operator`, `operator_sitting_payment_reviews`, `operator_sitting_payment_dossier`), ouvertes à `authenticated` par conception et qui revérifient l'opérateur et la session.
+
+Retour arrière disponible, non exécuté : `supabase/operations/rollback_account_deletion_closed_payments.sql` pour la première ; pour la seconde, suppression des quatre fonctions de l'espace opérateur. Chacun demande un accord distinct, ainsi que le traitement de la ligne d'historique correspondante.
+
+Non refait dans ce lot : la reconstruction sur bases Supabase locales. La vérification repose sur `npm run test:sql` (PGlite) et sur la démonstration du 17 décembre.
+
+### Redéploiement des fonctions de paiement (18 décembre 2026)
+
+Après les deux migrations, redéploiement des quatre seules fonctions de paiement depuis un export de `main` à `20059f3`, avec `npx supabase@2.122.0 functions deploy <fonction> --project-ref jemikzqgbpaivlujnfgl --use-api` (`--no-verify-jwt` pour `sitting-payment-events`). Aucun secret, interrupteur, réglage Stripe ou Vercel modifié.
+
+- **Avant** : les versions déployées correspondaient à `812d7e6`, vérifié par téléchargement du code de chaque fonction (`functions download`) et comparaison fichier par fichier. Seuls écarts : fins de ligne de `sitting-payment-quote.ts` et une ligne vide finale de `_shared/sitting-checkout.ts`. Ce code est conservé hors dépôt pour un éventuel retour arrière.
+- **Après** : `sitting-checkout` v15, `sitting-checkout-cancellation` v14, `sitting-payment-resolution` v14, `sitting-payment-events` v13. `verify_jwt` reste true / true / true / false. Code téléchargé identique octet pour octet à `20059f3` (34 fichiers). Les autres fonctions ne changent pas.
+- **Réponses** : 401 sans jeton et 503 `unavailable` avec la clé publique sur les trois premières (paiements fermés) ; 400 sur un appel non signé et 405 en GET sur `sitting-payment-events` (réception active, signature exigée).
+- **Base** : aucun bail actif, empreintes des tentatives, annulations et événements inchangées, 44 migrations, un seul dossier `creation_unknown`, inchangé.
+- **Journaux** depuis le déploiement : uniquement des démarrages et arrêts d'instance, aucune erreur.
+
+Non vérifié dans ce lot : exécution Deno des tests des fonctions et concurrence sur un vrai PostgreSQL (`test:pg`). Aucun paiement ni événement Stripe réel n'a été déclenché.

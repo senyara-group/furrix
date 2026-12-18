@@ -1,6 +1,7 @@
 # Installation : suppression de compte après refus certain
 
-Migration concernée : `supabase/migrations/20261202164042_account_deletion_closed_payments.sql` (PR #86).
+Migration concernée : `supabase/migrations/20261218142649_account_deletion_closed_payments.sql` (PR #86, fichier initial `20261202164042`).
+**Installée sur DEV le 18 décembre 2026, version `20261218142649`** ; résultats dans [l'alignement d'historique](Supabase_Alignement_Historique.md#installation-dev-du-18-décembre-2026). La procédure ci-dessous reste la référence pour toute réinstallation.
 Cible : Furrix DEV `jemikzqgbpaivlujnfgl`. **L'application est une étape distincte, autorisée explicitement après revue.**
 Ne jamais utiliser `db push`, `migration up` ni `migration repair`.
 
