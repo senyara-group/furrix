@@ -82,7 +82,7 @@ Hors champ de cette recette : annulation après paiement (écran préparé, serv
 ## 3. Fermeture après la recette
 
 1. Remettre à `false` : `FURRIX_STRIPE_CHECKOUT_ENABLED`, `FURRIX_STRIPE_CHECKOUT_CANCELLATION_ENABLED`, `FURRIX_STRIPE_PAYMENT_RESOLUTION_ENABLED`, `FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED`. Laisser `FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED=true` pour recevoir les confirmations tardives.
-2. Vérifier : les trois routes répondent 503 ; aucun bail actif ; liste des dossiers à vérifier relue et chaque dossier expliqué.
+2. Vérifier que les trois routes répondent 503 et que la requête de l’annexe renvoie trois lignes avec chacune zéro bail actif (tentative, annulation et résolution). Si un bail reste actif, attendre la fin du traitement ou l’expiration du bail, puis refaire le contrôle sans modifier les données. Relire la liste des dossiers à vérifier et expliquer chaque dossier avant de déclarer la fenêtre fermée.
 3. Site : remettre `VITE_SITTING_TEST_CHECKOUT=false` et redéployer, si l'écran de paiement ne doit plus être visible.
 4. Ne supprimer aucune donnée de recette : tentatives, événements et audits restent la trace des essais.
 5. Consigner les résultats (sans identifiant Stripe, lien ou coordonnée) dans `docs/Paiements_Point.md`.
@@ -96,7 +96,15 @@ select event_type, result, count(*) from public.sitting_payment_events group by 
 select status, count(*) from public.sitting_requests group by 1;
 -- Dossiers à vérifier et baux actifs
 select reason, count(*) from public.list_sitting_payment_reviews(100,null,null) group by 1;
-select count(*) from public.sitting_payment_attempts where lease_until > clock_timestamp();
+-- Fermeture attendue avec trois compteurs à zéro au même instant.
+select 'tentative' as operation, count(*) as baux_actifs
+from public.sitting_payment_attempts where lease_until > statement_timestamp()
+union all
+select 'annulation', count(*)
+from public.sitting_checkout_cancellations where lease_until > statement_timestamp()
+union all
+select 'resolution', count(*)
+from public.sitting_payment_resolutions where lease_until > statement_timestamp();
 ```
 
 Les contrôles `supabase/checks/sitting-payment-reviews.sql` et `supabase/checks/sitting-payment-resolution-history.sql` complètent ces relectures.
