@@ -1,4 +1,4 @@
--- Contrôle APRÈS installation de 20261202164042_account_deletion_closed_payments.
+-- Contrôle APRÈS installation de 20261218142649_account_deletion_closed_payments (fichier initial 20261202164042).
 -- Lecture seule. Définitions comparées par empreinte canonique du corps (md5 de prosrc, fins de ligne normalisées),
 -- signatures, configuration, droits, déclencheurs, puis cohérence des dossiers sans afficher d'identifiant ni de texte.
 -- Les comptages ne sont jamais des conditions : une base avec paiements, clôtures ou suppressions passe si elle est cohérente.

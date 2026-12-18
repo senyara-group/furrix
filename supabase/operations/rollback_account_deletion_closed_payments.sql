@@ -1,4 +1,4 @@
--- Retour arrière de 20261202164042_account_deletion_closed_payments : toute tentative redevient bloquante.
+-- Retour arrière de 20261218142649_account_deletion_closed_payments (fichier initial 20261202164042) : toute tentative redevient bloquante.
 -- Plus prudent que l'état migré ; aucune donnée n'est modifiée. Ne pas utiliser db push.
 -- Un compte déjà accepté grâce à une clôture reste en suppression : le vérifier avant exécution.
 begin;
