@@ -161,3 +161,15 @@ Après installation : 44 migrations sur DEV. Le seul dossier à vérifier reste 
 Retour arrière disponible, non exécuté : `supabase/operations/rollback_account_deletion_closed_payments.sql` pour la première ; pour la seconde, suppression des quatre fonctions de l'espace opérateur. Chacun demande un accord distinct, ainsi que le traitement de la ligne d'historique correspondante.
 
 Non refait dans ce lot : la reconstruction sur bases Supabase locales. La vérification repose sur `npm run test:sql` (PGlite) et sur la démonstration du 17 décembre.
+
+### Redéploiement des fonctions de paiement (18 décembre 2026)
+
+Après les deux migrations, redéploiement des quatre seules fonctions de paiement depuis un export de `main` à `20059f3`, avec `npx supabase@2.122.0 functions deploy <fonction> --project-ref jemikzqgbpaivlujnfgl --use-api` (`--no-verify-jwt` pour `sitting-payment-events`). Aucun secret, interrupteur, réglage Stripe ou Vercel modifié.
+
+- **Avant** : les versions déployées correspondaient à `812d7e6`, vérifié par téléchargement du code de chaque fonction (`functions download`) et comparaison fichier par fichier. Seuls écarts : fins de ligne de `sitting-payment-quote.ts` et une ligne vide finale de `_shared/sitting-checkout.ts`. Ce code est conservé hors dépôt pour un éventuel retour arrière.
+- **Après** : `sitting-checkout` v15, `sitting-checkout-cancellation` v14, `sitting-payment-resolution` v14, `sitting-payment-events` v13. `verify_jwt` reste true / true / true / false. Code téléchargé identique octet pour octet à `20059f3` (34 fichiers). Les autres fonctions ne changent pas.
+- **Réponses** : 401 sans jeton et 503 `unavailable` avec la clé publique sur les trois premières (paiements fermés) ; 400 sur un appel non signé et 405 en GET sur `sitting-payment-events` (réception active, signature exigée).
+- **Base** : aucun bail actif, empreintes des tentatives, annulations et événements inchangées, 44 migrations, un seul dossier `creation_unknown`, inchangé.
+- **Journaux** depuis le déploiement : uniquement des démarrages et arrêts d'instance, aucune erreur.
+
+Non vérifié dans ce lot : exécution Deno des tests des fonctions et concurrence sur un vrai PostgreSQL (`test:pg`). Aucun paiement ni événement Stripe réel n'a été déclenché.
