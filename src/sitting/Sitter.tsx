@@ -119,8 +119,16 @@ export function RequestForm({ client, sitter, pets, criteria, onBack, onSent }: 
   const storage = `furrix:garde-draft:${pets[0]?.owner_id??'sans-animal'}:${sitter.sitter_id}`;
   const offered = (s: SittingService) => sitter.services.find((x) => x.service === s);
   const [draft, setDraft] = useState<Draft>(() => {
-    try { const saved = sessionStorage.getItem(storage); if (saved) {const parsed=JSON.parse(saved) as Draft;if(pets.some(p=>p.id===parsed.pet))return parsed;} } catch { /* sans stockage local */ }
     const service = offered(criteria.service) ? criteria.service : sitter.services[0]?.service ?? 'chez_gardien';
+    try {
+      const saved = sessionStorage.getItem(storage);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Draft;
+        if (pets.some((p) => p.id === parsed.pet)) {
+          return offered(parsed.service) ? parsed : { ...parsed, service, request: crypto.randomUUID() };
+        }
+      }
+    } catch { /* sans stockage local */ }
     const pet = pets.find((p) => p.id === criteria.pet && fits(p, sitter)) ?? pets.find((p) => fits(p, sitter));
     return { pet: pet?.id ?? null, service, starts: criteria.starts, ends: criteria.ends, message: '', request: crypto.randomUUID() };
   });
@@ -160,7 +168,7 @@ export function RequestForm({ client, sitter, pets, criteria, onBack, onSent }: 
     <DetailLayout
       aside={<SummaryCard client={client} photo={sitter.photo} name={name} subtitle={sitterSubtitle(sitter, draft.service)} service={draft.service} petName={pet?.name}
         starts={datesOk ? isoOf(draft.starts) : undefined} ends={datesOk ? isoOf(draft.ends) : undefined} unitPrice={unit} count={count} />}
-      actions={<ActionBar><Button variant="ink" icon={failed ? 'retry' : 'send'} loading={busy} disabled={!accepted.length} onClick={() => { void send(); }}>{failed ? 'Réessayer l’envoi' : 'Envoyer la demande'}</Button></ActionBar>}>
+      actions={<ActionBar><Button variant="ink" icon={failed ? 'retry' : 'send'} loading={busy} disabled={!accepted.length || unit === undefined} onClick={() => { void send(); }}>{failed ? 'Réessayer l’envoi' : 'Envoyer la demande'}</Button></ActionBar>}>
       {typeof failed === 'object' ? <Alert tone="err" title="La demande n’est pas partie">{failed.kind === 'limit' ? `${failed.text}. Réessaie demain ; rien n’a été envoyé ni facturé.`
         : `${failed.text} : jour non proposé, absence ou plus de place. Essaie d’autres dates, ou un autre gardien. Rien n’a été envoyé ni facturé.`}</Alert> : failed ? <Alert tone="err" title="Envoi de la demande non confirmé">Une réponse peut s’être perdue, ou une demande est déjà en cours avec {name}. Vérifie <a href={gardeHref({vue:'mes-gardes'})}>Mes gardes</a> avant de modifier les informations. Un nouvel essai identique conserve la même demande. Aucun paiement n’est effectué.</Alert> : null}
       <Stack gap={5}>
