@@ -150,6 +150,22 @@ describe('disponibilités : fiche et demande', () => {
     expect(await screen.findByText(/^Sam ne garde pas le /)).toBeTruthy();
     expect(create).not.toHaveBeenCalled();
   });
+  it('envoie une formule proposée quand celle du brouillon a été retirée', async () => {
+    criteria();
+    sessionStorage.setItem(`furrix:garde-draft:${me}:s1`, JSON.stringify({
+      pet: 'pepite', service: 'visite', starts: local(3, 18), ends: local(5, 18),
+      message: 'Pépite aime les promenades.', request: 'ancienne-demande',
+    }));
+    vi.spyOn(service, 'getSitter').mockResolvedValue(sam);
+    const create = vi.spyOn(service, 'createSittingRequest').mockRejectedValue(new Error('Hors ligne'));
+    open('#/garde?vue=demander&gardien=s1');
+    await screen.findByRole('heading', { name: 'Demander une garde à Sam' });
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer la demande' }));
+    expect(create).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      service: 'chez_gardien', message: 'Pépite aime les promenades.',
+    }), expect.not.stringMatching(/^ancienne-demande$/));
+    await screen.findByText('Envoi de la demande non confirmé');
+  });
   it('le refus du serveur (complet, absent) est expliqué', async () => {
     criteria();
     vi.spyOn(service, 'getSitter').mockResolvedValue(sam);
