@@ -45,6 +45,7 @@ type State = {
   more: boolean;
   refresh: () => void;
   next: () => Promise<void>;
+  confirmRead: (id?: string) => void;
 };
 const Context = createContext<State | null>(null);
 export const useNotifications = () => useContext(Context);
@@ -145,6 +146,12 @@ export function NotificationsProvider({
         more,
         refresh: () => void load(),
         next: () => load(true),
+        confirmRead: (id) => {
+          const readAt = new Date().toISOString();
+          setItems((previous) => previous.map((item) =>
+            !item.read_at && (!id || item.id === id) ? { ...item, read_at: readAt } : item,
+          ));
+        },
       }}
     >
       {children}
@@ -272,8 +279,12 @@ export default function Notifications({ client }: { client: FurrixClient }) {
         const href = latest && notificationHref(latest);
         if (!href) throw Error("Cette notification n’est plus accessible.");
         await readNotification(client, item.id);
+        state?.confirmRead(item.id);
         if (alive.current) window.location.hash = href;
-      } else await readNotification(client, item?.id);
+      } else {
+        await readNotification(client, item?.id);
+        state?.confirmRead(item?.id);
+      }
     } catch {
       if (alive.current)
         setFailure(

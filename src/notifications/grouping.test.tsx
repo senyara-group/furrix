@@ -55,3 +55,28 @@ it("écran : jours affichés, non lues comptées, rien marqué lu ; « voir les 
   expect(within(screen.getByRole("region", { name: /^Hier/ })).getByText("Notification 40")).toBeTruthy();
   expect(read).not.toHaveBeenCalled();
 });
+
+it("affiche comme lue une notification ancienne après confirmation", async () => {
+  const createdAt = "2026-12-15T11:00:00Z";
+  const first = Array.from({ length: 50 }, (_, i) => n(100 - i, createdAt, true));
+  const older = n(40, "2026-12-14T18:00:00Z");
+  let unread = 1;
+  vi.spyOn(service, "listNotifications").mockImplementation(async (_client, options) =>
+    (options?.before ? [older] : first).map((item) => ({ ...item, unread_total: unread })),
+  );
+  vi.spyOn(service, "getPreferences").mockResolvedValue([]);
+  const read = vi.spyOn(service, "readNotification").mockImplementation(async () => {
+    unread = 0;
+    window.dispatchEvent(new Event("furrix:notifications-read"));
+  });
+
+  render(<NotificationsProvider client={client} owner="owner"><Notifications client={client} /></NotificationsProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Voir les notifications précédentes" }));
+  const heading = await screen.findByRole("heading", { name: older.title });
+  const group = heading.closest("section")!;
+  fireEvent.click(within(group).getByRole("button", { name: "Marquer comme lu" }));
+
+  expect(read).toHaveBeenCalledWith(client, older.id);
+  expect(await within(group).findByText(/^Lue ·/)).toBeTruthy();
+  expect(within(group).queryByRole("button", { name: "Marquer comme lu" })).toBeNull();
+});
