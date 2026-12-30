@@ -37,6 +37,13 @@ Sans configuration Supabase, elle affiche une indisponibilité explicite, jamais
 Sur Vercel, aucun `VITE_FURRIX_APP` n'est nécessaire pour ce nouveau parcours. Les variables publiques Supabase
 restent nécessaires ; les inscriptions restent désactivées jusqu'à configuration des documents validés.
 
+## Tests unitaires
+
+Après `npm ci`, lancer `npm test` (vérifié sous Node 26.15.0). Vitest 2 laisse en place les globaux
+Web Storage de Node lorsqu'ils existent. Sous Node 26, `localStorage` vaut alors `undefined`
+sans fichier de stockage. Le setup Vitest expose `localStorage` et `sessionStorage` de la fenêtre
+jsdom pour les tests navigateur. Aucun réglage de `NODE_OPTIONS` n'est nécessaire.
+
 ## Application et anciens prototypes
 
 | Fichier | Contenu | Usage |
