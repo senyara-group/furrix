@@ -45,7 +45,7 @@ type State = {
   more: boolean;
   refresh: () => void;
   next: () => Promise<void>;
-  confirmRead: (id?: string) => void;
+  markRead: (id?: string) => Promise<void>;
 };
 const Context = createContext<State | null>(null);
 export const useNotifications = () => useContext(Context);
@@ -67,16 +67,21 @@ export function NotificationsProvider({
   const current = useRef(true),
     running = useRef(false),
     pending = useRef(false),
+    pendingPage = useRef(false),
+    reading = useRef(false),
+    readRevision = useRef(0),
     ref = useRef(items);
-  ref.current = items;
   const load = useCallback(
     async (next = false) => {
-      if (running.current) {
-        if (!next) pending.current = true;
+      if (!current.current) return;
+      if (running.current || reading.current) {
+        if (next) pendingPage.current = true;
+        else pending.current = true;
         return;
       }
       running.current = true;
-      if (current.current) setLoading(true);
+      const revision = readRevision.current;
+      setLoading(true);
       try {
         const rows = await listNotifications(
           client,
@@ -84,32 +89,68 @@ export function NotificationsProvider({
             ? { before: ref.current[ref.current.length - 1] }
             : {},
         );
-        if (current.current) {
+        if (current.current && revision === readRevision.current) {
           // L'actualisation périodique ne doit pas faire perdre les pages plus anciennes déjà chargées.
           const deeper = !next && ref.current.length > rows.length;
-          setItems((previous) =>
-            next ? appendPage(previous, rows) : mergeFirstPage(previous, rows),
-          );
+          const merged = next ? appendPage(ref.current, rows) : mergeFirstPage(ref.current, rows);
+          ref.current = merged;
+          setItems(merged);
           if (!next || rows.length)
             setUnread(Number(rows[0]?.unread_total ?? 0));
           if (!deeper) setMore(rows.length === 50);
           setError(false);
         }
       } catch {
-        if (current.current) setError(true);
+        if (current.current && revision === readRevision.current) setError(true);
       } finally {
         running.current = false;
         if (current.current) {
+          // Une page ancienne invalidée doit être relue avec le curseur courant après la première page.
+          if (next && revision !== readRevision.current) pendingPage.current = true;
           setLoading(false);
-          if (pending.current) {
-            pending.current = false;
-            void load();
+          if (!reading.current) {
+            if (pending.current) {
+              pending.current = false;
+              void load();
+            } else if (pendingPage.current) {
+              pendingPage.current = false;
+              void load(true);
+            }
           }
         }
       }
     },
     [client, owner],
   );
+  /** Gèle les lectures du centre pendant le RPC. Une réponse antérieure au RPC ne fait plus foi. */
+  const markRead = async (id?: string) => {
+    if (!current.current || reading.current) throw Error("Lecture indisponible");
+    reading.current = true;
+    readRevision.current++;
+    try {
+      await readNotification(client, id);
+      if (current.current) {
+        const readAt = new Date().toISOString();
+        // La liste est restée figée depuis le début du RPC : aucune notification arrivée depuis
+        // ne peut être marquée localement par « tout lire ». Le compteur reste celui du serveur.
+        const confirmed = ref.current.map((item) =>
+          !item.read_at && (!id || item.id === id) ? { ...item, read_at: readAt } : item,
+        );
+        ref.current = confirmed;
+        setItems(confirmed);
+      }
+    } finally {
+      reading.current = false;
+      if (current.current) {
+        // Même en cas d'échec réseau, relire la réalité serveur ; aucun succès local n'est supposé.
+        if (running.current) pending.current = true;
+        else {
+          pending.current = false;
+          void load();
+        }
+      }
+    }
+  };
   useEffect(() => {
     current.current = true;
     void load();
@@ -146,12 +187,7 @@ export function NotificationsProvider({
         more,
         refresh: () => void load(),
         next: () => load(true),
-        confirmRead: (id) => {
-          const readAt = new Date().toISOString();
-          setItems((previous) => previous.map((item) =>
-            !item.read_at && (!id || item.id === id) ? { ...item, read_at: readAt } : item,
-          ));
-        },
+        markRead,
       }}
     >
       {children}
@@ -278,12 +314,12 @@ export default function Notifications({ client }: { client: FurrixClient }) {
         });
         const href = latest && notificationHref(latest);
         if (!href) throw Error("Cette notification n’est plus accessible.");
-        await readNotification(client, item.id);
-        state?.confirmRead(item.id);
+        if (!alive.current || !state) return;
+        await state.markRead(item.id);
         if (alive.current) window.location.hash = href;
       } else {
-        await readNotification(client, item?.id);
-        state?.confirmRead(item?.id);
+        if (!state) return;
+        await state.markRead(item?.id);
       }
     } catch {
       if (alive.current)
