@@ -1,9 +1,9 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FurrixClient } from '../services/supabaseClient';
 import * as service from './service';
 import { CheckoutPanel } from './CheckoutPanel';
-import { markCheckoutStart, PaymentReturnNotice, readCheckoutStart, returnKind, SETTLE_DELAYS } from './paymentReturn';
+import { markCheckoutStart, PaymentReturnNotice, readCheckoutStart, returnKind, SETTLE_DELAYS, useCheckoutSettle } from './paymentReturn';
 import { openSecureBrowser } from '../platform/secureBrowser';
 import type { MySitting } from './types';
 vi.mock('../platform/secureBrowser', () => ({ openSecureBrowser: vi.fn(async () => () => {}) }));
@@ -169,4 +169,61 @@ it('téléphone : le repère survit à la fermeture de l’application (localSto
   expect(readCheckoutStart()).toBe(id);
   native.mockRestore();
   localStorage.clear();
+});
+
+const otherId = '10000000-0000-4000-8000-000000000002';
+
+it('une réponse tardive de la garde A ne modifie pas le suivi de la garde B', async () => {
+  let resolve!: (rows: MySitting[]) => void;
+  const read = vi.spyOn(service, 'listMySittings').mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+  const notify = vi.fn();
+  markCheckoutStart(id);
+  const hook = renderHook(({ requestId }) => useCheckoutSettle(client, requestId, notify), { initialProps: { requestId: id } });
+  act(() => hook.result.current.start());
+  hook.rerender({ requestId: otherId });
+  markCheckoutStart(otherId);
+  await act(async () => { resolve([row({ status: 'confirmed' })]); });
+  expect(hook.result.current.phase).toBe('idle');
+  expect(hook.result.current.sitting).toBeNull();
+  expect(notify).not.toHaveBeenCalled();
+  expect(readCheckoutStart()).toBe(otherId);
+  await flush(total);
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it('la confirmation de A ne supprime pas le repère plus récent de B', async () => {
+  let resolve!: (rows: MySitting[]) => void;
+  vi.spyOn(service, 'listMySittings').mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+  markCheckoutStart(id);
+  render(<PaymentReturnNotice client={client} kind="retour" />);
+  markCheckoutStart(otherId);
+  await act(async () => { resolve([row({ status: 'confirmed' })]); });
+  expect(screen.getByText('Paiement confirmé')).toBeTruthy();
+  expect(readCheckoutStart()).toBe(otherId);
+});
+
+it('une demande introuvable après Stripe bloque toute nouvelle préparation de paiement', async () => {
+  markCheckoutStart(id);
+  const read = vi.spyOn(service, 'listMySittings').mockResolvedValue([]);
+  const checkout = await import('./checkout');
+  const prepare = vi.spyOn(checkout, 'prepareSittingCheckout');
+  render(<CheckoutPanel client={client} s={row()} onChange={vi.fn()} />);
+  await flush();
+  expect(screen.getByText('Paiement indisponible')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Ouvrir Stripe|Rouvrir|Réessayer la préparation/ })).toBeNull();
+  await act(async () => { screen.getByRole('button', { name: 'Actualiser le suivi du paiement' }).click(); });
+  await flush();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(prepare).not.toHaveBeenCalled();
+});
+
+it('deux échecs réseau après une demande introuvable ne permettent pas de relancer Stripe', async () => {
+  markCheckoutStart(id);
+  vi.spyOn(service, 'listMySittings').mockResolvedValueOnce([]).mockRejectedValue(new Error('réseau'));
+  render(<CheckoutPanel client={client} s={row()} onChange={vi.fn()} />);
+  await flush();
+  await act(async () => { screen.getByRole('button', { name: 'Actualiser le suivi du paiement' }).click(); });
+  await flush(total);
+  expect(screen.getByText('Confirmation pas encore reçue')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Ouvrir Stripe|Rouvrir|Réessayer la préparation/ })).toBeNull();
 });

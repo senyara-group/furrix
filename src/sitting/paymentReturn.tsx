@@ -29,7 +29,10 @@ export function readCheckoutStart(now = Date.now()): string | null {
     return v.id;
   } catch { return null; }
 }
-export function clearCheckoutStart() { try { store().removeItem(KEY); } catch { /* idem */ } }
+/** Une autre garde peut avoir ouvert Stripe depuis le début de la relecture. */
+export function clearCheckoutStart(id: string) {
+  try { if (readCheckoutStart() === id) store().removeItem(KEY); } catch { /* idem */ }
+}
 export type ReturnKind = 'retour' | 'interrompu';
 export const returnKind = (hash: string): ReturnKind | null => {
   const v = new URLSearchParams(hash.split('?')[1] ?? '').get('paiement');
@@ -58,8 +61,8 @@ export function useCheckoutSettle(client: FurrixClient, id: string | null, onSit
         if (mine !== run.current) return;
         failures = 0;
         if (current) { setSitting(current); notify.current?.(current); }
-        if (current?.status === 'confirmed') { setPhase('confirmed'); clearCheckoutStart(); return; }
-        if (!current || closedStates.includes(current.status)) { setPhase('closed'); clearCheckoutStart(); return; }
+        if (current?.status === 'confirmed') { setPhase('confirmed'); clearCheckoutStart(id); return; }
+        if (!current || closedStates.includes(current.status)) { setPhase('closed'); clearCheckoutStart(id); return; }
       } catch {
         if (mine !== run.current) return;
         if (++failures >= 2) { setPhase('offline'); return; }
@@ -69,7 +72,11 @@ export function useCheckoutSettle(client: FurrixClient, id: string | null, onSit
     };
     void tick();
   }, [client, id]);
-  useEffect(() => stop, []);
+  useEffect(() => {
+    setPhase('idle');
+    setSitting(null);
+    return stop;
+  }, [client, id]);
   return { phase, sitting, start };
 }
 

@@ -46,7 +46,7 @@ export function CheckoutPanel({client,s,onChange}:{client:FurrixClient;s:MySitti
   finally{locked.current=false;if(alive.current&&version===generation.current){setBusy(null);if(closedDuringStart.current){closedDuringStart.current=false;startSettle();}}}
  };
  const info=problem?checkoutProblems[problem]:null;
- const checking=settle.phase==='checking',late=settle.phase==='slow'||settle.phase==='offline';
+ const checking=settle.phase==='checking',offline=settle.phase==='offline',late=settle.phase==='slow'||offline,closed=settle.phase==='closed';
  return <Card className="gd-pay"><Stack gap={4}>
   <Text variant="h2">Paiement de test</Text>
   <Alert tone="info" title="Recette Stripe : aucun argent réel">Utilise uniquement les moyens de paiement de test Stripe. Les conditions commerciales définitives de Furrix ne sont pas encore fixées.</Alert>
@@ -55,12 +55,13 @@ export function CheckoutPanel({client,s,onChange}:{client:FurrixClient;s:MySitti
   <Note icon="card">Sur la page Stripe : carte bancaire, ou Apple Pay sur iPhone et Google Pay sur Android quand ton appareil et ton portefeuille le proposent.</Note>
   {checking&&<Alert tone="info" title="Paiement en cours de vérification">Stripe nous transmet la confirmation, cela prend en général quelques secondes. Ne relance pas le paiement.</Alert>}
   {settle.phase==='confirmed'&&<Alert tone="ok" title="Paiement confirmé">Stripe a confirmé ton paiement : la garde est réservée.</Alert>}
-  {late&&<Alert tone="info" title="Confirmation pas encore reçue">{settle.phase==='offline'?'La connexion semble interrompue. ':''}Ce n’est pas un échec : si tu as terminé le paiement chez Stripe, il sera pris en compte dès réception de sa confirmation. Ne paie pas une deuxième fois ; actualise dans quelques minutes. Si tu n’as pas terminé, tu peux rouvrir la même page Stripe.</Alert>}
+  {closed&&<Alert tone="info" title="Paiement indisponible">La demande n’est plus accessible ou n’attend plus de paiement. Ne relance pas de paiement ; actualise son suivi.</Alert>}
+  {late&&<Alert tone="info" title="Confirmation pas encore reçue">{offline?'La connexion semble interrompue. ':''}Ce n’est pas un échec : si tu as terminé le paiement chez Stripe, il sera pris en compte dès réception de sa confirmation. Ne paie pas une deuxième fois ; actualise dans quelques minutes.{!offline&&' Si tu n’as pas terminé, tu peux rouvrir la même page Stripe.'}</Alert>}
   {info&&<Alert tone="warn" title={info.title}>{info.detail}</Alert>}
   {message&&<Note>{message}</Note>}
   {refreshError&&<Alert tone="err" title="Le suivi n’a pas pu être actualisé">Vérifie ta connexion puis réessaie. Aucun paiement n’est supposé confirmé.</Alert>}
   {!eligible&&<Note>Cette demande n’est pas payable. Consulte son suivi avant toute nouvelle action.</Note>}
-  {!checking&&settle.phase!=='confirmed'&&<Button variant={late?'out':'ink'} icon="card" loading={busy==='start'} disabled={!eligible||busy==='refresh'||!!info&&!info.retry} onClick={()=>{void start();}}>{problem?'Réessayer la préparation':late?'Rouvrir la page de paiement':'Ouvrir Stripe en mode test'}</Button>}
-  <Button variant="out" icon="retry" loading={busy==='refresh'||checking} disabled={busy==='start'||checking} onClick={()=>{if(late)startSettle();else void refresh();}}>Actualiser le suivi du paiement</Button>
+  {!checking&&!closed&&!offline&&settle.phase!=='confirmed'&&<Button variant={late?'out':'ink'} icon="card" loading={busy==='start'} disabled={!eligible||busy==='refresh'||!!info&&!info.retry} onClick={()=>{void start();}}>{problem?'Réessayer la préparation':late?'Rouvrir la page de paiement':'Ouvrir Stripe en mode test'}</Button>}
+  <Button variant="out" icon="retry" loading={busy==='refresh'||checking} disabled={busy==='start'||checking} onClick={()=>{if(late||closed)startSettle();else void refresh();}}>Actualiser le suivi du paiement</Button>
  </Stack></Card>;
 }
