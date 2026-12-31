@@ -21,22 +21,34 @@ export function useAccountView() {
 }
 const seconds = (s: number) => stamp(new Date(s * 1000).toISOString());
 
+/** Les droits vérifiés ne valent que pour le client qui a effectué la lecture. */
+function useOperatorPermission(client: FurrixClient) {
+  const [permission, setPermission] = useState<{ client: FurrixClient; allowed: boolean } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setPermission(null);
+    void isPaymentOperator(client)
+      .then((allowed) => { if (alive) setPermission({ client, allowed }); })
+      .catch(() => { if (alive) setPermission({ client, allowed: false }); });
+    return () => { alive = false; };
+  }, [client]);
+  return permission?.client === client ? permission.allowed : null;
+}
+
 /** Entrée affichée seulement si la base reconnaît le compte comme opérateur actif. */
 export function PaymentOperatorEntry({ client }: { client: FurrixClient }) {
-  const [allowed, setAllowed] = useState(false);
-  useEffect(() => { let alive = true; void isPaymentOperator(client).then((ok) => { if (alive) setAllowed(ok); }); return () => { alive = false; }; }, [client]);
+  const allowed = useOperatorPermission(client);
   if (!allowed) return null;
   return <Card><Stack gap={3}><h2>Suivi des paiements</h2><p>Espace réservé à l’équipe : paiements bloqués ou à vérifier.</p><Button as="a" variant="out" href={OPERATOR_HREF}>Ouvrir le suivi des paiements</Button></Stack></Card>;
 }
 
 export function PaymentOperations({ client, dossier }: { client: FurrixClient; dossier: string | null }) {
-  const [allowed, setAllowed] = useState<boolean | null>(null);
-  useEffect(() => { let alive = true; void isPaymentOperator(client).then((ok) => { if (alive) setAllowed(ok); }); return () => { alive = false; }; }, [client]);
+  const allowed = useOperatorPermission(client);
   return <FurrixScope><section className="app-page app-payops">
     {allowed === null ? <Loading label="Vérification de tes droits…" />
       : !allowed ? <Stack gap={4}><PageHeader title="Suivi des paiements" back={{ label: 'Mon compte', onClick: () => { window.location.hash = '#/compte'; } }} />
         <Alert tone="err" title="Accès réservé">Cet espace est réservé aux comptes de l’équipe autorisés à suivre les paiements.</Alert></Stack>
-      : dossier ? <Dossier client={client} attempt={dossier} /> : <ReviewList client={client} />}
+      : dossier ? <Dossier key={dossier} client={client} attempt={dossier} /> : <ReviewList client={client} />}
   </section></FurrixScope>;
 }
 
@@ -79,17 +91,31 @@ function ReviewList({ client }: { client: FurrixClient }) {
 function Dossier({ client, attempt }: { client: FurrixClient; attempt: string }) {
   const [d, setD] = useState<PaymentDossier | null>(null), [problem, setProblem] = useState<OperatorError['problem'] | null>(null);
   const [confirming, setConfirming] = useState(false), [running, setRunning] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
   const [answer, setAnswer] = useState<ResolutionAnswer | null>(null), [resume, setResume] = useState<string | null>(() => pendingResolution(attempt));
-  const lock = useRef(false), alive = useRef(true);
+  const lock = useRef(false), alive = useRef(true), readRevision = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const load = useCallback(async () => {
+    const revision = ++readRevision.current;
+    const current = () => alive.current && readRevision.current === revision;
     setProblem(null);
-    try { const next = await readPaymentDossier(client, attempt); if (alive.current) setD(next); }
-    catch (e) { if (alive.current) setProblem(e instanceof OperatorError ? e.problem : 'unavailable'); }
+    setRefreshing(true);
+    // Une confirmation donnée sur un ancien état ne vaut pas pour une nouvelle lecture.
+    setConfirming(false);
+    try {
+      const next = await readPaymentDossier(client, attempt);
+      if (!current()) return;
+      if (!next || next.attempt_id !== attempt) throw new OperatorError('unavailable');
+      setD(next);
+    } catch (e) { if (current()) setProblem(e instanceof OperatorError ? e.problem : 'unavailable'); }
+    finally { if (current()) setRefreshing(false); }
   }, [client, attempt]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { readRevision.current++; }; }, [load]);
+  const busy = !!d && (d.checkout_busy || !!d.cancellation?.busy || d.resolutions.some((r) => r.busy));
+  const blocked = refreshing || !!problem || busy;
   const run = async () => {
-    if (lock.current) return; lock.current = true; setRunning(true); setAnswer(null);
+    if (lock.current || blocked || (!confirming && !resume) || !d || d.attempt_id !== attempt || plannedAction(d).kind === 'none') return;
+    lock.current = true; setRunning(true); setAnswer(null);
     // Une seule référence par intervention, conservée avant l'envoi pour reprendre sans doublon.
     const request = pendingResolution(attempt) ?? crypto.randomUUID();
     rememberResolution(attempt, request);
@@ -108,7 +134,6 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
     {problem === 'unavailable' && <Button variant="out" icon="retry" onClick={() => { void load(); }}>Réessayer</Button>}</Stack>;
   if (!d) return <Loading label="Chargement du dossier…" />;
   const plan = plannedAction(d), why = d.reason ? reasonText[d.reason] : null;
-  const busy = d.checkout_busy || !!d.cancellation?.busy || d.resolutions.some((r) => r.busy);
   const info = answer ? answerText[answer] : null;
   return <Stack gap={4}>
     <PageHeader title="Dossier de paiement" subtitle={`Référence ${d.attempt_id}`} back={back} status={<StatusBadge status={d.reason ? 'alert' : 'ok'}>{why?.title ?? 'Rien à vérifier'}</StatusBadge>} showTitleOnPhone />
@@ -137,6 +162,7 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
     </Stack></Card>
     <Card><Stack gap={3}>
       <Text variant="h2">Traiter le dossier</Text>
+      {refreshing && <Loading label="Actualisation du dossier…" />}
       {info && <Alert tone={info.tone} title={info.title}>{info.detail}</Alert>}
       {plan.kind === 'none' ? <Note>{plan.detail}</Note> : <>
         <p>{plan.detail}</p>
@@ -145,12 +171,12 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
         {busy && <Note>Un traitement est en cours sur ce dossier. Attends sa fin (deux minutes au plus) avant d’intervenir.</Note>}
         {confirming || resume
           ? <ButtonRow>
-              <Button variant="ink" loading={running} disabled={busy} onClick={() => { void run(); }}>{resume ? 'Reprendre l’intervention' : `Confirmer : ${plan.label.toLowerCase()}`}</Button>
+              <Button variant="ink" loading={running} disabled={blocked} onClick={() => { void run(); }}>{resume ? 'Reprendre l’intervention' : `Confirmer : ${plan.label.toLowerCase()}`}</Button>
               {!resume && <Button variant="out" disabled={running} onClick={() => setConfirming(false)}>Annuler</Button>}
             </ButtonRow>
-          : <Button variant="ink" disabled={busy} onClick={() => setConfirming(true)}>{plan.label}</Button>}
+          : <Button variant="ink" disabled={blocked || running} onClick={() => setConfirming(true)}>{plan.label}</Button>}
       </>}
-      <Button variant="quiet" icon="retry" disabled={running} onClick={() => { void load(); }}>Actualiser le dossier</Button>
+      <Button variant="quiet" icon="retry" disabled={running || refreshing} onClick={() => { void load(); }}>Actualiser le dossier</Button>
     </Stack></Card>
   </Stack>;
 }

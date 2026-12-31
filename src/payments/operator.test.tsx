@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FurrixClient } from '../services/supabaseClient';
 import { PaymentOperations, PaymentOperatorEntry } from './PaymentOperations';
@@ -149,4 +149,119 @@ it.each([
 it('seules les réponses définitives oublient la référence', () => {
   expect(['done', 'held', 'request_unavailable', 'forbidden', 'invalid'].every((a) => finalAnswer(a as never))).toBe(true);
   expect(['network', 'unavailable', 'busy', 'retry_required', 'unauthorized'].some((a) => finalAnswer(a as never))).toBe(false);
+});
+
+
+it('un changement de dossier isole la confirmation et les réponses réseau de l’ancien dossier', async () => {
+  const nextId = '30000000-0000-4000-8000-000000000003';
+  let finish!: (value: { data: unknown; error: unknown }) => void;
+  const f = fake();
+  f.rpc.mockImplementation(async (name, args) => {
+    if (name === 'is_sitting_payment_operator') return { data: true, error: null };
+    if (name === 'operator_sitting_payment_dossier') {
+      if ((args as { p_attempt: string }).p_attempt === attempt) return { data: dossier(), error: null };
+      return new Promise((resolve) => { finish = resolve; });
+    }
+    return { data: null, error: null };
+  });
+  const view = render(<PaymentOperations client={f.client} dossier={attempt} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Terminer le retrait' }));
+  expect(screen.getByRole('button', { name: 'Confirmer : terminer le retrait' })).toBeTruthy();
+  view.rerender(<PaymentOperations client={f.client} dossier={nextId} />);
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  expect(screen.queryByText(`Référence ${attempt}`)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Confirmer : terminer le retrait' })).toBeNull();
+  expect(f.invoke).not.toHaveBeenCalled();
+  await act(async () => finish({ data: dossier({ attempt_id: nextId, cancellation: null, reason: 'checkout_deadline_passed' }), error: null }));
+  expect(await screen.findByText(`Référence ${nextId}`)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Vérifier chez Stripe' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Confirmer : vérifier chez stripe' })).toBeNull();
+  expect(f.invoke).not.toHaveBeenCalled();
+});
+
+it('l’actualisation invalide la confirmation affichée et attend de nouveaux faits avant une intervention', async () => {
+  let finish!: (value: { data: unknown; error: unknown }) => void;
+  let reads = 0;
+  const f = fake();
+  f.rpc.mockImplementation(async (name) => {
+    if (name === 'is_sitting_payment_operator') return { data: true, error: null };
+    if (name === 'operator_sitting_payment_dossier') {
+      if (++reads === 1) return { data: dossier(), error: null };
+      return new Promise((resolve) => { finish = resolve; });
+    }
+    return { data: null, error: null };
+  });
+  render(<PaymentOperations client={f.client} dossier={attempt} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Terminer le retrait' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Actualiser le dossier' }));
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  expect(screen.queryByRole('button', { name: 'Confirmer : terminer le retrait' })).toBeNull();
+  const old = screen.getByRole('button', { name: 'Terminer le retrait' }) as HTMLButtonElement;
+  expect(old.disabled).toBe(true);
+  fireEvent.click(old);
+  expect(f.invoke).not.toHaveBeenCalled();
+  await act(async () => finish({ data: dossier({ cancellation: null, reason: 'checkout_deadline_passed' }), error: null }));
+  expect(await screen.findByRole('button', { name: 'Vérifier chez Stripe' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Confirmer : vérifier chez stripe' })).toBeNull();
+  expect(f.invoke).not.toHaveBeenCalled();
+});
+
+it('un nouveau client doit être autorisé avant de relire ou afficher un dossier opérateur', async () => {
+  const f = fake();
+  const other = fake({ operator: false });
+  let finish!: (value: { data: unknown; error: unknown }) => void;
+  other.rpc.mockImplementation(async (name) => {
+    if (name === 'is_sitting_payment_operator') return new Promise((resolve) => { finish = resolve; });
+    return { data: null, error: { code: '42501' } };
+  });
+  const view = render(<PaymentOperations client={f.client} dossier={attempt} />);
+  await screen.findByText(`Référence ${attempt}`);
+  view.rerender(<PaymentOperations client={other.client} dossier={attempt} />);
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  expect(screen.queryByText(`Référence ${attempt}`)).toBeNull();
+  expect(other.rpc).not.toHaveBeenCalledWith('operator_sitting_payment_dossier', expect.anything());
+  await act(async () => finish({ data: false, error: null }));
+  expect(await screen.findByText('Accès réservé')).toBeTruthy();
+  expect(other.invoke).not.toHaveBeenCalled();
+});
+
+
+it('une réponse tardive de l’ancien dossier ne remplace jamais le nouveau', async () => {
+  const nextId = '30000000-0000-4000-8000-000000000003';
+  let old!: (value: { data: unknown; error: unknown }) => void;
+  const f = fake();
+  f.rpc.mockImplementation(async (name, args) => {
+    if (name === 'is_sitting_payment_operator') return { data: true, error: null };
+    if (name === 'operator_sitting_payment_dossier') {
+      if ((args as { p_attempt: string }).p_attempt === attempt) return new Promise((resolve) => { old = resolve; });
+      return { data: dossier({ attempt_id: nextId, cancellation: null, reason: 'checkout_deadline_passed' }), error: null };
+    }
+    return { data: null, error: null };
+  });
+  const view = render(<PaymentOperations client={f.client} dossier={attempt} />);
+  await waitFor(() => expect(old).toBeTypeOf('function'));
+  view.rerender(<PaymentOperations client={f.client} dossier={nextId} />);
+  await screen.findByText(`Référence ${nextId}`);
+  await act(async () => old({ data: dossier(), error: null }));
+  expect(screen.getByText(`Référence ${nextId}`)).toBeTruthy();
+  expect(screen.queryByText(`Référence ${attempt}`)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Terminer le retrait' })).toBeNull();
+  expect(f.invoke).not.toHaveBeenCalled();
+});
+
+it('un dossier dont la référence ne correspond pas à celle demandée reste inaccessible', async () => {
+  const f = fake({ d: dossier({ attempt_id: '30000000-0000-4000-8000-000000000003' }) });
+  render(<PaymentOperations client={f.client} dossier={attempt} />);
+  expect(await screen.findByText('Dossier non chargé')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Terminer le retrait' })).toBeNull();
+  expect(f.invoke).not.toHaveBeenCalled();
+});
+
+it('une vérification des droits interrompue masque l’espace et ne lance aucune lecture opérateur', async () => {
+  const f = fake();
+  f.rpc.mockRejectedValue(new Error('réseau'));
+  render(<PaymentOperations client={f.client} dossier={attempt} />);
+  expect(await screen.findByText('Accès réservé')).toBeTruthy();
+  expect(f.rpc).toHaveBeenCalledTimes(1);
+  expect(f.invoke).not.toHaveBeenCalled();
 });
