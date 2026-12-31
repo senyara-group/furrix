@@ -8,6 +8,7 @@ import {
   pendingResolution, plannedAction, readPaymentDossier, reasonText, rememberResolution, runResolution, sittingLabel,
   PAGE, type PaymentDossier, type PaymentReview, type ResolutionAnswer,
 } from './operator';
+import { PaymentReportInbox } from './PaymentReportInbox';
 import './payments.css';
 
 export const OPERATOR_HREF = '#/compte?vue=paiements';
@@ -74,7 +75,7 @@ function ReviewList({ client }: { client: FurrixClient }) {
     <Note>Ces dossiers sont des signaux de vérification, jamais une preuve de paiement. Seul Stripe confirme un paiement.</Note>
     {error && <Alert tone="err" title="Chargement impossible">{error}</Alert>}
     {rows === null && !error ? <Loading label="Chargement des dossiers…" />
-      : rows && rows.length === 0 ? <EmptyState icon="check" title="Aucun dossier à vérifier">Tous les paiements suivis sont dans un état normal.</EmptyState>
+      : rows && rows.length === 0 ? <EmptyState icon="check" title="Aucun dossier à vérifier">Aucune anomalie technique dans cette liste. Les signalements de paiement sont distincts.</EmptyState>
       : rows && <ul className="app-payops__list" aria-label="Dossiers de paiement à vérifier">{rows.map((r) => <li key={r.attempt_id}>
         <a className="app-payops__row" href={dossierHref(r.attempt_id)}>
           <span className="app-payops__head"><strong>{reasonText[r.reason].title}</strong>{(r.checkout_busy || r.cancellation_busy || r.resolution_busy) && <StatusBadge status="wait">Traitement en cours</StatusBadge>}</span>
@@ -85,6 +86,7 @@ function ReviewList({ client }: { client: FurrixClient }) {
       {more && <Button variant="out" loading={busy} onClick={() => { const last = rows?.[rows.length - 1]; if (last) void load(last); }}>Charger la suite</Button>}
       <Button variant="quiet" icon="retry" loading={busy && !more} disabled={busy} onClick={() => { void load(); }}>Actualiser la liste</Button>
     </ButtonRow>
+    <PaymentReportInbox client={client} dossierHref={dossierHref}/>
   </Stack>;
 }
 
@@ -136,10 +138,10 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
   const plan = plannedAction(d), why = d.reason ? reasonText[d.reason] : null;
   const info = answer ? answerText[answer] : null;
   return <Stack gap={4}>
-    <PageHeader title="Dossier de paiement" subtitle={`Référence ${d.attempt_id}`} back={back} status={<StatusBadge status={d.reason ? 'alert' : 'ok'}>{why?.title ?? 'Rien à vérifier'}</StatusBadge>} showTitleOnPhone />
+    <PageHeader title="Dossier de paiement" subtitle={`Référence ${d.attempt_id}`} back={back} status={<StatusBadge status={d.reason ? 'alert' : 'ok'}>{why?.title ?? 'Pas d’anomalie technique'}</StatusBadge>} showTitleOnPhone />
     <Card><Stack gap={3}>
       <Text variant="h2">Le problème</Text>
-      <p>{why ? why.detail : 'Ce paiement n’est plus dans la liste des dossiers à vérifier.'}</p>
+      <p>{why ? why.detail : 'Ce paiement n’est plus dans la liste des dossiers techniques à vérifier. Cela ne préjuge pas du traitement des signalements.'}</p>
       <Facts items={[
         { label: 'Garde', value: `${serviceLabel[d.sitting.service as SittingService] ?? d.sitting.service}, du ${stamp(d.sitting.starts_at)} au ${stamp(d.sitting.ends_at)}` },
         { label: 'Demande', value: sittingLabel(d.sitting.status) },

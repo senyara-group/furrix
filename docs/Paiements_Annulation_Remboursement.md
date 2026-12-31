@@ -48,3 +48,19 @@
 L'écran préparé ne contient aucune valeur commerciale. Une fois les décisions prises, il faudra :
 - remplacer « à décider » par le montant calculé par le serveur ;
 - activer le bouton seulement quand le serveur et la réception des événements de remboursement seront en place et testés en sandbox.
+
+## Préparation des signalements financiers (31 décembre 2026)
+
+La file « Signalements de paiement » est distincte de la liste des anomalies techniques
+Stripe. Elle est réservée aux opérateurs de paiement déjà autorisés (session valide et
+habilitation active à chaque lecture). Elle présente uniquement la référence du
+signalement, son état, sa date et les états de la garde et de la tentative éventuelle.
+Aucun texte libre, nom, identifiant Stripe ni historique de paiement privé n'est exposé.
+Même sans tentative de paiement, le signalement reste visible dans la file.
+
+La lecture ne déclenche aucune action, ne bloque aucun versement et ne décide pas
+d'un remboursement. Le lien éventuel mène au dossier technique existant, non à
+une validation du litige. Les signalements clos sortent de la file sans impliquer
+une quelconque décision financière. La migration doit être testée et validée
+en DEV avant d'être activée ; jusqu'alors l'interface indique une indisponibilité.
+Les décisions commerciales et les modalités de traitement ci-dessus restent ouvertes.
