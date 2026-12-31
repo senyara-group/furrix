@@ -9,30 +9,47 @@ import { Alert, Button, Loading, Note } from "../../design-system";
 export function useRemote<T>(load: () => Promise<T>, dependencies: unknown[]) {
   const [data, setData] = useState<T>(),
     [error, setError] = useState(""),
-    [version, setVersion] = useState(0);
+    [version, setVersion] = useState(0),
+    [settledVersion, setSettledVersion] = useState(-1);
+  const generation = useRef(0);
   const loaded = useRef<unknown[] | null>(null);
   useEffect(() => {
     let current = true;
+    const request = generation.current;
+    const isCurrent = () => current && request === generation.current;
     const same = loaded.current !== null && loaded.current.length === dependencies.length
       && loaded.current.every((d, i) => Object.is(d, dependencies[i]));
     if (!same) setData(undefined);
     loaded.current = dependencies;
     setError("");
+    setSettledVersion(-1);
     void load()
       .then((value) => {
-        if (current) setData(value);
+        if (isCurrent()) {
+          setData(value);
+          setSettledVersion(version);
+        }
       })
       .catch(() => {
-        if (current)
+        if (isCurrent()) {
           setError(
             "Le chargement a échoué. Vérifie ta connexion puis réessaie.",
           );
+          setSettledVersion(version);
+        }
       });
     return () => {
       current = false;
     };
   }, [...dependencies, version]);
-  return { data, error, reload: () => setVersion((v) => v + 1) };
+  return {
+    data, error, loading: settledVersion !== version,
+    reload: () => {
+      // Invalide aussi la lecture précédente avant que son effet ne soit nettoyé.
+      generation.current += 1;
+      setVersion((v) => v + 1);
+    },
+  };
 }
 export function RemoteState({
   error,

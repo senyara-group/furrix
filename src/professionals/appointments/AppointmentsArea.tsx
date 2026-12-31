@@ -81,6 +81,7 @@ export function AppointmentDetail({
     [alternate, setAlternate] = useState(""),
     [cancelling, setCancelling] = useState(false);
   const lock = useRef(false);
+  const blocked = remote.loading || !!remote.error;
   const slots = useRemote(
     () =>
       remote.data?.[0]?.role === "professional"
@@ -89,7 +90,7 @@ export function AppointmentDetail({
     [client, remote.data],
   );
   const act = async (action: string, slot?: string) => {
-    if (lock.current) return;
+    if (lock.current || blocked) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -102,6 +103,7 @@ export function AppointmentDetail({
       });
       setCancelling(false);
       setNote("");
+      setAlternate("");
       remote.reload();
     } catch (e) {
       setError(mutationError(e));
@@ -122,20 +124,21 @@ export function AppointmentDetail({
     open = ["pending", "countered"].includes(item.status),
     upcoming = item.status === "confirmed" && new Date(item.ends_at).getTime() > Date.now() && !cancelling;
   const refresh = (
-    <Button variant="out" icon="retry" disabled={busy} onClick={remote.reload} aria-label="Actualiser le rendez-vous">
+    <Button variant="out" icon="retry" disabled={busy || remote.loading} onClick={remote.reload} aria-label="Actualiser le rendez-vous">
       Actualiser
     </Button>
   );
   return (
     <Stack gap={4}>
       <AppointmentNotice />
+      {remote.loading && <Note>Actualisation du rendez-vous en cours…</Note>}
       {remote.error && !error && <RemoteState {...remote} />}
       {error && (
         <Alert
           tone="err"
           title={error}
           actions={
-            <Button variant="out" disabled={busy} onClick={remote.reload}>
+            <Button variant="out" disabled={busy || remote.loading} onClick={remote.reload}>
               Actualiser le rendez-vous
             </Button>
           }
@@ -237,7 +240,7 @@ export function AppointmentDetail({
             <Field label="Réponse au propriétaire" optional>
               <Textarea
                 value={note}
-                disabled={busy}
+                disabled={busy || blocked}
                 maxLength={1000}
                 onChange={(e) => setNote(e.target.value)}
               />
@@ -248,6 +251,7 @@ export function AppointmentDetail({
                   variant="main"
                   icon="check"
                   loading={busy}
+                  disabled={blocked}
                   aria-label="Confirmer ce rendez-vous"
                   onClick={() => void act("confirm", item.slot_id)}
                 >
@@ -257,6 +261,7 @@ export function AppointmentDetail({
               <Button
                 variant="out"
                 loading={busy}
+                disabled={blocked}
                 aria-label="Refuser la demande"
                 onClick={() => void act("decline")}
               >
@@ -266,7 +271,7 @@ export function AppointmentDetail({
             <Field label="Autre créneau">
               <Select
                 value={alternate}
-                disabled={busy}
+                disabled={busy || blocked}
                 onChange={(e) => setAlternate(e.target.value)}
               >
                 <option value="">Choisir un autre horaire</option>
@@ -283,7 +288,7 @@ export function AppointmentDetail({
             <Button
               variant="out"
               loading={busy}
-              disabled={!alternate}
+              disabled={blocked || !alternate}
               onClick={() => void act("counter", alternate)}
             >
               Proposer cet autre créneau
@@ -297,6 +302,7 @@ export function AppointmentDetail({
             <Button
               variant="main"
               loading={busy}
+              disabled={blocked}
               onClick={() => void act("accept_counter", item.slot_id)}
             >
               Accepter ce nouveau créneau
@@ -306,6 +312,7 @@ export function AppointmentDetail({
             <Button
               variant="out"
               loading={busy}
+              disabled={blocked}
               aria-label="Retirer ma demande"
               onClick={() => void act("withdraw")}
             >
@@ -325,20 +332,21 @@ export function AppointmentDetail({
                 <Textarea
                   maxLength={300}
                   value={note}
-                  disabled={busy}
+                  disabled={busy || blocked}
                   onChange={(e) => setNote(e.target.value)}
                 />
               </Field>
               <Button
                 variant="main"
                 loading={busy}
+                disabled={blocked}
                 onClick={() => void act("cancel")}
               >
                 Confirmer l’annulation
               </Button>
               <Button
                 variant="quiet"
-                disabled={busy}
+                disabled={busy || blocked}
                 onClick={() => setCancelling(false)}
               >
                 Conserver le rendez-vous
@@ -349,6 +357,7 @@ export function AppointmentDetail({
           <ButtonRow>
             <Button
               variant="out"
+              disabled={blocked || busy}
               onClick={() => {
                 setNote("");
                 setCancelling(true);

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createFakeSupabase } from "../../test/fakeSupabase";
@@ -164,4 +164,25 @@ it("le raccourci de « Mon activité » compte les demandes à traiter", async (
   render(<ReceivedShortcut client={client} />);
   expect(await screen.findByText("2 demandes à traiter · 1 en attente du propriétaire · 1 rendez-vous à venir")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Voir les demandes reçues" }).getAttribute("href")).toBe("#/services?vue=demandes");
+});
+
+it("ne permet pas une seconde décision pendant la relecture qui suit une confirmation", async () => {
+  let finish!: (items: Appointment[]) => void;
+  const list = vi.spyOn(service, "listAppointments")
+    .mockResolvedValueOnce([base])
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const update = vi.spyOn(service, "updateAppointment").mockResolvedValue();
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: "Accepter" }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  const accept = screen.getByRole("button", { name: "Accepter" }) as HTMLButtonElement;
+  const decline = screen.getByRole("button", { name: "Refuser" }) as HTMLButtonElement;
+  expect(accept.disabled).toBe(true);
+  expect(decline.disabled).toBe(true);
+  fireEvent.click(accept);
+  fireEvent.click(decline);
+  expect(update).toHaveBeenCalledTimes(1);
+  await act(async () => finish([make({ status: "confirmed" })]));
+  expect(await screen.findByRole("button", { name: "À venir (1)" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
 });
