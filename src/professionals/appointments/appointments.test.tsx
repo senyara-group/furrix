@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -207,4 +208,31 @@ it("côté établissement : l’agenda sans itinéraire vers sa propre commune",
   render(<AppointmentDetail client={client} id={item.id} />);
   expect(await screen.findByRole("button", { name: "Ajouter à mon agenda" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: /Itinéraire/ })).toBeNull();
+});
+
+it("verrouille les actions après une acceptation confirmée jusqu’à la relecture du serveur", async () => {
+  let rejectRefresh!: (e: Error) => void;
+  const list = vi.spyOn(service, "listAppointments")
+    .mockResolvedValueOnce([item])
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectRefresh = reject; }))
+    .mockResolvedValueOnce([{ ...item, status: "confirmed" }]);
+  const update = vi.spyOn(service, "updateAppointment").mockResolvedValue();
+  render(<AppointmentDetail client={client} id={item.id} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Accepter ce nouveau créneau" }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  const accept = screen.getByRole("button", { name: "Accepter ce nouveau créneau" }) as HTMLButtonElement;
+  const withdraw = screen.getByRole("button", { name: "Retirer ma demande" }) as HTMLButtonElement;
+  expect(accept.disabled).toBe(true);
+  expect(withdraw.disabled).toBe(true);
+  fireEvent.click(accept);
+  fireEvent.click(withdraw);
+  expect(update).toHaveBeenCalledTimes(1);
+  await act(async () => rejectRefresh(new Error("réseau")));
+  expect(await screen.findByText(/Le chargement a échoué/)).toBeTruthy();
+  expect(withdraw.disabled).toBe(true);
+  fireEvent.click(withdraw);
+  expect(update).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+  expect(await screen.findByText("Rendez-vous confirmé")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Retirer ma demande" })).toBeNull();
 });

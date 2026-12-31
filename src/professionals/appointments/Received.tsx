@@ -94,11 +94,13 @@ function RequestCard({
   client,
   item,
   tab,
+  blocked,
   onDone,
 }: {
   client: FurrixClient;
   item: Appointment;
   tab: ReceivedTab;
+  blocked: boolean;
   onDone: (text: string) => void;
 }) {
   const [busy, setBusy] = useState(false),
@@ -109,7 +111,7 @@ function RequestCard({
   const upcoming = item.status === "confirmed" && at(item.ends_at) > Date.now();
   const actionable = open(item) && at(item.starts_at) > Date.now();
   const act = async (action: "confirm" | "decline" | "cancel", note = "") => {
-    if (lock.current) return;
+    if (lock.current || blocked) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -184,16 +186,16 @@ function RequestCard({
             <Field label={ask.kind === "decline" ? "Un mot pour le propriétaire" : "Motif d’annulation"} optional>
               <Textarea
                 value={ask.note}
-                disabled={busy}
+                disabled={busy || blocked}
                 maxLength={ask.kind === "decline" ? 1000 : 300}
                 onChange={(e) => setAsk({ ...ask, note: e.target.value })}
               />
             </Field>
             <div className="app-req__actions">
-              <Button variant="main" loading={busy} onClick={() => void act(ask.kind, ask.note)}>
+              <Button variant="main" loading={busy} disabled={blocked} onClick={() => void act(ask.kind, ask.note)}>
                 {ask.kind === "decline" ? "Oui, refuser" : "Oui, annuler"}
               </Button>
-              <Button variant="quiet" disabled={busy} onClick={() => setAsk(null)}>
+              <Button variant="quiet" disabled={busy || blocked} onClick={() => setAsk(null)}>
                 {ask.kind === "decline" ? "Garder la demande" : "Conserver le rendez-vous"}
               </Button>
             </div>
@@ -201,17 +203,17 @@ function RequestCard({
         ) : (
           <div className="app-req__actions">
             {actionable && item.status === "pending" && (
-              <Button variant="main" icon="check" loading={busy} onClick={() => void act("confirm")}>
+              <Button variant="main" icon="check" loading={busy} disabled={blocked} onClick={() => void act("confirm")}>
                 Accepter
               </Button>
             )}
             {actionable && (
-              <Button variant="out" disabled={busy} onClick={() => setAsk({ kind: "decline", note: "" })}>
+              <Button variant="out" disabled={busy || blocked} onClick={() => setAsk({ kind: "decline", note: "" })}>
                 Refuser
               </Button>
             )}
             {upcoming && (
-              <Button variant="out" disabled={busy} onClick={() => setAsk({ kind: "cancel", note: "" })}>
+              <Button variant="out" disabled={busy || blocked} onClick={() => setAsk({ kind: "cancel", note: "" })}>
                 Annuler le rendez-vous
               </Button>
             )}
@@ -250,6 +252,7 @@ export function ReceivedRequests({
       client={client}
       item={item}
       tab={tab}
+      blocked={remote.loading || !!remote.error}
       onDone={(text) => { setDone(text); remote.reload(); }}
     />
   );
@@ -259,11 +262,12 @@ export function ReceivedRequests({
         <Button as="a" href={agendaHref()} variant="out" icon="calendar">
           Agenda
         </Button>
-        <Button variant="quiet" icon="retry" disabled={!remote.data && !remote.error} onClick={() => { setDone(""); remote.reload(); }}>
+        <Button variant="quiet" icon="retry" disabled={remote.loading} onClick={() => { setDone(""); remote.reload(); }}>
           Actualiser
         </Button>
       </div>
       {done && <Alert tone="ok" title={done} />}
+      {remote.loading && remote.data && <Note>Actualisation des demandes en cours…</Note>}
       {remote.error ? (
         <Alert
           tone="err"

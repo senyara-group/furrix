@@ -33,3 +33,24 @@ it("un changement de compte repart de zéro, sans montrer les données du préc�
   expect(result.current.data).toBeUndefined();
   await waitFor(() => expect(result.current.data).toBe("données de b"));
 });
+
+it("indique la relecture et ignore une ancienne réponse arrivée après une nouvelle", async () => {
+  let first!: (value: string) => void;
+  let latest!: (value: string) => void;
+  const load = vi.fn<() => Promise<string>>()
+    .mockResolvedValueOnce("initial")
+    .mockImplementationOnce(() => new Promise((resolve) => { first = resolve; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { latest = resolve; }));
+  const { result } = renderHook(() => useRemote(load, ["pro"]));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  act(() => result.current.reload());
+  expect(result.current.loading).toBe(true);
+  expect(result.current.data).toBe("initial");
+  act(() => result.current.reload());
+  await act(async () => first("désormais obsolète"));
+  expect(result.current.loading).toBe(true);
+  expect(result.current.data).toBe("initial");
+  await act(async () => latest("à jour"));
+  expect(result.current.loading).toBe(false);
+  expect(result.current.data).toBe("à jour");
+});
