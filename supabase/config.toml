@@ -114,3 +114,9 @@ verify_jwt = true
 # Intervention paiement : JWT vérifié, opérateur explicitement autorisé en base, test uniquement.
 [functions.sitting-payment-resolution]
 verify_jwt = true
+
+# Destination Connect post-paiement séparée ; fermée par défaut, signature Stripe obligatoire.
+# Ne pas déployer ni inscrire les événements tant que la recette DEV n'a pas été validée.
+[functions.sitting-post-payment-events]
+enabled = false
+verify_jwt = false
