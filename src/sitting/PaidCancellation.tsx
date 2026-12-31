@@ -29,7 +29,7 @@ export function PaidCancellationView({ s }: { s: MySitting }) {
         </Recap></Stack></Card>}
       actions={<ButtonRow>
         <Button as="a" href={follow} variant="out">Garder la réservation</Button>
-        <Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id })} variant="ink">Contacter l’équipe Furrix</Button>
+        <Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id, motif: 'paiement' })} variant="ink">Contacter l’équipe Furrix</Button>
       </ButtonRow>}>
       <Alert tone="info" title="L’annulation d’une garde payée n’est pas encore ouverte">
         Pendant la phase de test, Furrix ne lance aucun remboursement depuis l’application. Ta réservation reste valable. Si tu ne peux pas assurer ou utiliser cette garde, préviens {name} dans la conversation et contacte l’équipe Furrix.
