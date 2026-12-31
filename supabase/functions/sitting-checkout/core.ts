@@ -29,6 +29,11 @@ export type CheckoutProvider = {
     saved: SavedSittingCheckout,
     now: number,
   ): Promise<{ id: string; status: string; url: string | null }>;
+  retrieve(
+    saved: SavedSittingCheckout,
+    session: string,
+    now: number,
+  ): Promise<{ id: string; status: string; url: string | null }>;
 };
 export class CheckoutError extends Error {
   constructor(
@@ -128,17 +133,25 @@ export function checkoutHandler(
       if (!capabilities.charges || !capabilities.payouts) {
         return reply(409, { status: "onboarding_required" });
       }
-      const result = await provider.create(
-        state.saved,
-        Math.floor((options.now ?? Date.now)() / 1000),
-      );
-      if (
-        !/^cs_test_[A-Za-z0-9]+$/.test(result.id) ||
-        (state.session && state.session !== result.id)
-      ) throw Error("invalid_session");
-      // Ne jamais remettre un lien au navigateur avant d'avoir enregistré son identifiant.
-      await store.attach(state.saved.id, result.id);
-      if (result.status === "complete" || result.status === "expired") {
+      const now = () => Math.floor((options.now ?? Date.now)() / 1000);
+      let session = state.session;
+      if (!session) {
+        const created = await provider.create(state.saved, now());
+        if (!/^cs_test_[A-Za-z0-9]+$/.test(created.id)) {
+          throw Error("invalid_session");
+        }
+        // Persister l'identifiant même si la relecture suivante échoue : la reprise sera un GET.
+        await store.attach(state.saved.id, created.id);
+        session = created.id;
+        if (created.status === "complete" || created.status === "expired") {
+          return reply(409, { status: "reconciliation_required" });
+        }
+        if (created.status !== "open") throw Error("invalid_checkout");
+      }
+      // Le corps d'un POST idempotent peut être historique. Jamais de lien sans état relu.
+      const result = await provider.retrieve(state.saved, session, now());
+      if (result.id !== session) throw Error("invalid_session");
+      if (["complete", "expired", "reconciliation_required"].includes(result.status)) {
         return reply(409, { status: "reconciliation_required" });
       }
       if (result.status !== "open" || !result.url) {
