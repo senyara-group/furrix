@@ -62,33 +62,69 @@ function Payout({ s }: { s: MySitting }) {
 
 /** Nouvelles de l'animal : le journal du gardien, et sa saisie pendant la garde. */
 function News({ client, s, canWrite }: { client: FurrixClient; s: MySitting; canWrite: boolean }) {
-  const [items, setItems] = useState<SittingUpdate[] | null | 'error'>(null);
+  const [items, setItems] = useState<SittingUpdate[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [uncertain, setUncertain] = useState<{ text: string; knownIds: number[] } | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const reading = useRef(true), sending = useRef(false), version = useRef(0);
   useEffect(() => {
-    let current = true; setItems(null);
-    void listSittingUpdates(client, s.id).then((data) => { if (current) setItems(data); }).catch(() => { if (current) setItems('error'); });
-    return () => { current = false; };
+    const mine = ++version.current;
+    reading.current = true; setLoading(true); setLoadError(false);
+    void listSittingUpdates(client, s.id).then((data) => {
+      if (mine !== version.current) return;
+      setItems(data);
+      setNeedsRefresh(false);
+    }).catch(() => {
+      if (mine === version.current) setLoadError(true);
+    }).finally(() => {
+      if (mine === version.current) { reading.current = false; setLoading(false); }
+    });
+    return () => { version.current++; };
   }, [client, s.id, attempt]);
+  const refresh = () => {
+    if (reading.current || sending.current) return;
+    reading.current = true; setLoading(true); setAttempt((a) => a + 1);
+  };
+  const duplicate = !needsRefresh && !!uncertain && text.trim() === uncertain.text &&
+    !!items?.some((item) => item.author_id === s.sitter_id && item.text === uncertain.text && !uncertain.knownIds.includes(item.id));
   const send = async () => {
-    setBusy(true); setError('');
-    try { const saved = await addSittingUpdate(client, s.id, text); setItems((v) => [saved, ...(Array.isArray(v) ? v : [])]); setText(''); }
-    catch { setError('La nouvelle n’a pas été envoyée. Réessaie.'); } finally { setBusy(false); }
+    if (!canWrite || sending.current || reading.current || loadError || needsRefresh || duplicate || !text.trim()) return;
+    const mine = version.current;
+    const sent = { text: text.trim(), knownIds: (items ?? []).map((item) => item.id) };
+    sending.current = true; setBusy(true); setUncertain(null);
+    try {
+      const saved = await addSittingUpdate(client, s.id, text);
+      if (mine === version.current) {
+        setItems((v) => [saved, ...(v ?? []).filter((item) => item.id !== saved.id)]);
+        setText('');
+      }
+    } catch {
+      // Une réponse perdue ne prouve pas l'absence de publication : vérifier le journal d'abord.
+      if (mine === version.current) { setUncertain(sent); setNeedsRefresh(true); }
+    } finally {
+      sending.current = false;
+      if (mine === version.current) setBusy(false);
+    }
   };
   return <Card><Stack gap={4}>
-    <Text variant="h2">Nouvelles de {s.pet_name}</Text>
-    {items === null ? <p className="fx-t-body-sm" role="status">Chargement des nouvelles…</p>
-      : items === 'error' ? <Alert tone="err" title="Les nouvelles n’ont pas pu être chargées." actions={<Button variant="out" size="sm" icon="retry" onClick={() => setAttempt((a) => a + 1)}>Réessayer</Button>} />
+    <Row gap={3} className="gd-news__head"><Text variant="h2">Nouvelles de {s.pet_name}</Text>
+      <Button variant="out" size="sm" icon="retry" loading={loading} disabled={busy || loading} onClick={refresh}>Actualiser les nouvelles</Button>
+    </Row>
+    {loadError && <Alert tone="err" title="Les nouvelles n’ont pas pu être chargées.">Les nouvelles affichées peuvent ne plus être à jour. Actualise le journal.</Alert>}
+    {items === null ? (loading ? <p className="fx-t-body-sm" role="status">Chargement des nouvelles…</p> : null)
       : items.length ? <Log>{items.map((u) => <LogItem key={u.id} time={<span className="fx-num">{stamp(u.created_at)}</span>}>{u.text}</LogItem>)}</Log>
-      : <Text variant="body">{s.role === 'sitter' ? `Pas encore de nouvelles. Une balade, un repas : publie-les ici pour rassurer ${other(s)}.` : `Pas encore de nouvelles. ${other(s)} pourra en publier ici pendant la garde.`}</Text>}
+      : !loadError && <Text variant="body">{s.role === 'sitter' ? `Pas encore de nouvelles. Une balade, un repas : publie-les ici pour rassurer ${other(s)}.` : `Pas encore de nouvelles. ${other(s)} pourra en publier ici pendant la garde.`}</Text>}
     {canWrite ? <><Separator />
       <Field label={`Donner des nouvelles de ${s.pet_name}`} hint="Une balade, un repas, un moment : le propriétaire les lit ici.">
-        <Textarea value={text} maxLength={1000} rows={3} placeholder="Balade d’une heure, elle a bien mangé…" onChange={(e) => setText(e.target.value)} />
+        <Textarea value={text} disabled={busy} maxLength={1000} rows={3} placeholder="Balade d’une heure, elle a bien mangé…" onChange={(e) => { if (!sending.current) setText(e.target.value); }} />
       </Field>
-      {error ? <Alert tone="err" title={error} /> : null}
-      <Row><Button variant="ink" size="sm" icon="send" loading={busy} disabled={!text.trim()} onClick={() => { void send(); }}>Publier</Button></Row>
+      {uncertain && <Alert tone="warn" title="Envoi non confirmé" actions={duplicate ? <Button variant="out" size="sm" onClick={() => { setText(''); setUncertain(null); }}>Effacer le brouillon</Button> : undefined}>
+        {needsRefresh ? 'La réponse a pu se perdre. Actualise le journal pour vérifier si ta nouvelle a été publiée avant de réessayer.' : duplicate ? 'Une nouvelle identique figure maintenant dans le journal. Pour éviter un doublon, efface le brouillon ou modifie-le avant de publier.' : 'Le journal est actualisé. Vérifie que ta nouvelle n’y figure pas déjà avant de réessayer.'}</Alert>}
+      <Row><Button variant="ink" size="sm" icon="send" loading={busy} disabled={busy || loading || loadError || needsRefresh || duplicate || !text.trim()} onClick={() => { void send(); }}>Publier</Button></Row>
     </> : <Text variant="body-sm">Journal rédigé par le gardien. La fréquence des nouvelles se convient entre vous.</Text>}
   </Stack></Card>;
 }
