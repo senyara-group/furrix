@@ -1,5 +1,5 @@
 import {gardeHref} from './links';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActionBar, Alert, Button, Card, DetailLayout, Facts, Field, Icon, Note, PageHeader, Recap, RecapRow, Select, Separator,
   Stack, StatusBadge, Text, Textarea, Who,
@@ -134,16 +134,21 @@ export function RequestForm({ client, sitter, pets, criteria, onBack, onSent }: 
   });
   const [errors, setErrors] = useState<{ pet?: string; dates?: string }>({});
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false), alive = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   /** true : envoi non confirmé ; 'limit' : trop de demandes ; 'dates' : le gardien n'est pas libre. */
   const [failed, setFailed] = useState<false | true | { kind: 'limit' | 'dates'; text: string }>(false);
   useEffect(() => { try { sessionStorage.setItem(storage, JSON.stringify(draft)); } catch { /* sans stockage local */ } }, [draft, storage]);
-  const set = (next: Partial<Draft>) => setDraft((d) => ({ ...d, ...next,request:crypto.randomUUID() }));
+  const set = (next: Partial<Draft>) => {
+    if (!sending.current) setDraft((d) => ({ ...d, ...next, request: crypto.randomUUID() }));
+  };
   const accepted = pets.filter((p) => fits(p, sitter));
   const pet = accepted.find((p) => p.id === draft.pet);
   const unit = offered(draft.service)?.price_cents;
   const datesOk = !!draft.starts && !!draft.ends && new Date(draft.ends) > new Date(draft.starts);
   const count = datesOk ? countUnits(draft.service, isoOf(draft.starts), isoOf(draft.ends)) : undefined;
   const send = async () => {
+    if (sending.current) return;
     const problems: typeof errors = {};
     if (!pet) problems.pet = 'Choisis l’animal à faire garder.';
     if (!datesOk || new Date(draft.starts).getTime() <= Date.now()) problems.dates = 'Choisis un début de garde à venir et une fin après lui.';
@@ -152,15 +157,21 @@ export function RequestForm({ client, sitter, pets, criteria, onBack, onSent }: 
       problems.dates = `${name} ne garde pas ${theDays(missingDays(sitter.weekdays, isoOf(draft.starts), isoOf(draft.ends)))}. Choisis des dates parmi ses jours : ${weekdaysLabel(sitter.weekdays).toLowerCase()}.`;
     setErrors(problems);
     if (Object.keys(problems).length) return;
-    setBusy(true); setFailed(false);
+    sending.current = true; setBusy(true); setFailed(false);
     try {
       const saved = await createSittingRequest(client, { sitter: sitter.sitter_id, pet: pet!.id, service: draft.service, starts: isoOf(draft.starts), ends: isoOf(draft.ends), message: draft.message }, draft.request);
-      try { sessionStorage.removeItem(storage); } catch { /* sans stockage local */ }
+      // Si l'utilisateur est parti, conserver l'identifiant pour un nouvel essai idempotent.
+      if (!alive.current) return;
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(storage) ?? 'null') as Draft | null;
+        if (stored?.request === draft.request) sessionStorage.removeItem(storage);
+      } catch { /* sans stockage local */ }
       onSent(saved);
     } catch (e) {
+      if (!alive.current) return;
       setFailed(e instanceof AppError && e.code === 'rate_limited' ? { kind: 'limit', text: e.message }
         : e instanceof AppError && e.message === UNAVAILABLE ? { kind: 'dates', text: e.message } : true);
-    } finally { setBusy(false); }
+    } finally { sending.current = false; if (alive.current) setBusy(false); }
   };
   return <section aria-label="Demande">
     <PageHeader back={{ label: `Fiche de ${name}`, onClick: onBack }} title={`Demander une garde à ${name}`}
@@ -171,6 +182,7 @@ export function RequestForm({ client, sitter, pets, criteria, onBack, onSent }: 
       actions={<ActionBar><Button variant="ink" icon={failed ? 'retry' : 'send'} loading={busy} disabled={!accepted.length || unit === undefined} onClick={() => { void send(); }}>{failed ? 'Réessayer l’envoi' : 'Envoyer la demande'}</Button></ActionBar>}>
       {typeof failed === 'object' ? <Alert tone="err" title="La demande n’est pas partie">{failed.kind === 'limit' ? `${failed.text}. Réessaie demain ; rien n’a été envoyé ni facturé.`
         : `${failed.text} : jour non proposé, absence ou plus de place. Essaie d’autres dates, ou un autre gardien. Rien n’a été envoyé ni facturé.`}</Alert> : failed ? <Alert tone="err" title="Envoi de la demande non confirmé">Une réponse peut s’être perdue, ou une demande est déjà en cours avec {name}. Vérifie <a href={gardeHref({vue:'mes-gardes'})}>Mes gardes</a> avant de modifier les informations. Un nouvel essai identique conserve la même demande. Aucun paiement n’est effectué.</Alert> : null}
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <Stack gap={5}>
         {accepted.length ? <Field label="Animal" error={errors.pet}
           hint={accepted.length < pets.length ? `Seuls les animaux que ${name} accepte sont proposés (${acceptsLabel(sitter)}).` : undefined}>
@@ -196,6 +208,7 @@ export function RequestForm({ client, sitter, pets, criteria, onBack, onSent }: 
           <Textarea value={draft.message} maxLength={1000} rows={4} placeholder={`Habitudes, alimentation, ce qu’il faut savoir sur ${pet?.name ?? 'ton animal'}…`} onChange={(e) => set({ message: e.target.value })} />
         </Field>
       </Stack>
+      </fieldset>
       <Alert tone="info" title="Aucun paiement maintenant">Tu paieras seulement si {name} accepte. La garde sera réservée une fois le paiement effectué.</Alert>
     </DetailLayout>
   </section>;
