@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, fakeSession } from "../test/fakeSupabase";
 import { pickDate } from "../test/pickers";
 import type { PetRow } from "../types/database";
-import type { LostAlert, LostForm, LocalNotification } from "./types";
+import type { LostAlert, LostForm, LocalNotification, LostSighting } from "./types";
 import LostPetsArea from "./LostPetsArea";
 import { useLocalAlertUnread } from "./useLocalAlertUnread";
 function LocalAlertNotice({ client, owner }: { client: Parameters<typeof useLocalAlertUnread>[0]; owner: string }) {
@@ -333,4 +333,116 @@ it('ajoute la page suivante sans effacer les alertes deja consultees', async () 
   await screen.findByRole('heading',{name:'Dernier animal'});
   expect(screen.getByRole('heading',{name:'Animal 0'})).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Voir la suite'})).toBeNull();
+});
+
+
+it("attend la première page d’une nouvelle commune avant d’autoriser sa pagination", async () => {
+  const fake = setup();
+  const first = Array.from({ length: 30 }, (_, i) => ({ ...alert, id: `old-${i}`, display_name: `Ancien ${i}` }));
+  let finish!: (rows: LostAlert[]) => void;
+  vi.mocked(api.listLost).mockImplementation(async (_client, city, after) => {
+    if (after) return [{ ...alert, id: "wrong", display_name: "Page incorrecte" }];
+    if (city === "Paris") return new Promise((resolve) => { finish = resolve; });
+    return first;
+  });
+  render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
+  await screen.findByRole("button", { name: "Voir la suite" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Filtrer par commune exacte" }), { target: { value: "Paris" } });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrer" }));
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  expect(screen.queryByRole("button", { name: "Voir la suite" })).toBeNull();
+  await act(async () => finish([{ ...alert, id: "paris", display_name: "Parisienne" }]));
+  expect(await screen.findByRole("heading", { name: "Parisienne" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Ancien 0" })).toBeNull();
+  expect(vi.mocked(api.listLost).mock.calls.some(([, , after]) => !!after)).toBe(false);
+});
+
+it("réessaie une page suivante avec son curseur sans effacer les alertes déjà chargées", async () => {
+  const fake = setup();
+  const first = Array.from({ length: 30 }, (_, i) => ({ ...alert, id: `alert-${i}`, display_name: `Animal ${i}` }));
+  vi.mocked(api.listLost)
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(new Error("réseau"))
+    .mockResolvedValueOnce([{ ...alert, id: "last", display_name: "Dernier animal" }]);
+  render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Voir la suite" }));
+  expect(await screen.findByText("La suite des alertes n’a pas pu être chargée.")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Animal 0" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer la page suivante" }));
+  expect(await screen.findByRole("heading", { name: "Dernier animal" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Animal 0" })).toBeTruthy();
+  expect(vi.mocked(api.listLost).mock.calls.slice(1).map((args) => args[2])).toEqual(["alert-29", "alert-29"]);
+  expect(screen.queryByText("La suite des alertes n’a pas pu être chargée.")).toBeNull();
+});
+
+it("confirme l’observation sans attendre sa relecture et ignore une ancienne lecture tardive", async () => {
+  const fake = setup();
+  let initial!: (rows: LostSighting[]) => void;
+  let fresh!: (rows: LostSighting[]) => void;
+  vi.mocked(api.listSightings)
+    .mockImplementationOnce(() => new Promise((resolve) => { initial = resolve; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { fresh = resolve; }));
+  const add = vi.spyOn(api,"addSighting").mockResolvedValue();
+  render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Voir l’alerte" }));
+  await screen.findByRole("heading", { name: "Je l’ai aperçu" });
+  expect(screen.queryByText("Aucune observation pour le moment.")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Observation et précisions utiles"), { target: { value: "Au parc" } });
+  fireEvent.click(screen.getByRole("button", { name: "Transmettre mon observation" }));
+  expect(await screen.findByText("Ton observation a été transmise au propriétaire.")).toBeTruthy();
+  await waitFor(() => expect(fresh).toBeTypeOf("function"));
+  const row: LostSighting = { id: "sighting", alert_id: alert.id, observer_id: owner, seen_at: alert.last_seen_at, city: "Lille", message: "Au parc", created_at: alert.last_seen_at };
+  await act(async () => fresh([row]));
+  expect(await screen.findByText("Au parc")).toBeTruthy();
+  await act(async () => initial([]));
+  expect(screen.getByText("Au parc")).toBeTruthy();
+  expect(screen.queryByText("Aucune observation pour le moment.")).toBeNull();
+  expect(add).toHaveBeenCalledTimes(1);
+});
+
+it("distingue l’échec de lecture des observations d’une liste vide et permet une reprise sans nouvel envoi", async () => {
+  const fake = setup();
+  vi.mocked(api.listSightings)
+    .mockRejectedValueOnce(new Error("réseau"))
+    .mockResolvedValueOnce([]);
+  const add = vi.spyOn(api, "addSighting").mockResolvedValue();
+  render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Voir l’alerte" }));
+  expect(await screen.findByText("Les observations n’ont pas pu être chargées.")).toBeTruthy();
+  expect(screen.queryByText("Aucune observation pour le moment.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer les observations" }));
+  expect(await screen.findByText("Aucune observation pour le moment.")).toBeTruthy();
+  expect(add).not.toHaveBeenCalled();
+});
+
+
+it("permet la pagination d’une nouvelle sélection sans attendre une ancienne page en vol", async () => {
+  const fake = setup();
+  const rows = (prefix: string) => Array.from({ length: 30 }, (_, i) => ({ ...alert, id: `${prefix}-${i}`, display_name: `${prefix} ${i}` }));
+  let oldPage!: (items: LostAlert[]) => void;
+  let newPage!: (items: LostAlert[]) => void;
+  vi.mocked(api.listLost).mockImplementation(async (_client, city, after) => {
+    if (!after) return rows(city === "Paris" ? "Paris" : "Lille");
+    return new Promise((resolve) => {
+      if (city === "Paris") newPage = resolve;
+      else oldPage = resolve;
+    });
+  });
+  render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Voir la suite" }));
+  await waitFor(() => expect(oldPage).toBeTypeOf("function"));
+  fireEvent.change(screen.getByRole("combobox", { name: "Filtrer par commune exacte" }), { target: { value: "Paris" } });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrer" }));
+  await screen.findByRole("heading", { name: "Paris 0" });
+  fireEvent.click(screen.getByRole("button", { name: "Voir la suite" }));
+  await waitFor(() => expect(newPage).toBeTypeOf("function"));
+  await act(async () => oldPage([{ ...alert, id: "old", display_name: "Ancienne page" }]));
+  expect(screen.queryByRole("heading", { name: "Ancienne page" })).toBeNull();
+  const pending = screen.getByRole("button", { name: /Voir la suite/ });
+  expect(pending.getAttribute("aria-busy")).toBe("true");
+  fireEvent.click(pending);
+  expect(vi.mocked(api.listLost).mock.calls.filter(([, city, after]) => city === "Paris" && !!after)).toHaveLength(1);
+  await act(async () => newPage([{ ...alert, id: "new", display_name: "Nouvelle page" }]));
+  expect(await screen.findByRole("heading", { name: "Nouvelle page" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Paris 0" })).toBeTruthy();
 });

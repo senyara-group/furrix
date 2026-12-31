@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { usePhoneBar } from "../app/phoneBar";
 import {
   Alert,
@@ -619,31 +619,39 @@ function AlertDetail({
     [reporting, setReporting] = useState(false);
   const [linkNotice, setLinkNotice] = useState("");
   const [observations, setObservations] = useState<LostSighting[]>([]),
+    [observationStatus, setObservationStatus] = useState<"loading" | "ready" | "error">("loading"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(initialNotice),
     [pendingStatus, setPendingStatus] = useState<"found" | "closed">(),
     [busy, setBusy] = useState(false);
   const alive = useAlive(),
     running = useRef(false),
-    sighting = useRef(crypto.randomUUID());
+    sighting = useRef(crypto.randomUUID()),
+    observationRevision = useRef(0);
   // Téléphone : la flèche du haut ramène aux alertes (et non à l'accueil) ; le lien du même rôle est masqué.
   const closing = useRef(close);
   closing.current = close;
   usePhoneBar(useMemo(() => ({ title: alert.display_name, back: { label: "Les alertes", onClick: () => closing.current() } }), [alert.display_name]));
+  // Une relecture plus récente (notamment après un envoi) invalide les réponses précédentes.
+  const refreshObservations = useCallback(async () => {
+    const revision = ++observationRevision.current;
+    const current = () => alive.current && revision === observationRevision.current;
+    setObservationStatus("loading");
+    try {
+      const rows = await api.listSightings(client, alert.id);
+      if (current()) {
+        setObservations(rows);
+        setObservationStatus("ready");
+      }
+    } catch {
+      if (current()) setObservationStatus("error");
+    }
+  }, [client, alert.id, alive]);
   useEffect(() => {
-    let active = true;
-    void api
-      .listSightings(client, alert.id)
-      .then((v) => {
-        if (active) setObservations(v);
-      })
-      .catch(() => {
-        if (active) setError("Les observations n’ont pas pu être chargées.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, alert.id]);
+    setObservations([]);
+    void refreshObservations();
+    return () => { observationRevision.current++; };
+  }, [refreshObservations]);
   const copyLink = async () => {
     setLinkNotice("");
     try {
@@ -805,12 +813,8 @@ function AlertDetail({
                 if (alive.current) {
                   sighting.current = crypto.randomUUID();
                   setMessage("");
-                }
-                try {
-                  const fresh = await api.listSightings(client, alert.id);
-                  if (alive.current) setObservations(fresh);
-                } catch {
-                  /* L’envoi est confirmé ; une relecture indisponible ne doit pas provoquer un second envoi. */
+                  // Le RPC est confirmé : afficher le succès sans attendre la lecture de l'historique.
+                  void refreshObservations();
                 }
               }, "Ton observation a été transmise au propriétaire.");
             }}
@@ -824,6 +828,7 @@ function AlertDetail({
               <DateField
                 label="Date de l’observation"
                 value={seen}
+                disabled={busy}
                 max={localTime()}
                 times={halfHours()}
                 onChange={setSeen}
@@ -832,6 +837,7 @@ function AlertDetail({
             <Field label="Lieu ou secteur">
               <Input
                 value={city}
+                disabled={busy}
                 onChange={(e) => setCity(e.target.value)}
                 maxLength={80}
                 required
@@ -840,6 +846,7 @@ function AlertDetail({
             <Field label="Observation et précisions utiles">
               <Textarea
                 value={message}
+                disabled={busy}
                 onChange={(e) => setMessage(e.target.value)}
                 maxLength={1000}
                 required
@@ -901,17 +908,20 @@ function AlertDetail({
         </Alert>
       )}
       <h3>{alert.is_mine ? "Observations reçues" : "Mes observations"}</h3>
-      {!observations.length ? (
-        <p>Aucune observation pour le moment.</p>
-      ) : (
-        observations.map((s) => (
-          <article className="app-lost-observation" key={s.id}>
-            <time dateTime={s.seen_at}>{dateLabel(s.seen_at)}</time>
-            <p>{s.city}</p>
-            <p className="app-lost-text">{s.message}</p>
-          </article>
-        ))
+      {observationStatus === "loading" && <Loading label="Chargement des observations" />}
+      {observationStatus === "error" && (
+        <Alert tone="err" title="Les observations n’ont pas pu être chargées."
+          actions={<Button variant="out" onClick={() => void refreshObservations()}>Réessayer les observations</Button>}
+        />
       )}
+      {observationStatus === "ready" && !observations.length && <p>Aucune observation pour le moment.</p>}
+      {observations.map((s) => (
+        <article className="app-lost-observation" key={s.id}>
+          <time dateTime={s.seen_at}>{dateLabel(s.seen_at)}</time>
+          <p>{s.city}</p>
+          <p className="app-lost-text">{s.message}</p>
+        </article>
+      ))}
       {!alert.is_mine && alert.status === "lost" && (
         <div className="app-lost-report">
           <Button
@@ -982,6 +992,7 @@ export default function LostPetsArea({
     [loadingMore, setLoadingMore] = useState(false);
   const [unavailable, setUnavailable] = useState(false),
     [listError, setListError] = useState(""),
+    [pageError, setPageError] = useState(false),
     [actionError, setActionError] = useState("");
   const [notificationAttempt, setNotificationAttempt] = useState(0),
     [notificationLoading, setNotificationLoading] = useState(false),
@@ -998,7 +1009,7 @@ export default function LostPetsArea({
   }>({ key: "", status: "loading" });
   const alive = useAlive(),
     page = useRef(0),
-    moreRunning = useRef(false),
+    moreRequest = useRef<{ key: string } | null>(null),
     readRunning = useRef(false),
     listingKey = useRef(""),
     clientRevision = useRef({ client, revision: 0 });
@@ -1029,12 +1040,19 @@ export default function LostPetsArea({
   }, []);
   useEffect(() => {
     let active = true;
+    const key = listingKey.current;
+    const current = () => active && listingKey.current === key;
+    // Le curseur et l'erreur de pagination appartiennent à cette sélection seulement.
     setLoading(true);
+    setMore(false);
+    setLoadingMore(false);
+    setPageError(false);
     setListError("");
+    moreRequest.current = null;
     page.current = 0;
     void (mine ? api.listOwnLost(client, owner) : api.listLost(client, filter))
       .then((rows) => {
-        if (active) {
+        if (current()) {
           setUnavailable(false);
           setAlerts(rows);
           setMore(rows.length === 30);
@@ -1042,7 +1060,7 @@ export default function LostPetsArea({
       })
       .catch((cause: unknown) => {
         const error = cause as { code?: string; cause?: { code?: string } };
-        if (active) {
+        if (current()) {
           setUnavailable(
             ["PGRST202", "PGRST205", "42P01", "42883"].includes(
               error.cause?.code ?? error.code ?? "",
@@ -1056,7 +1074,7 @@ export default function LostPetsArea({
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (current()) setLoading(false);
       });
     return () => {
       active = false;
@@ -1119,15 +1137,18 @@ export default function LostPetsArea({
     };
   }, [client, owner, route.alertId, detailAttempt, detailKey]);
   const loadMore = async () => {
-    if (moreRunning.current) return;
-    moreRunning.current = true;
-    setLoadingMore(true);
     const key = listingKey.current;
+    if (loading || !more || !alerts.length || moreRequest.current?.key === key) return;
+    const request = { key };
+    moreRequest.current = request;
+    const current = () => alive.current && listingKey.current === key && moreRequest.current === request;
+    setLoadingMore(true);
+    setPageError(false);
     try {
       const rows = mine
         ? await api.listOwnLost(client, owner, page.current + 1)
         : await api.listLost(client, filter, alerts[alerts.length - 1]!.id);
-      if (alive.current && listingKey.current === key) {
+      if (current()) {
         if (mine) page.current += 1;
         setAlerts((previous) => [
           ...new Map([...previous, ...rows].map((a) => [a.id, a])).values(),
@@ -1135,11 +1156,12 @@ export default function LostPetsArea({
         setMore(rows.length === 30);
       }
     } catch {
-      if (alive.current && listingKey.current === key)
-        setListError("La suite des alertes n’a pas pu être chargée.");
+      if (current()) setPageError(true);
     } finally {
-      moreRunning.current = false;
-      if (alive.current) setLoadingMore(false);
+      if (current()) {
+        moreRequest.current = null;
+        setLoadingMore(false);
+      }
     }
   };
   const read = async (n: LocalNotification, open: boolean) => {
@@ -1424,7 +1446,12 @@ export default function LostPetsArea({
               ))}
             </div>
           )}
-          {more && (
+          {pageError && (
+            <Alert tone="err" title="La suite des alertes n’a pas pu être chargée."
+              actions={<Button variant="out" onClick={() => void loadMore()}>Réessayer la page suivante</Button>}
+            />
+          )}
+          {!loading && more && !pageError && (
             <Button
               variant="out"
               loading={loadingMore}
