@@ -9,6 +9,11 @@ export type PaymentReview = {
   prepared_at: number; expires_at: number; has_session: boolean;
   checkout_busy: boolean; cancellation_busy: boolean; resolution_busy: boolean; last_event_at: string | null;
 };
+/** Un signalement de paiement n'est pas une décision financière. */
+export type PaymentReportItem = {
+  report_id: number; attempt_id: string | null; report_status: 'open' | 'reviewing';
+  payment_state: string | null; sitting_status: string; created_at: string; amount_cents: number | null;
+};
 export type PaymentDossier = {
   attempt_id: string; sitting_id: string; reason: ReviewReason | null; payment_state: string;
   amount_cents: number; application_fee_cents: number; commission_basis_points: number; units: number; unit_price_cents: number;
@@ -34,6 +39,14 @@ export async function listPaymentReviews(client: FurrixClient, after?: Pick<Paym
   });
   if (error) throw new OperatorError(error.code === '42501' ? 'forbidden' : 'unavailable');
   return (data ?? []) as unknown as PaymentReview[];
+}
+
+export async function listPaymentReports(client: FurrixClient, after?: number): Promise<PaymentReportItem[]> {
+  const { data, error } = await client.rpc('operator_sitting_payment_report_inbox', {
+    p_limit: PAGE, ...(after !== undefined ? { p_after_id: after } : {}),
+  });
+  if (error || !Array.isArray(data)) throw new OperatorError(error?.code === '42501' ? 'forbidden' : 'unavailable');
+  return data as unknown as PaymentReportItem[];
 }
 
 export async function readPaymentDossier(client: FurrixClient, attempt: string): Promise<PaymentDossier> {

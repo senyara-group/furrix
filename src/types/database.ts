@@ -128,6 +128,7 @@ export type Database = {
       read_app_notification: {Args:{p_id:string};Returns:undefined};
       is_sitting_payment_operator: {Args:Record<string,never>;Returns:boolean};
       operator_sitting_payment_reviews: {Args:{p_limit?:number;p_after_prepared_at?:number;p_after_id?:string};Returns:Record<string,unknown>[]};
+      operator_sitting_payment_report_inbox: {Args:{p_limit?:number;p_after_id?:number};Returns:Record<string,unknown>[]};
       operator_sitting_payment_dossier: {Args:{p_attempt:string};Returns:Record<string,unknown>};
       read_all_app_notifications: {Args:Record<string,never>;Returns:undefined};
       get_notification_preferences: {Args:Record<string,never>;Returns:Preference[]};
