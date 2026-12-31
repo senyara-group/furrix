@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, EmptyState, FurrixScope, Loading, Page } from '../design-system';
 import type { PetRow } from '../types/database';
 import type { FurrixClient } from '../services/supabaseClient';
@@ -63,12 +63,17 @@ function SitterSpace({ client, pets, sitterId, vue, cached, criteria }: {
 }
 
 function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; vue: GardeView }) {
+  const revision = useRef(0);
   const [sitting, setSitting] = useState<MySitting | null | undefined>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true; setFailed(false);
-    const load = () => listMySittings(client, id).then((list) => { if (current) setSitting(list[0] ?? null); });
+    const load = async () => {
+      const startedAt = revision.current;
+      const list = await listMySittings(client, id);
+      if (current && startedAt === revision.current) setSitting(list[0] ?? null);
+    };
     load().catch(() => { if (current) setFailed(true); });
     const tick = () => { if (!document.hidden) void load().catch(() => {}); };
     const timer = window.setInterval(tick, REFRESH);
@@ -84,7 +89,11 @@ function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; v
   if (sitting === null) return <EmptyState icon="homeDoor" title="Garde introuvable" action={<Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out" size="sm">Mes gardes</Button>}>
     Cette demande n’existe pas ou ne te concerne pas.
   </EmptyState>;
-  const update = (next: MySitting) => setSitting(next);
+  const update = (next: MySitting) => {
+    // Une lecture en cours peut encore contenir l’état antérieur à cette réponse.
+    revision.current += 1;
+    setSitting(next);
+  };
   if (vue === 'paiement' && sitting.role === 'owner' && sitting.status === 'accepted') return <PaymentView client={client} s={sitting} onChange={update} />;
   if (vue === 'annuler' && sitting.status === 'confirmed' && new Date(sitting.ends_at).getTime() > Date.now()) return sitting.paid_at ? <PaidCancellationView s={sitting} /> : <CancelView client={client} s={sitting} onChange={update} />;
   if (vue === 'probleme') return <ProblemView client={client} s={sitting} onChange={update} />;

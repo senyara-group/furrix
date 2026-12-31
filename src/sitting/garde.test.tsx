@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { optionsOf } from '../test/pickers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeSupabase, fakeSession } from '../test/fakeSupabase';
@@ -148,6 +148,71 @@ describe('garde', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Accepter' }));
     await screen.findByRole('heading', { name: 'Demande acceptée' });
     expect(update).toHaveBeenCalledWith(expect.anything(), 'g1', 'accept');
+  });
+
+  it('une lecture commencée avant la réponse ne réaffiche pas les actions après acceptation', async () => {
+    const pending = sitting({ role: 'sitter', other_name: 'Alex' });
+    let finishRefresh!: (rows: MySitting[]) => void;
+    const stale = new Promise<MySitting[]>((resolve) => { finishRefresh = resolve; });
+    const list = vi.spyOn(service, 'listMySittings').mockResolvedValueOnce([pending]).mockReturnValueOnce(stale);
+    const update = vi.spyOn(service, 'updateSittingRequest')
+      .mockRejectedValueOnce(new AppError('network', 'Coupure fictive'))
+      .mockResolvedValueOnce({ ...pending, status: 'accepted' });
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    vi.useFakeTimers();
+    try {
+      open('#/garde?demande=g1');
+      await act(async () => {});
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(list).toHaveBeenCalledTimes(2);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Accepter' })); });
+      expect(screen.getByText(/L’accord n’a pas été enregistré/)).toBeTruthy();
+      const accept = screen.getByRole('button', { name: 'Accepter' });
+      await act(async () => { fireEvent.click(accept); fireEvent.click(accept); });
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('heading', { name: 'Demande acceptée' })).toBeTruthy();
+      await act(async () => { finishRefresh([pending]); });
+      expect(screen.queryByRole('button', { name: 'Accepter' })).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Demande acceptée' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+      visibility.mockRestore();
+    }
+  });
+
+  it.each([
+    ['accept', 'accepted', 'Demande acceptée', 'Sam a accepté ta demande'],
+    ['decline', 'declined', 'Demande refusée', 'Sam ne peut pas garder Pépite'],
+  ] as const)('affiche la réponse %s côté gardien puis côté propriétaire', async (action, status, sitterTitle, ownerTitle) => {
+    const pending = sitting({ role: 'sitter', other_name: 'Alex' });
+    const list = vi.spyOn(service, 'listMySittings').mockResolvedValue([pending]);
+    const update = vi.spyOn(service, 'updateSittingRequest').mockResolvedValue({ ...pending, status });
+    open('#/garde?demande=g1');
+    await screen.findByRole('heading', { name: 'Demande de garde reçue' });
+    expect(screen.getByRole('link', { name: 'Écrire à Alex' }).getAttribute('href'))
+      .toBe(`#/garde?vue=conversation&gardien=s1&proprio=${me}`);
+    const respond = screen.getByRole('button', { name: action === 'accept' ? 'Accepter' : 'Refuser' });
+    fireEvent.click(respond);
+    if (action === 'decline') {
+      expect(update).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Oui, refuser' }));
+    }
+    await screen.findByRole('heading', { name: sitterTitle });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith(expect.anything(), 'g1', action);
+    expect(screen.queryByRole('button', { name: 'Accepter' })).toBeNull();
+
+    cleanup();
+    list.mockResolvedValue([sitting()]);
+    open('#/garde?demande=g1');
+    await screen.findByRole('heading', { name: 'Demande envoyée' });
+    expect(screen.queryByRole('button', { name: 'Accepter' })).toBeNull();
+
+    cleanup();
+    list.mockResolvedValue([sitting({ status })]);
+    open('#/garde?demande=g1');
+    await screen.findByRole('heading', { name: ownerTitle });
+    expect(screen.queryByRole('button', { name: 'Accepter' })).toBeNull();
   });
 
   it('demande acceptée : le paiement hébergé est annoncé sans saisie de carte', async () => {
