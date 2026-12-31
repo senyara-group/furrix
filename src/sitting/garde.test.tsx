@@ -258,3 +258,57 @@ describe('garde', () => {
     expect(row.getAttribute('href')).toBe(`#/garde?vue=conversation&gardien=s1&proprio=${me}&depuis=messages`);
   });
 });
+
+it('deux relectures concurrentes : le retour le plus ancien ne restaure pas les actions de garde', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    const pending = sitting({ role: 'sitter', other_name: 'Alex' });
+    let finish!: (rows: MySitting[]) => void;
+    const list = vi.spyOn(service, 'listMySittings').mockResolvedValueOnce([pending])
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue([{ ...pending, status: 'accepted' }]);
+    open('#/garde?demande=g1');
+    await act(async () => {});
+    expect(screen.getByRole('heading', { name: 'Demande de garde reçue' })).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('heading', { name: 'Demande acceptée' })).toBeTruthy();
+    await act(async () => finish([pending]));
+    expect(screen.getByRole('heading', { name: 'Demande acceptée' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Accepter' })).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it('un échec tardif du chargement initial ne masque pas une garde déjà relue', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    let reject!: (error: Error) => void;
+    const accepted = sitting({ role: 'sitter', other_name: 'Alex', status: 'accepted' });
+    vi.spyOn(service, 'listMySittings')
+      .mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }))
+      .mockResolvedValue([accepted]);
+    open('#/garde?demande=g1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.getByRole('heading', { name: 'Demande acceptée' })).toBeTruthy();
+    await act(async () => reject(new Error('réseau')));
+    expect(screen.getByRole('heading', { name: 'Demande acceptée' })).toBeTruthy();
+    expect(screen.queryByText('Cette garde n’a pas pu être chargée.')).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it('un chargement initial échoué est récupéré par la prochaine relecture périodique', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    const accepted = sitting({ role: 'sitter', other_name: 'Alex', status: 'accepted' });
+    vi.spyOn(service, 'listMySittings').mockRejectedValueOnce(new Error('réseau')).mockResolvedValue([accepted]);
+    open('#/garde?demande=g1');
+    await act(async () => {});
+    expect(screen.getByText('Cette garde n’a pas pu être chargée.')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.getByRole('heading', { name: 'Demande acceptée' })).toBeTruthy();
+    expect(screen.queryByText('Cette garde n’a pas pu être chargée.')).toBeNull();
+  } finally { vi.useRealTimers(); }
+});

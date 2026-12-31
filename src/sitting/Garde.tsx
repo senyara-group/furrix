@@ -68,14 +68,24 @@ function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; v
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let current = true; setFailed(false);
-    const load = async () => {
-      const startedAt = revision.current;
-      const list = await listMySittings(client, id);
-      if (current && startedAt === revision.current) setSitting(list[0] ?? null);
+    let current = true, issued = 0, applied = 0; setFailed(false);
+    const load = async (initial = false) => {
+      const startedAt = revision.current, sequence = ++issued;
+      try {
+        const list = await listMySittings(client, id);
+        // Ne pas faire reculer le suivi si une lecture périodique plus récente a déjà abouti.
+        if (current && startedAt === revision.current && sequence > applied) {
+          applied = sequence;
+          setSitting(list[0] ?? null);
+          setFailed(false);
+        }
+      } catch {
+        // Un échec initial tardif ne masque pas un état confirmé par une lecture plus récente.
+        if (initial && current && startedAt === revision.current && sequence > applied) setFailed(true);
+      }
     };
-    load().catch(() => { if (current) setFailed(true); });
-    const tick = () => { if (!document.hidden) void load().catch(() => {}); };
+    void load(true);
+    const tick = () => { if (!document.hidden) void load(); };
     const timer = window.setInterval(tick, REFRESH);
     return () => { current = false; window.clearInterval(timer); };
   }, [client, id, attempt]);
