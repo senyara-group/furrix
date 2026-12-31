@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PostPaymentHistory } from './PostPaymentHistory';
 import { Alert, Button, ButtonRow, Card, EmptyState, Facts, FurrixScope, Loading, Log, LogItem, Note, PageHeader, Stack, StatusBadge, Text } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
 import { money, serviceLabel, stamp } from '../sitting/format';
@@ -71,6 +72,7 @@ function ReviewList({ client }: { client: FurrixClient }) {
   useEffect(() => { void load(); }, [load]);
   return <Stack gap={4}>
     <PageHeader title="Suivi des paiements" subtitle="Paiements bloqués ou à vérifier. Mode test Stripe." back={{ label: 'Mon compte', onClick: () => { window.location.hash = '#/compte'; } }} showTitleOnPhone />
+    <PostPaymentHistory client={client} dossierHref={dossierHref}/>
     <Note>Ces dossiers sont des signaux de vérification, jamais une preuve de paiement. Seul Stripe confirme un paiement.</Note>
     {error && <Alert tone="err" title="Chargement impossible">{error}</Alert>}
     {rows === null && !error ? <Loading label="Chargement des dossiers…" />
@@ -160,6 +162,7 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
         {d.closure && <LogItem time={stamp(d.closure.reviewed_at)}>Clôture administrative après revue Stripe</LogItem>}
       </Log>
     </Stack></Card>
+    <PostPaymentHistory client={client} attempt={attempt}/>
     <Card><Stack gap={3}>
       <Text variant="h2">Traiter le dossier</Text>
       {refreshing && <Loading label="Actualisation du dossier…" />}
