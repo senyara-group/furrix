@@ -74,6 +74,12 @@ verify_jwt = true
 enabled = false
 verify_jwt = true
 
+# Parcours d'annulation payée : JWT utilisateur + vérification Auth et session,
+# DEV sandbox et politique serveur explicite. Aucun déploiement par défaut.
+[functions.sitting-paid-cancellation-sandbox]
+enabled = false
+verify_jwt = true
+
 [functions.revenuecat-webhook]
 enabled = false
 verify_jwt = true
