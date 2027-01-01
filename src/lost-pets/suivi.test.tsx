@@ -160,6 +160,26 @@ it("marque comme lue sans ouvrir et filtre les non lues côté serveur", async (
   expect(window.location.hash).not.toContain("alerte=");
 });
 
+it("une actualisation commencée avant une lecture confirmée ne la remet pas en non lue", async () => {
+  let finishRead!: () => void;
+  let finishRefresh!: (items: LocalNotification[]) => void;
+  vi.spyOn(api, "readNotification").mockImplementation(() => new Promise((resolve) => { finishRead = resolve; }));
+  vi.mocked(api.listNotifications)
+    .mockResolvedValueOnce([notification])
+    .mockImplementationOnce(() => new Promise((resolve) => { finishRefresh = resolve; }));
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Mes notifications" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Marquer comme lue" }));
+  await waitFor(() => expect(finishRead).toBeTypeOf("function"));
+  fireEvent.click(screen.getByRole("button", { name: "Actualiser" }));
+  await waitFor(() => expect(finishRefresh).toBeTypeOf("function"));
+  await act(async () => finishRead());
+  await act(async () => finishRefresh([notification]));
+  expect(await screen.findByText(notification.title)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Marquer comme lue" })).toBeNull();
+  expect(screen.getByText(/ · Lue$/)).toBeTruthy();
+});
+
 it("une lecture non confirmée reste non lue et peut être réessayée", async () => {
   const read = vi
     .spyOn(api, "readNotification")

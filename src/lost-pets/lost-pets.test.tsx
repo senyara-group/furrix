@@ -294,6 +294,38 @@ it('active volontairement le secteur par commune et peut supprimer sa zone', asy
   await screen.findByText('Ton abonnement est désactivé et ta zone supprimée.');
   expect(save).toHaveBeenLastCalledWith(fake.client,false,undefined,undefined,25);
 });
+it("confirme le retrait du consentement même si une relecture serait indisponible", async () => {
+  const fake = setup();
+  const sector = { user_id: owner, latitude: 50.63, longitude: 3.06, radius_km: 25, created_at: "" };
+  const get = vi.spyOn(api, "getSector").mockResolvedValueOnce(sector).mockRejectedValue(new Error("réseau"));
+  const save = vi.spyOn(api, "setSector").mockResolvedValue();
+  render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Mon secteur" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Désactiver et supprimer ma zone" }));
+  expect(await screen.findByText("Ton abonnement est désactivé et ta zone supprimée.")).toBeTruthy();
+  expect(screen.getByText("Tu ne reçois pas encore les alertes de secteur.")).toBeTruthy();
+  expect(screen.queryByText("Secteur non confirmé")).toBeNull();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+it("ne conserve pas une confirmation antérieure après un échec de modification du secteur", async () => {
+  const fake = setup();
+  const sector = { user_id: owner, latitude: 50.63, longitude: 3.06, radius_km: 25, created_at: "" };
+  vi.spyOn(api, "getSector").mockResolvedValueOnce(null).mockResolvedValue(sector);
+  vi.spyOn(geo, "approximateLocation").mockResolvedValue({ latitude: 50.63, longitude: 3.06 });
+  vi.spyOn(api, "setSector").mockResolvedValueOnce().mockRejectedValueOnce(new Error("réseau"));
+  render(<LostPetsArea client={fake.client} owner={owner} pets={[pet]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Mon secteur" }));
+  await screen.findByText("Tu ne reçois pas encore les alertes de secteur.");
+  fireEvent.click(screen.getByRole("button", { name: "Activer les alertes pour ma zone actuelle" }));
+  await screen.findByText("Ton secteur est enregistré pour les prochaines alertes.");
+  fireEvent.click(screen.getByRole("button", { name: "Désactiver et supprimer ma zone" }));
+  expect(await screen.findByText("Secteur non confirmé")).toBeTruthy();
+  expect(screen.queryByText("Ton secteur est enregistré pour les prochaines alertes.")).toBeNull();
+  expect(screen.getByText(/Abonnement actif : rayon maximal 25 km/)).toBeTruthy();
+});
+
 it('demande confirmation avant de retirer une annonce', async () => {
   const fake=setup(); vi.mocked(api.listLost).mockResolvedValue([{...alert,is_mine:true}]);
   const update=vi.spyOn(api,'updateLost').mockResolvedValue();
