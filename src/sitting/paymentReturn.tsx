@@ -79,7 +79,7 @@ export function useCheckoutSettle(client: FurrixClient, id: string | null, onSit
   }, [client, id]);
   useEffect(() => {
     if (!id) return;
-    const resume = () => { if (!document.hidden) start(); };
+    const resume = () => { if (!document.hidden && readCheckoutStart() === id) start(); };
     document.addEventListener('visibilitychange', resume);
     return () => document.removeEventListener('visibilitychange', resume);
   }, [id, start]);
