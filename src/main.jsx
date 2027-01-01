@@ -9,6 +9,7 @@ import { resolveAppEntry } from './app/entry';
 
 // Connexion puis accueil Plein air par défaut, y compris sur Vercel sans sélecteur explicite.
 const Unavailable = () => <p>Le service n’est pas disponible sur cet environnement. Réessaie plus tard.</p>;
+const AdoptionPreview = import.meta.env.DEV ? React.lazy(() => import('./adoption/AdoptionPreview')) : Unavailable;
 const entry = resolveAppEntry(import.meta.env.VITE_FURRIX_APP, import.meta.env.DEV);
 const App = {
   product: ProductApp,
@@ -16,6 +17,7 @@ const App = {
   mvp: import.meta.env.DEV ? FurrixMVP : ProductApp,
   'platform-check': PlatformCheck,
   'home-preview': import.meta.env.DEV ? AppPreview : Unavailable,
+  'adoption-preview': () => <React.Suspense fallback={<p>Chargement…</p>}><AdoptionPreview /></React.Suspense>,
   unavailable: Unavailable,
 }[entry];
 
