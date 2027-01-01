@@ -43,7 +43,7 @@ Relevé du 15 décembre 2026. On reste en mode test Stripe. « PG » désigne le
 |---|---|
 | Double clic sur « Ouvrir Stripe » : une seule préparation | `checkout-client.test.tsx` |
 | Deux onglets : le second voit « préparation déjà en cours » | `payment-edge-cases.test.tsx`, PG « deux préparations concurrentes ne créent qu'une tentative et un bail » |
-| Payé dans un autre onglet puis réouverture : rapprochement, pas de nouvelle page | `payment-edge-cases.test.tsx`, `checkout-server.test.ts` (« une session complete exige un rapprochement ») |
+| Payé dans un autre onglet puis réouverture : rapprochement, pas de nouvelle page | `payment-edge-cases.test.tsx`, `checkout-server.test.ts`, `checkout-adapter.test.ts` : une session enregistrée est relue via GET, jamais recréée ; même après un POST idempotent, le lien ne sort qu'après relecture de son état actuel |
 | Paiement pendant un retrait, retrait pendant un paiement | PG (5 scénarios « retrait coordonné ») |
 | Deux interventions de l'équipe | PG « résolution : deux réservations concurrentes ne prennent qu'un bail », « deux fins concurrentes ne ferment la demande qu'une fois » |
 | Intervention en cours, vue dans l'espace de suivi | `sitting-payment-operator-console.test.mjs` (« intervention en cours ») |

@@ -26,7 +26,8 @@ function useGardeParams(): GardeParams & { vue: GardeView } {
   const raw = params.get('vue') ?? '';
   const gardien = params.get('gardien') ?? undefined, demande = params.get('demande') ?? undefined, proprio = params.get('proprio') ?? undefined;
   const vue: GardeView = (views as readonly string[]).includes(raw) ? raw as GardeView : demande ? 'suivi' : gardien ? 'fiche' : 'recherche';
-  return { vue, gardien, demande, proprio, ...(params.get('depuis') === 'messages' ? { depuis: 'messages' as const } : {}) };
+  return { vue, gardien, demande, proprio, ...(params.get('depuis') === 'messages' ? { depuis: 'messages' as const } : {}),
+    ...(vue === 'probleme' && params.get('motif') === 'paiement' ? { motif: 'paiement' as const } : {}) };
 }
 const go = (p: GardeParams) => { window.location.hash = gardeHref(p); };
 /** Actualisation légère d'une demande : la réponse de l'autre personne s'affiche sans recharger la page. */
@@ -62,20 +63,30 @@ function SitterSpace({ client, pets, sitterId, vue, cached, criteria }: {
     onWrite={() => go({ vue: 'conversation', gardien: sitterId, proprio: undefined })} />;
 }
 
-function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; vue: GardeView }) {
+function SittingSpace({ client, id, vue, motif }: { client: FurrixClient; id: string; vue: GardeView; motif?: GardeParams['motif'] }) {
   const revision = useRef(0);
   const [sitting, setSitting] = useState<MySitting | null | undefined>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let current = true; setFailed(false);
-    const load = async () => {
-      const startedAt = revision.current;
-      const list = await listMySittings(client, id);
-      if (current && startedAt === revision.current) setSitting(list[0] ?? null);
+    let current = true, issued = 0, applied = 0; setFailed(false);
+    const load = async (initial = false) => {
+      const startedAt = revision.current, sequence = ++issued;
+      try {
+        const list = await listMySittings(client, id);
+        // Ne pas faire reculer le suivi si une lecture périodique plus récente a déjà abouti.
+        if (current && startedAt === revision.current && sequence > applied) {
+          applied = sequence;
+          setSitting(list[0] ?? null);
+          setFailed(false);
+        }
+      } catch {
+        // Un échec initial tardif ne masque pas un état confirmé par une lecture plus récente.
+        if (initial && current && startedAt === revision.current && sequence > applied) setFailed(true);
+      }
     };
-    load().catch(() => { if (current) setFailed(true); });
-    const tick = () => { if (!document.hidden) void load().catch(() => {}); };
+    void load(true);
+    const tick = () => { if (!document.hidden) void load(); };
     const timer = window.setInterval(tick, REFRESH);
     return () => { current = false; window.clearInterval(timer); };
   }, [client, id, attempt]);
@@ -95,8 +106,8 @@ function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; v
     setSitting(next);
   };
   if (vue === 'paiement' && sitting.role === 'owner' && sitting.status === 'accepted') return <PaymentView client={client} s={sitting} onChange={update} />;
-  if (vue === 'annuler' && sitting.status === 'confirmed' && new Date(sitting.ends_at).getTime() > Date.now()) return sitting.paid_at ? <PaidCancellationView s={sitting} /> : <CancelView client={client} s={sitting} onChange={update} />;
-  if (vue === 'probleme') return <ProblemView client={client} s={sitting} onChange={update} />;
+  if (vue === 'annuler' && sitting.status === 'confirmed' && new Date(sitting.ends_at).getTime() > Date.now()) return sitting.paid_at ? <PaidCancellationView s={sitting} client={client} /> : <CancelView client={client} s={sitting} onChange={update} />;
+  if (vue === 'probleme') return <ProblemView client={client} s={sitting} initialCategory={motif} onChange={update} />;
   return <SittingView key={sitting.id + sitting.status} client={client} s={sitting} onChange={update} />;
 }
 
@@ -115,7 +126,7 @@ export default function GardeArea({ client, ownerId, pets }: { client: FurrixCli
   if (params.vue === 'mes-gardes') content = <MySittings client={client} />;
   else if (params.vue === 'profil') content = <SitterProfileForm client={client} userId={ownerId} />;
   else if (params.vue === 'conversation' && params.gardien) content = <SittingChat key={`${params.proprio ?? ownerId}:${params.gardien}`} client={client} me={ownerId} owner={params.proprio ?? ownerId} sitter={params.gardien} fromMessages={params.depuis === 'messages'} />;
-  else if (params.demande) content = <SittingSpace key={params.demande} client={client} id={params.demande} vue={params.vue} />;
+  else if (params.demande) content = <SittingSpace key={params.demande} client={client} id={params.demande} vue={params.vue} motif={params.motif} />;
   else if (params.gardien) content = <SitterSpace key={params.gardien} client={client} pets={pets} sitterId={params.gardien} vue={params.vue} cached={opened} criteria={criteria} />;
   else content = <SearchView client={client} owner={ownerId} pets={pets} criteria={criteria} setCriteria={setCriteria}
     onOpen={(s) => { setOpened(s); go({ vue: 'fiche', gardien: s.sitter_id }); }} />;

@@ -128,6 +128,7 @@ export type Database = {
       read_app_notification: {Args:{p_id:string};Returns:undefined};
       is_sitting_payment_operator: {Args:Record<string,never>;Returns:boolean};
       operator_sitting_payment_reviews: {Args:{p_limit?:number;p_after_prepared_at?:number;p_after_id?:string};Returns:Record<string,unknown>[]};
+      operator_sitting_payment_report_inbox: {Args:{p_limit?:number;p_after_id?:number};Returns:Record<string,unknown>[]};
       operator_sitting_payment_dossier: {Args:{p_attempt:string};Returns:Record<string,unknown>};
       read_all_app_notifications: {Args:Record<string,never>;Returns:undefined};
       get_notification_preferences: {Args:Record<string,never>;Returns:Preference[]};
@@ -182,6 +183,9 @@ export type Database = {
       can_use_private_beta: { Args: Record<string, never>; Returns: boolean };
       accept_private_beta_notice: { Args: { p_adult: boolean; p_read_notice: boolean }; Returns: undefined };
       accept_registration_terms: { Args: { p_terms: string; p_privacy: string; p_adult: boolean }; Returns: undefined };
+      operator_sitting_payout_hold: {Args:{p_attempt:string};Returns:Record<string,unknown>};
+      operator_sitting_payout_hold_queue: {Args:{p_limit?:number;p_after_id?:string};Returns:Record<string,unknown>[]};
+      operator_sitting_post_payment_history: {Args:{p_attempt?:string;p_limit?:number};Returns:Record<string,unknown>[]};
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

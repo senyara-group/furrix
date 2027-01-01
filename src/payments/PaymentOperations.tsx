@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PostPaymentHistory } from './PostPaymentHistory';
 import { Alert, Button, ButtonRow, Card, EmptyState, Facts, FurrixScope, Loading, Log, LogItem, Note, PageHeader, Stack, StatusBadge, Text } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
+import { PayoutHoldQueue } from './PayoutHoldQueue';
+import { PaidCancellationOperator } from './PaidCancellationOperator';
+import { paidSandboxUiEnabled } from '../sitting/paidCancellationSandbox';
 import { money, serviceLabel, stamp } from '../sitting/format';
 import type { SittingService } from '../sitting/types';
 import {
@@ -8,6 +12,7 @@ import {
   pendingResolution, plannedAction, readPaymentDossier, reasonText, rememberResolution, runResolution, sittingLabel,
   PAGE, type PaymentDossier, type PaymentReview, type ResolutionAnswer,
 } from './operator';
+import { PaymentReportInbox } from './PaymentReportInbox';
 import './payments.css';
 
 export const OPERATOR_HREF = '#/compte?vue=paiements';
@@ -48,7 +53,7 @@ export function PaymentOperations({ client, dossier }: { client: FurrixClient; d
     {allowed === null ? <Loading label="Vérification de tes droits…" />
       : !allowed ? <Stack gap={4}><PageHeader title="Suivi des paiements" back={{ label: 'Mon compte', onClick: () => { window.location.hash = '#/compte'; } }} />
         <Alert tone="err" title="Accès réservé">Cet espace est réservé aux comptes de l’équipe autorisés à suivre les paiements.</Alert></Stack>
-      : dossier ? <Dossier key={dossier} client={client} attempt={dossier} /> : <ReviewList client={client} />}
+      : dossier ? <Dossier key={dossier} client={client} attempt={dossier} /> : <Stack gap={4}><ReviewList client={client} />{paidSandboxUiEnabled()&&<><PaidCancellationOperator client={client} dossierHref={dossierHref}/><PayoutHoldQueue client={client} dossierHref={dossierHref}/></>}</Stack>}
   </section></FurrixScope>;
 }
 
@@ -71,10 +76,11 @@ function ReviewList({ client }: { client: FurrixClient }) {
   useEffect(() => { void load(); }, [load]);
   return <Stack gap={4}>
     <PageHeader title="Suivi des paiements" subtitle="Paiements bloqués ou à vérifier. Mode test Stripe." back={{ label: 'Mon compte', onClick: () => { window.location.hash = '#/compte'; } }} showTitleOnPhone />
+    <PostPaymentHistory client={client} dossierHref={dossierHref}/>
     <Note>Ces dossiers sont des signaux de vérification, jamais une preuve de paiement. Seul Stripe confirme un paiement.</Note>
     {error && <Alert tone="err" title="Chargement impossible">{error}</Alert>}
     {rows === null && !error ? <Loading label="Chargement des dossiers…" />
-      : rows && rows.length === 0 ? <EmptyState icon="check" title="Aucun dossier à vérifier">Tous les paiements suivis sont dans un état normal.</EmptyState>
+      : rows && rows.length === 0 ? <EmptyState icon="check" title="Aucun dossier à vérifier">Aucune anomalie technique dans cette liste. Les signalements de paiement sont distincts.</EmptyState>
       : rows && <ul className="app-payops__list" aria-label="Dossiers de paiement à vérifier">{rows.map((r) => <li key={r.attempt_id}>
         <a className="app-payops__row" href={dossierHref(r.attempt_id)}>
           <span className="app-payops__head"><strong>{reasonText[r.reason].title}</strong>{(r.checkout_busy || r.cancellation_busy || r.resolution_busy) && <StatusBadge status="wait">Traitement en cours</StatusBadge>}</span>
@@ -85,6 +91,7 @@ function ReviewList({ client }: { client: FurrixClient }) {
       {more && <Button variant="out" loading={busy} onClick={() => { const last = rows?.[rows.length - 1]; if (last) void load(last); }}>Charger la suite</Button>}
       <Button variant="quiet" icon="retry" loading={busy && !more} disabled={busy} onClick={() => { void load(); }}>Actualiser la liste</Button>
     </ButtonRow>
+    <PaymentReportInbox client={client} dossierHref={dossierHref}/>
   </Stack>;
 }
 
@@ -136,10 +143,10 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
   const plan = plannedAction(d), why = d.reason ? reasonText[d.reason] : null;
   const info = answer ? answerText[answer] : null;
   return <Stack gap={4}>
-    <PageHeader title="Dossier de paiement" subtitle={`Référence ${d.attempt_id}`} back={back} status={<StatusBadge status={d.reason ? 'alert' : 'ok'}>{why?.title ?? 'Rien à vérifier'}</StatusBadge>} showTitleOnPhone />
+    <PageHeader title="Dossier de paiement" subtitle={`Référence ${d.attempt_id}`} back={back} status={<StatusBadge status={d.reason ? 'alert' : 'ok'}>{why?.title ?? 'Pas d’anomalie technique'}</StatusBadge>} showTitleOnPhone />
     <Card><Stack gap={3}>
       <Text variant="h2">Le problème</Text>
-      <p>{why ? why.detail : 'Ce paiement n’est plus dans la liste des dossiers à vérifier.'}</p>
+      <p>{why ? why.detail : 'Ce paiement n’est plus dans la liste des dossiers techniques à vérifier. Cela ne préjuge pas du traitement des signalements.'}</p>
       <Facts items={[
         { label: 'Garde', value: `${serviceLabel[d.sitting.service as SittingService] ?? d.sitting.service}, du ${stamp(d.sitting.starts_at)} au ${stamp(d.sitting.ends_at)}` },
         { label: 'Demande', value: sittingLabel(d.sitting.status) },
@@ -160,6 +167,8 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
         {d.closure && <LogItem time={stamp(d.closure.reviewed_at)}>Clôture administrative après revue Stripe</LogItem>}
       </Log>
     </Stack></Card>
+    <PostPaymentHistory client={client} attempt={attempt}/>
+    {paidSandboxUiEnabled()&&<PayoutHoldQueue client={client} attempt={attempt}/>}
     <Card><Stack gap={3}>
       <Text variant="h2">Traiter le dossier</Text>
       {refreshing && <Loading label="Actualisation du dossier…" />}

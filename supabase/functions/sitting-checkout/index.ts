@@ -72,6 +72,7 @@ const handler = checkoutHandler({
   verifyPlatform: stripe.verifyPlatform,
   status: stripe.status,
   create: checkout.create,
+  retrieve: checkout.retrieve,
 }, {
   enabled,
   commission: Deno.env.get("FURRIX_SITTING_COMMISSION_BPS"),
