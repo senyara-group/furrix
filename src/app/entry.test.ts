@@ -16,6 +16,8 @@ describe('entrée publique de l’application', () => {
   it('ne permet pas à un aperçu de contourner la session en production', () => {
     expect(resolveAppEntry('home-preview', false)).toBe('unavailable');
     expect(resolveAppEntry('home-preview', true)).toBe('home-preview');
+    expect(resolveAppEntry('adoption-preview', false)).toBe('unavailable');
+    expect(resolveAppEntry('adoption-preview', true)).toBe('adoption-preview');
     expect(resolveAppEntry('typo', false)).toBe('unavailable');
     expect(resolveAppEntry('platform-check', false)).toBe('platform-check');
   });
