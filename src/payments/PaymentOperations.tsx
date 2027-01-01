@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, ButtonRow, Card, EmptyState, Facts, FurrixScope, Loading, Log, LogItem, Note, PageHeader, Stack, StatusBadge, Text } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
+import { PaidCancellationOperator } from './PaidCancellationOperator';
+import { paidSandboxUiEnabled } from '../sitting/paidCancellationSandbox';
 import { money, serviceLabel, stamp } from '../sitting/format';
 import type { SittingService } from '../sitting/types';
 import {
@@ -48,7 +50,7 @@ export function PaymentOperations({ client, dossier }: { client: FurrixClient; d
     {allowed === null ? <Loading label="Vérification de tes droits…" />
       : !allowed ? <Stack gap={4}><PageHeader title="Suivi des paiements" back={{ label: 'Mon compte', onClick: () => { window.location.hash = '#/compte'; } }} />
         <Alert tone="err" title="Accès réservé">Cet espace est réservé aux comptes de l’équipe autorisés à suivre les paiements.</Alert></Stack>
-      : dossier ? <Dossier key={dossier} client={client} attempt={dossier} /> : <ReviewList client={client} />}
+      : dossier ? <Dossier key={dossier} client={client} attempt={dossier} /> : <Stack gap={4}><ReviewList client={client} />{paidSandboxUiEnabled()&&<PaidCancellationOperator client={client} dossierHref={dossierHref}/>}</Stack>}
   </section></FurrixScope>;
 }
 

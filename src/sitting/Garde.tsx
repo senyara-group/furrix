@@ -95,7 +95,7 @@ function SittingSpace({ client, id, vue }: { client: FurrixClient; id: string; v
     setSitting(next);
   };
   if (vue === 'paiement' && sitting.role === 'owner' && sitting.status === 'accepted') return <PaymentView client={client} s={sitting} onChange={update} />;
-  if (vue === 'annuler' && sitting.status === 'confirmed' && new Date(sitting.ends_at).getTime() > Date.now()) return sitting.paid_at ? <PaidCancellationView s={sitting} /> : <CancelView client={client} s={sitting} onChange={update} />;
+  if (vue === 'annuler' && sitting.status === 'confirmed' && new Date(sitting.ends_at).getTime() > Date.now()) return sitting.paid_at ? <PaidCancellationView s={sitting} client={client} /> : <CancelView client={client} s={sitting} onChange={update} />;
   if (vue === 'probleme') return <ProblemView client={client} s={sitting} onChange={update} />;
   return <SittingView key={sitting.id + sitting.status} client={client} s={sitting} onChange={update} />;
 }
