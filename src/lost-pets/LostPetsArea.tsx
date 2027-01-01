@@ -394,7 +394,7 @@ export function SectorSettings({
   owner: string;
   activationVariant?: "main" | "out";
 }) {
-  const [sector, setSector] = useState<LostSector | null>(),
+  const [sector, setSector] = useState<Pick<LostSector, "radius_km"> | null>(),
     [radius, setRadius] = useState("25"),
     [attempt, setAttempt] = useState(0),
     [town, setTown] = useState(""),
@@ -431,6 +431,8 @@ export function SectorSettings({
     running.current = true;
     setBusy(true);
     setError("");
+    setNotice("");
+    const requestedRadius = Number(radius);
     try {
       const location = enabled
         ? fromTown
@@ -443,11 +445,12 @@ export function SectorSettings({
         enabled,
         location?.latitude,
         location?.longitude,
-        Number(radius),
+        requestedRadius,
       );
-      const fresh = await api.getSector(client, owner);
       if (alive.current) {
-        setSector(fresh);
+        // Le RPC confirme l'écriture (ou la suppression). Une lecture supplémentaire
+        // ne doit pas transformer un retrait de consentement confirmé en échec apparent.
+        setSector(enabled ? { radius_km: requestedRadius } : null);
         setNotice(
           enabled
             ? "Ton secteur est enregistré pour les prochaines alertes."
@@ -491,7 +494,7 @@ export function SectorSettings({
         </Button>
       )}
       <Field label="Rayon maximal">
-        <Select value={radius} onChange={(e) => setRadius(e.target.value)}>
+        <Select value={radius} disabled={busy || sectorLoading} onChange={(e) => setRadius(e.target.value)}>
           {[5, 10, 25, 50].map((n) => (
             <option value={n} key={n}>
               {n} km
@@ -502,6 +505,7 @@ export function SectorSettings({
       <Field label="Commune de mon secteur">
         <CityInput
           value={town}
+          disabled={busy || sectorLoading}
           maxLength={80}
           onChange={setTown}
           placeholder="Nom de commune ou code postal"
@@ -999,6 +1003,9 @@ export default function LostPetsArea({
     [notificationError, setNotificationError] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false),
     [reading, setReading] = useState<string>();
+  // Une lecture confirmée reste acquise, même si une requête concurrente renvoie
+  // une version antérieure. Le cache ne traverse pas un changement de session/client.
+  const confirmedReads = useMemo(() => new Map<string, string>(), [client, owner]);
   const [detailAttempt, setDetailAttempt] = useState(0);
   // La fiche est relue (et recréée) après un changement de statut : sa confirmation est gardée ici.
   const [detailNotice, setDetailNotice] = useState<{ id: string; text: string } | null>(null);
@@ -1088,7 +1095,14 @@ export default function LostPetsArea({
     void api
       .listNotifications(client, owner, unreadOnly)
       .then((rows) => {
-        if (active) setNotifications(rows);
+        if (active) setNotifications(rows.map((row) => {
+          if (row.read_at) {
+            confirmedReads.delete(row.id);
+            return row;
+          }
+          const readAt = confirmedReads.get(row.id);
+          return readAt ? { ...row, read_at: readAt } : row;
+        }));
       })
       .catch(() => {
         if (active)
@@ -1100,7 +1114,7 @@ export default function LostPetsArea({
     return () => {
       active = false;
     };
-  }, [client, owner, route.tab, unreadOnly, notificationAttempt]);
+  }, [client, owner, route.tab, unreadOnly, notificationAttempt, confirmedReads]);
   useEffect(() => {
     if (route.tab !== "notifications") return;
     const refresh = () => {
@@ -1173,11 +1187,13 @@ export default function LostPetsArea({
     try {
       if (!n.read_at) {
         await api.readNotification(client, n.id);
+        const readAt = new Date().toISOString();
+        confirmedReads.set(n.id, readAt);
         if (alive.current)
           setNotifications((rows) =>
             rows.map((row) =>
               row.id === n.id
-                ? { ...row, read_at: new Date().toISOString() }
+                ? { ...row, read_at: readAt }
                 : row,
             ),
           );

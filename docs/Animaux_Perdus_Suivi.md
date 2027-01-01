@@ -22,3 +22,9 @@ Aperçu avec données fictives à 320, 390 et 1280 px : listes personnelles, ouv
 ## Notifications hors application
 
 Elles ne sont pas livrées dans ce lot. Aucun projet Firebase n’existe encore pour Furrix, aucune demande de permission push ni faux état « activé » n’est ajouté. Préparation : [Notifications push](Notifications_Push.md). Le prochain lot peut brancher Android après création du projet et configuration des accès serveur ; iOS demandera aussi les accès Apple et les essais sur Mac/iPhone.
+
+## Fiabilité du consentement et des lectures — janvier 2027
+
+- La confirmation du RPC de secteur suffit à mettre à jour le rayon actif ou la suppression de la zone. La perte d'une lecture supplémentaire ne doit pas faire croire à un échec après une suppression confirmée. Pendant l'enregistrement, les champs sont verrouillés ; le prochain essai efface la confirmation précédente. Une écriture non confirmée reste signalée comme telle.
+- Dans la boîte d'alertes, une lecture confirmée ne peut pas être annulée visuellement par une actualisation lancée avant cette confirmation. Le rapprochement local est limité au client et au compte courant ; aucun acquittement n'est ajouté si le RPC échoue.
+- Aucun changement de schéma, de droits, de service distant ou de notification push. Les trois scénarios de régression sont couverts avec le client de test local.
