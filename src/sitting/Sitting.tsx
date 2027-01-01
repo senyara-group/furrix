@@ -62,33 +62,69 @@ function Payout({ s }: { s: MySitting }) {
 
 /** Nouvelles de l'animal : le journal du gardien, et sa saisie pendant la garde. */
 function News({ client, s, canWrite }: { client: FurrixClient; s: MySitting; canWrite: boolean }) {
-  const [items, setItems] = useState<SittingUpdate[] | null | 'error'>(null);
+  const [items, setItems] = useState<SittingUpdate[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [uncertain, setUncertain] = useState<{ text: string; knownIds: number[] } | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const reading = useRef(true), sending = useRef(false), version = useRef(0);
   useEffect(() => {
-    let current = true; setItems(null);
-    void listSittingUpdates(client, s.id).then((data) => { if (current) setItems(data); }).catch(() => { if (current) setItems('error'); });
-    return () => { current = false; };
+    const mine = ++version.current;
+    reading.current = true; setLoading(true); setLoadError(false);
+    void listSittingUpdates(client, s.id).then((data) => {
+      if (mine !== version.current) return;
+      setItems(data);
+      setNeedsRefresh(false);
+    }).catch(() => {
+      if (mine === version.current) setLoadError(true);
+    }).finally(() => {
+      if (mine === version.current) { reading.current = false; setLoading(false); }
+    });
+    return () => { version.current++; };
   }, [client, s.id, attempt]);
+  const refresh = () => {
+    if (reading.current || sending.current) return;
+    reading.current = true; setLoading(true); setAttempt((a) => a + 1);
+  };
+  const duplicate = !needsRefresh && !!uncertain && text.trim() === uncertain.text &&
+    !!items?.some((item) => item.author_id === s.sitter_id && item.text === uncertain.text && !uncertain.knownIds.includes(item.id));
   const send = async () => {
-    setBusy(true); setError('');
-    try { const saved = await addSittingUpdate(client, s.id, text); setItems((v) => [saved, ...(Array.isArray(v) ? v : [])]); setText(''); }
-    catch { setError('La nouvelle n’a pas été envoyée. Réessaie.'); } finally { setBusy(false); }
+    if (!canWrite || sending.current || reading.current || loadError || needsRefresh || duplicate || !text.trim()) return;
+    const mine = version.current;
+    const sent = { text: text.trim(), knownIds: (items ?? []).map((item) => item.id) };
+    sending.current = true; setBusy(true); setUncertain(null);
+    try {
+      const saved = await addSittingUpdate(client, s.id, text);
+      if (mine === version.current) {
+        setItems((v) => [saved, ...(v ?? []).filter((item) => item.id !== saved.id)]);
+        setText('');
+      }
+    } catch {
+      // Une réponse perdue ne prouve pas l'absence de publication : vérifier le journal d'abord.
+      if (mine === version.current) { setUncertain(sent); setNeedsRefresh(true); }
+    } finally {
+      sending.current = false;
+      if (mine === version.current) setBusy(false);
+    }
   };
   return <Card><Stack gap={4}>
-    <Text variant="h2">Nouvelles de {s.pet_name}</Text>
-    {items === null ? <p className="fx-t-body-sm" role="status">Chargement des nouvelles…</p>
-      : items === 'error' ? <Alert tone="err" title="Les nouvelles n’ont pas pu être chargées." actions={<Button variant="out" size="sm" icon="retry" onClick={() => setAttempt((a) => a + 1)}>Réessayer</Button>} />
+    <Row gap={3} className="gd-news__head"><Text variant="h2">Nouvelles de {s.pet_name}</Text>
+      <Button variant="out" size="sm" icon="retry" loading={loading} disabled={busy || loading} onClick={refresh}>Actualiser les nouvelles</Button>
+    </Row>
+    {loadError && <Alert tone="err" title="Les nouvelles n’ont pas pu être chargées.">Les nouvelles affichées peuvent ne plus être à jour. Actualise le journal.</Alert>}
+    {items === null ? (loading ? <p className="fx-t-body-sm" role="status">Chargement des nouvelles…</p> : null)
       : items.length ? <Log>{items.map((u) => <LogItem key={u.id} time={<span className="fx-num">{stamp(u.created_at)}</span>}>{u.text}</LogItem>)}</Log>
-      : <Text variant="body">{s.role === 'sitter' ? `Pas encore de nouvelles. Une balade, un repas : publie-les ici pour rassurer ${other(s)}.` : `Pas encore de nouvelles. ${other(s)} pourra en publier ici pendant la garde.`}</Text>}
+      : !loadError && <Text variant="body">{s.role === 'sitter' ? `Pas encore de nouvelles. Une balade, un repas : publie-les ici pour rassurer ${other(s)}.` : `Pas encore de nouvelles. ${other(s)} pourra en publier ici pendant la garde.`}</Text>}
     {canWrite ? <><Separator />
       <Field label={`Donner des nouvelles de ${s.pet_name}`} hint="Une balade, un repas, un moment : le propriétaire les lit ici.">
-        <Textarea value={text} maxLength={1000} rows={3} placeholder="Balade d’une heure, elle a bien mangé…" onChange={(e) => setText(e.target.value)} />
+        <Textarea value={text} disabled={busy} maxLength={1000} rows={3} placeholder="Balade d’une heure, elle a bien mangé…" onChange={(e) => { if (!sending.current) setText(e.target.value); }} />
       </Field>
-      {error ? <Alert tone="err" title={error} /> : null}
-      <Row><Button variant="ink" size="sm" icon="send" loading={busy} disabled={!text.trim()} onClick={() => { void send(); }}>Publier</Button></Row>
+      {uncertain && <Alert tone="warn" title="Envoi non confirmé" actions={duplicate ? <Button variant="out" size="sm" onClick={() => { setText(''); setUncertain(null); }}>Effacer le brouillon</Button> : undefined}>
+        {needsRefresh ? 'La réponse a pu se perdre. Actualise le journal pour vérifier si ta nouvelle a été publiée avant de réessayer.' : duplicate ? 'Une nouvelle identique figure maintenant dans le journal. Pour éviter un doublon, efface le brouillon ou modifie-le avant de publier.' : 'Le journal est actualisé. Vérifie que ta nouvelle n’y figure pas déjà avant de réessayer.'}</Alert>}
+      <Row><Button variant="ink" size="sm" icon="send" loading={busy} disabled={busy || loading || loadError || needsRefresh || duplicate || !text.trim()} onClick={() => { void send(); }}>Publier</Button></Row>
     </> : <Text variant="body-sm">Journal rédigé par le gardien. La fréquence des nouvelles se convient entre vous.</Text>}
   </Stack></Card>;
 }
@@ -148,8 +184,8 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
   const write = <Button as="a" href={chatHref(s.owner_id, s.sitter_id)} variant="out" icon="message">Écrire à {name}</Button>;
   const search = (label = 'Chercher un autre gardien') => <Button as="a" href={gardeHref()} icon="search">{label}</Button>;
   const problem = <Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id })} variant="danger" icon="flag">Signaler un problème</Button>;
-  const report = s.report_id ? <Alert tone="warn" title={`Signalement en cours d’examen (dossier n° ${s.report_id})`} actions={<Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id })} variant="out" size="sm">Voir le signalement</Button>}>
-    Ouvert le {stamp(s.report_at!)}. La garde, le paiement et vos échanges restent consultables.</Alert> : null;
+  const report = s.report_id ? <Alert tone={s.report_status === 'closed' ? 'info' : 'warn'} title={`${reportStateLabel(s.report_status)} (dossier n° ${s.report_id})`} actions={<Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id })} variant="out" size="sm">Voir le signalement</Button>}>
+    {s.report_at ? `Enregistré le ${stamp(s.report_at)}. ` : ''}Le statut du signalement ne modifie pas celui de la réservation ou du paiement.</Alert> : null;
   let title: string, body: ReactNode, actions: ReactNode;
 
   if (owner && phase === 'pending') {
@@ -209,23 +245,22 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
         <CheckList items={owner ? ['Convenez du lieu et de l’heure de la remise dans la conversation.', 'Pense à la laisse, à la nourriture et au carnet de santé.']
           : [`Convenez du lieu et de l’heure de la remise avec ${name}.`, `Pendant la garde, tu pourras donner des nouvelles de ${s.pet_name} ici.`]} /></Stack></Card>
       <GardeTools s={s} />
-      {report}
     </>;
     actions = <ActionBar>{write}<Button as="a" href={gardeHref({ vue: 'annuler', demande: s.id })} variant="danger">Annuler la réservation</Button></ActionBar>;
   } else if (phase === 'ongoing') {
     title = 'Garde en cours';
-    body = <><StepsCard phase={phase} /><GardeTools s={s} />{report}<News client={client} s={s} canWrite={!owner} /></>;
+    body = <><StepsCard phase={phase} /><GardeTools s={s} /><News client={client} s={s} canWrite={!owner} /></>;
     actions = <ActionBar>{write}{problem}</ActionBar>;
   } else if (phase === 'done') {
     title = 'Garde terminée';
     body = <><StepsCard phase={phase} /><Alert tone="ok" title={owner ? `${s.pet_name} est de retour` : 'Garde terminée'}>Garde terminée le {when(s.ends_at).toLowerCase()}.</Alert>
-      {report}<Note>Le moment du versement au gardien et les avis sont encore à définir.</Note><News client={client} s={s} canWrite={!owner && Date.now() < new Date(s.ends_at).getTime() + 86400_000} /></>;
+      <Note>Le moment du versement au gardien et les avis sont encore à définir.</Note><News client={client} s={s} canWrite={!owner && Date.now() < new Date(s.ends_at).getTime() + 86400_000} /></>;
     actions = <ActionBar>{owner ? <Button as="a" href={gardeHref()} icon="homeDoor">Refaire garder {s.pet_name}</Button> : null}{problem}</ActionBar>;
   } else {
     const byMe = s.cancelled_by === (owner ? s.owner_id : s.sitter_id);
     title = 'Réservation annulée';
     body = <><StepsCard phase={phase} /><Alert tone="info" title={byMe ? 'Ta réservation est annulée' : `${name} a annulé la réservation`}>
-      {byMe ? `Nous avons prévenu ${name}.` : s.cancel_note ? `« ${s.cancel_note} »` : ''} Le remboursement suit des conditions encore à définir ; son montant et sa date s’afficheront ici.</Alert>{report}</>;
+      {byMe ? `Nous avons prévenu ${name}.` : s.cancel_note ? `« ${s.cancel_note} »` : ''} Aucun remboursement n’est déduit de l’annulation de la réservation.</Alert></>;
     actions = <ActionBar>{owner ? search() : <Button as="a" href={gardeHref({ vue: 'mes-gardes' })} variant="out">Mes gardes</Button>}</ActionBar>;
   }
   return <section aria-label={shownCancellation?'Suivi de la demande':title}>
@@ -238,6 +273,7 @@ export function SittingView({ client, s, onChange }: { client: FurrixClient; s: 
       {error ? <Alert tone="err" title={error} /> : null}
       {shownCancellation ? <Alert tone="warn" title={cancellationMessages[shownCancellation.problem].title}>{cancellationMessages[shownCancellation.problem].detail}</Alert> : null}
       {!shownCancellation && body}
+      {report ?? ((shownCancellation || (phase !== 'ongoing' && phase !== 'done')) ? <Row><Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id, ...(shownCancellation ? { motif: 'paiement' as const } : {}) })} variant="quiet" icon="flag">Signaler un problème</Button></Row> : null)}
     </DetailLayout>
   </section>;
 }
@@ -301,56 +337,103 @@ export function CancelView({ client, s, onChange }: { client: FurrixClient; s: M
   </section>;
 }
 
-const disputeSteps = (status:MySitting['report_status']): Array<{ label: string; state: StepState }> => [{ label: 'Signalé', state: 'done' }, { label: 'Examen par Furrix', state: status==='reviewing'?'now':status==='closed'?'done':'todo' }, { label: 'Clôture', state: status==='closed'?'done':'todo' }];
+const reportStateLabel = (status: MySitting['report_status']) => status === 'closed' ? 'Signalement clos' : status === 'reviewing' ? 'Signalement en cours d’examen' : 'Signalement enregistré';
+const disputeSteps = (status: MySitting['report_status']): Array<{ label: string; state: StepState }> => status === 'closed'
+  ? [{ label: 'Signalé', state: 'done' }, { label: 'Clôture', state: 'done' }]
+  : [{ label: 'Signalé', state: 'done' }, { label: 'Examen par Furrix', state: status === 'reviewing' ? 'now' : 'todo' }, { label: 'Clôture', state: 'todo' }];
 
-/** Signaler un problème, bloquer, puis suivre le litige (planches « Signaler un problème » et « Litige ouvert »). */
-export function ProblemView({ client, s, onChange }: { client: FurrixClient; s: MySitting; onChange: (s: MySitting) => void }) {
+/** Le statut du signalement n'est jamais celui d'une réservation, d'un paiement ou d'un remboursement. */
+export function ProblemView({ client, s, initialCategory, onChange }: { client: FurrixClient; s: MySitting; initialCategory?: SittingReportCategory; onChange: (s: MySitting) => void }) {
   const name = other(s);
-  const [category, setCategory] = useState<SittingReportCategory | null>(null);
+  const [category, setCategory] = useState<SittingReportCategory | null>(initialCategory ?? null);
   const [details, setDetails] = useState('');
-  const [busy, setBusy] = useState<'report' | 'block' | null>(null);
+  const [busy, setBusy] = useState<'report' | 'block' | 'refresh' | null>(null);
   const [error, setError] = useState('');
   const [blocked, setBlocked] = useState(false);
-  const back = { label: 'Retour à la garde', onClick: () => go(gardeHref({ vue: 'suivi', demande: s.id })) };
-  if (s.report_id) return <section aria-label="Litige ouvert">
-    <PageHeader back={back} title="Litige ouvert" status={<StatusBadge status="alert">{s.report_status==='reviewing'?'En cours d’examen':s.report_status==='closed'?'Dossier clos':'Signalement enregistré'}</StatusBadge>} showTitleOnPhone />
-    <DetailLayout aside={<Side client={client} s={s} />} actions={<ActionBar><Button as="a" href={gardeHref({ vue: 'suivi', demande: s.id })} variant="out">Retour à la garde</Button></ActionBar>}>
-      <Card calm><Stack gap={3}><Text variant="kicker">Traitement du litige</Text><Steps label="Étapes du litige" steps={disputeSteps(s.report_status)} /></Stack></Card>
-      <Card><Stack gap={3}><Text variant="h2">Ton signalement est enregistré</Text>
-        <Text variant="body">Dossier n° {s.report_id} ouvert le {stamp(s.report_at!)}. Il est disponible pour l’équipe Furrix, qui peut demander sa version à {name}.</Text>
-        <CheckList items={['La garde, le paiement et vos échanges restent consultables.']} />
-        <Note>Délai d’examen, suspension éventuelle du versement et issues possibles (remboursement partiel ou total) : encore à définir.</Note>
-      </Stack></Card>
-      <Note>Ton signalement est enregistré. Aucune réponse de l’équipe n’a encore été publiée ici.</Note>
-    </DetailLayout>
-  </section>;
+  const [newReport, setNewReport] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState(false);
+  const [existingReport, setExistingReport] = useState(false);
+  const lock = useRef(false), alive = useRef(true);
+  const latestS = useRef(s); latestS.current = s;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const follow = gardeHref({ vue: 'suivi', demande: s.id });
+  const back = { label: 'Retour à la garde', onClick: () => go(follow) };
+  const begin = (action: NonNullable<typeof busy>) => {
+    if (lock.current) return false;
+    lock.current = true; setBusy(action); setError(''); return true;
+  };
+  const end = () => { lock.current = false; if (alive.current) setBusy(null); };
+  const refresh = async () => {
+    if (!begin('refresh')) return;
+    try {
+      const current = (await listMySittings(client, s.id)).find(item => item.id === s.id);
+      if (!current) throw Error('missing');
+      if (alive.current) {
+        setNeedsCheck(false);
+        if (current.report_id !== s.report_id || current.report_status !== 'closed') setNewReport(false);
+        onChange(current);
+      }
+    } catch { if (alive.current) setError('Le signalement n’a pas pu être actualisé. Vérifie ta connexion.'); }
+    finally { end(); }
+  };
   const send = async () => {
+    if (lock.current || needsCheck) return;
     if (!category) { setError('Choisis de quoi il s’agit.'); return; }
     if (details.trim().length < 10) { setError('Décris ce qui s’est passé en quelques mots (10 caractères au moins).'); return; }
-    setBusy('report'); setError('');
-    try { const saved = await reportSitting(client, s.id, category, details); onChange({ ...s, report_id: saved.id, report_status: saved.status, report_at: saved.created_at }); }
-    catch { setError('Ton signalement n’a pas été enregistré. Réessaie.'); } finally { setBusy(null); }
+    if (!begin('report')) return;
+    try {
+      const saved = await reportSitting(client, s.id, category, details);
+      if (saved.sitting_id !== s.id || saved.reporter_id !== (s.role === 'owner' ? s.owner_id : s.sitter_id)) throw Error('invalid_report');
+      if (alive.current && latestS.current.id === s.id && latestS.current.role === s.role) {
+        setExistingReport(saved.category !== category || saved.details !== details.trim());
+        setNewReport(false); setDetails(''); setNeedsCheck(false);
+        onChange({ ...latestS.current, report_id: saved.id, report_status: saved.status, report_at: saved.created_at });
+      }
+    } catch { if (alive.current) setNeedsCheck(true); }
+    finally { end(); }
   };
   const block = async () => {
-    setBusy('block'); setError('');
-    try { await blockSittingContact(client, s.role === 'owner' ? s.sitter_id : s.owner_id); setBlocked(true); }
-    catch { setError('Le blocage n’a pas été confirmé. Réessaie.'); } finally { setBusy(null); }
+    if (!begin('block')) return;
+    try { await blockSittingContact(client, s.role === 'owner' ? s.sitter_id : s.owner_id); if (alive.current) setBlocked(true); }
+    catch { if (alive.current) setError('Le blocage n’a pas été confirmé. Réessaie.'); } finally { end(); }
   };
+  const closed = s.report_status === 'closed';
+  if (s.report_id && (!closed || !newReport)) {
+    const title = closed ? 'Litige clos' : 'Litige ouvert';
+    return <section aria-label={title}>
+      <PageHeader back={back} title={title} status={<StatusBadge status={closed ? 'stop' : 'alert'}>{reportStateLabel(s.report_status)}</StatusBadge>} showTitleOnPhone />
+      <DetailLayout aside={<Side client={client} s={s} />} actions={<ActionBar>
+        <Button as="a" href={follow} variant="out">Retour à la garde</Button>
+        {closed && <Button variant="ink" disabled={!!busy} onClick={() => { setNewReport(true); setCategory(initialCategory ?? null); setDetails(''); setExistingReport(false); }}>Nouveau signalement</Button>}
+      </ActionBar>}>
+        {error && <Alert tone="err" title={error} />}
+        {existingReport && <Alert tone="info" title="Un signalement existe déjà">Le serveur a retourné le dossier existant. Aucun nouveau contenu n’est confirmé.</Alert>}
+        <Card calm><Stack gap={3}><Text variant="kicker">Traitement du litige</Text><Steps label="Étapes du litige" steps={disputeSteps(s.report_status)} /></Stack></Card>
+        <Card><Stack gap={3}><Text variant="h2">{closed ? 'Ton dossier est clos' : s.report_status === 'reviewing' ? 'Ton signalement est en cours d’examen' : 'Ton signalement est enregistré'}</Text>
+          <Text variant="body">Dossier n° {s.report_id}{s.report_at ? ` enregistré le ${stamp(s.report_at)}` : ''}. {closed ? 'La clôture ne confirme aucune décision financière.' : 'Il est disponible pour l’équipe Furrix.'}</Text>
+          <Note>Le signalement ne confirme ni annulation, ni remboursement, ni suspension du versement. Vérifie le suivi de la garde pour son état actuel.</Note>
+          <Button variant="out" size="sm" icon="retry" loading={busy === 'refresh'} disabled={!!busy} onClick={() => { void refresh(); }}>Actualiser le signalement</Button>
+        </Stack></Card>
+      </DetailLayout>
+    </section>;
+  }
   return <section aria-label="Signaler un problème">
     <PageHeader back={back} title="Signaler un problème" showTitleOnPhone />
     <DetailLayout aside={<Side client={client} s={s} />}
-      actions={<ActionBar><Button variant="ink" icon="send" loading={busy === 'report'} disabled={busy === 'block'} onClick={() => { void send(); }}>Envoyer le signalement</Button>
-        <Button as="a" href={gardeHref({ vue: 'suivi', demande: s.id })} variant="out">Annuler</Button></ActionBar>}>
+      actions={<ActionBar><Button variant="ink" icon="send" loading={busy === 'report'} disabled={!!busy || needsCheck} onClick={() => { void send(); }}>Envoyer le signalement</Button>
+        {closed && newReport ? <Button variant="out" disabled={!!busy} onClick={() => setNewReport(false)}>Retour au dossier clos</Button> : <Button as="a" href={follow} variant="out">Annuler</Button>}</ActionBar>}>
       <Alert tone="warn" title={`Urgence pour ${s.pet_name} ?`}>Contacte d’abord un vétérinaire ou les secours. Ce formulaire ne remplace pas une aide immédiate.</Alert>
+      {category === 'paiement' && <Alert tone="info" title="Signalement de paiement">Ce signalement ne déclenche ni annulation ni remboursement. Il permet de signaler la situation à l’équipe Furrix.</Alert>}
+      {needsCheck && <Alert tone="warn" title="Envoi du signalement non confirmé" actions={<Button variant="out" size="sm" icon="retry" loading={busy === 'refresh'} disabled={!!busy} onClick={() => { void refresh(); }}>Actualiser le signalement</Button>}>La réponse a pu se perdre. Vérifie le dossier avant de renvoyer du contenu.</Alert>}
       {error ? <Alert tone="err" title={error} /> : null}
       <Card calm><Stack gap={4}>
-        <Stack gap={2}><Text variant="label" as="p">De quoi s’agit-il ?</Text><OptionGroup aria-label="Catégorie" value={category} onChange={setCategory} options={categories} /></Stack>
-        <Field label="Décris ce qui s’est passé"><Textarea value={details} maxLength={2000} rows={4} placeholder={`Dates, faits, échanges avec ${name}…`} onChange={(e) => setDetails(e.target.value)} /></Field>
+        <Stack gap={2}><Text variant="label" as="p">De quoi s’agit-il ?</Text><OptionGroup aria-label="Catégorie" value={category} onChange={(v) => { if (!lock.current) setCategory(v); }} options={categories.map(c => ({ ...c, disabled: !!busy }))} /></Stack>
+        <Field label="Décris ce qui s’est passé"><Textarea value={details} disabled={!!busy} maxLength={2000} rows={4} placeholder={`Dates, faits, échanges avec ${name}…`} onChange={(e) => { if (!lock.current) setDetails(e.target.value); }} /></Field>
       </Stack></Card>
       <Card calm><Stack gap={3}><Text variant="h3">Bloquer {name}</Text>
         <Text variant="body">Bloquer coupe la conversation, mais la demande, la réservation et le signalement restent consultables.</Text>
         {blocked ? <Alert tone="ok" title="Blocage effectué">{name} et toi ne pouvez plus vous écrire.</Alert>
-          : <Row><Button variant="quiet" icon="block" loading={busy === 'block'} disabled={busy === 'report'} onClick={() => { void block(); }}>Bloquer {name}</Button></Row>}
+          : <Row><Button variant="quiet" icon="block" loading={busy === 'block'} disabled={!!busy} onClick={() => { void block(); }}>Bloquer {name}</Button></Row>}
       </Stack></Card>
     </DetailLayout>
   </section>;

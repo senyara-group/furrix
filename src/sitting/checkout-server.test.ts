@@ -19,7 +19,8 @@ function setup() {
  attach:vi.fn<CheckoutStore['attach']>().mockResolvedValue(undefined),release:vi.fn<CheckoutStore['release']>().mockResolvedValue(undefined)};
  const provider={verifyPlatform:vi.fn<CheckoutProvider['verifyPlatform']>().mockResolvedValue(undefined),
  status:vi.fn<CheckoutProvider['status']>().mockResolvedValue({charges:true,payouts:true}),
- create:vi.fn<CheckoutProvider['create']>().mockResolvedValue({id:'cs_test_Example',status:'open',url})};
+ create:vi.fn<CheckoutProvider['create']>().mockResolvedValue({id:'cs_test_Example',status:'open',url}),
+ retrieve:vi.fn<CheckoutProvider['retrieve']>().mockResolvedValue({id:'cs_test_Example',status:'open',url})};
  return {store,provider,handler:checkoutHandler(store,provider,options)};
 }
 function req(body:unknown={request_id:request},token:string|null=jwt(),method='POST') {
@@ -105,10 +106,42 @@ it('refuse une tentative attribuée à un autre propriétaire et libère seuleme
  expect((await handler(req())).status).toBe(503);expect(provider.status).not.toHaveBeenCalled();expect(store.release).toHaveBeenCalledWith(attempt,claim);
 });
 it('un lien hors de Stripe ne sort jamais dans une réponse',async()=>{
- const {handler,provider}=setup();provider.create.mockResolvedValue({id:'cs_test_Example',status:'open',url:'https://other.test'});
+ const {handler,provider}=setup();provider.retrieve.mockResolvedValue({id:'cs_test_Example',status:'open',url:'https://other.test'});
  expect((await handler(req())).status).toBe(503);
 });
 it('un échec de libération ne détruit pas le résultat enregistré',async()=>{
  const {handler,store}=setup();store.release.mockRejectedValue(Error('network'));expect((await handler(req())).status).toBe(200);
  expect(store.attach).toHaveBeenCalledWith(attempt,'cs_test_Example');
+});
+
+// Un POST idempotent peut renvoyer le corps historique d’une session qui a changé depuis.
+it('session enregistrée : relit la session exacte, sans rejouer la création',async()=>{
+ const {handler,store,provider}=setup();store.prepare.mockResolvedValue({...stored(),session:'cs_test_Example'});
+ const response=await handler(req());expect(response.status).toBe(200);
+ expect(provider.create).not.toHaveBeenCalled();expect(provider.retrieve).toHaveBeenCalledWith(stored().saved,'cs_test_Example',clock/1000);
+ expect(store.attach).not.toHaveBeenCalled();expect(store.release).toHaveBeenCalledWith(attempt,claim);
+});
+it.each(['complete','expired','reconciliation_required'])('session déjà connue devenue %s : aucun lien ni création',async status=>{
+ const {handler,store,provider}=setup();store.prepare.mockResolvedValue({...stored(),session:'cs_test_Example'});
+ provider.retrieve.mockResolvedValue({id:'cs_test_Example',status,url:null});
+ const response=await handler(req());expect(response.status).toBe(409);expect(await response.json()).toEqual({status:'reconciliation_required'});
+ expect(provider.create).not.toHaveBeenCalled();expect(store.release).toHaveBeenCalled();
+});
+it('réponse historique ouverte après POST : rapprochement si la relecture révèle une session terminée',async()=>{
+ const {handler,store,provider}=setup();provider.retrieve.mockResolvedValue({id:'cs_test_Example',status:'complete',url:null});
+ const response=await handler(req());expect(response.status).toBe(409);expect(await response.json()).toEqual({status:'reconciliation_required'});
+ expect(store.attach).toHaveBeenCalledWith(attempt,'cs_test_Example');
+ expect(store.attach.mock.invocationCallOrder[0]).toBeLessThan(provider.retrieve.mock.invocationCallOrder[0]!);
+});
+it('relecture impossible : conserve la session enregistrée et la relit au nouvel essai sans POST',async()=>{
+ const {handler,store,provider}=setup();provider.retrieve.mockRejectedValueOnce(Error('network'));
+ const response=await handler(req());expect(response.status).toBe(503);expect(await response.json()).toEqual({status:'unavailable'});
+ expect(store.attach).toHaveBeenCalledWith(attempt,'cs_test_Example');
+ store.prepare.mockResolvedValue({...stored(),session:'cs_test_Example'});
+ expect((await handler(req())).status).toBe(200);expect(provider.create).toHaveBeenCalledTimes(1);expect(provider.retrieve).toHaveBeenCalledTimes(2);
+});
+it('identifiant de session relue incohérent : aucun lien et aucune création',async()=>{
+ const {handler,store,provider}=setup();store.prepare.mockResolvedValue({...stored(),session:'cs_test_Example'});
+ provider.retrieve.mockResolvedValue({id:'cs_test_Other',status:'open',url});
+ expect((await handler(req())).status).toBe(503);expect(provider.create).not.toHaveBeenCalled();expect(store.attach).not.toHaveBeenCalled();
 });

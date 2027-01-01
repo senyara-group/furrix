@@ -16,7 +16,7 @@ it('garde payée : parcours expliqué, aucune action d’annulation ou de rembou
   expect(screen.getByText('selon conditions, non fixées')).toBeTruthy();
   expect((screen.getByRole('button', { name: 'Demander l’annulation (bientôt)' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('button', { name: /Confirmer|Rembourser/ })).toBeNull();
-  expect(screen.getByRole('link', { name: 'Contacter l’équipe Furrix' }).getAttribute('href')).toBe(`#/garde?vue=probleme&demande=${id}`);
+  expect(screen.getByRole('link', { name: 'Contacter l’équipe Furrix' }).getAttribute('href')).toBe(`#/garde?vue=probleme&demande=${id}&motif=paiement`);
   expect(screen.getByRole('link', { name: 'Garder la réservation' }).getAttribute('href')).toBe(`#/garde?vue=suivi&demande=${id}`);
 });
 

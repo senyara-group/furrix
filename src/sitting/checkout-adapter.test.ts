@@ -15,7 +15,7 @@ const session = (extra: object = {}) => Response.json({
 });
 function setup() {
   const send = vi.fn<typeof fetch>().mockImplementation(async (url) => String(url).endsWith('/v1/account') ? Response.json({ id: FURRIX_STRIPE_SANDBOX }) : session());
-  return { send, create: sittingCheckout({ enabled: true, secret: 'sk_test_fake', transport: send }).create };
+  return { send, ...sittingCheckout({ enabled: true, secret: 'sk_test_fake', transport: send }) };
 }
 
 it('reste inactif sans ouverture explicite et refuse la production avant tout appel', async () => {
@@ -125,4 +125,64 @@ it('reprend la tentative après un refus de validation Stripe sans changer sa cl
   expect(body.get('allowed_payment_method_types[0]')).toBe('card');
   expect(body.has('payment_method_types[0]')).toBe(false);
  }
+});
+
+const currentSession = (extra: object = {}) => session({
+  metadata: { furrix_attempt: saved.id }, payment_status: 'unpaid',
+  after_expiration: null, recovered_from: null, ...extra,
+});
+
+it('relit la session connue uniquement en GET sous le compte Connect et sans clé d’idempotence', async () => {
+  const { send, retrieve } = setup();
+  send.mockResolvedValueOnce(Response.json({ id: FURRIX_STRIPE_SANDBOX })).mockResolvedValueOnce(currentSession());
+  expect(await retrieve(saved, 'cs_test_example', now)).toEqual({id:'cs_test_example',status:'open',url:'https://checkout.stripe.com/c/pay/cs_test_example'});
+  expect(send.mock.calls[0]?.[1]?.headers).not.toHaveProperty('Stripe-Account');
+  expect(send.mock.calls[1]?.[0]).toBe('https://api.stripe.com/v1/checkout/sessions/cs_test_example');
+  expect(send.mock.calls[1]?.[1]).toMatchObject({method:'GET',headers:{'Stripe-Account':'acct_sitter'}});
+  expect(send.mock.calls[1]?.[1]?.headers).not.toHaveProperty('Idempotency-Key');
+  expect(send.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+});
+
+it.each(['complete', 'expired'])('relecture %s : ignore même une ancienne URL encore présente',async status=>{
+  const {send,retrieve}=setup();
+  send.mockResolvedValueOnce(Response.json({ id:FURRIX_STRIPE_SANDBOX })).mockResolvedValueOnce(currentSession({status}));
+  expect(await retrieve(saved,'cs_test_example',now)).toEqual({id:'cs_test_example',status,url:null});
+});
+
+it.each([
+  {payment_status:'paid'}, {payment_status:'no_payment_required'},
+  {after_expiration:{recovery:{enabled:true}}}, {recovered_from:'cs_test_other'},
+])('relecture ambiguë ou récupérable : rapprochement sans lien %j',async extra=>{
+  const {send,retrieve}=setup();
+  send.mockResolvedValueOnce(Response.json({id:FURRIX_STRIPE_SANDBOX})).mockResolvedValueOnce(currentSession(extra));
+  expect(await retrieve(saved,'cs_test_example',now)).toEqual({id:'cs_test_example',status:'reconciliation_required',url:null});
+});
+
+it.each([
+  {id:'cs_test_other'}, {livemode:true}, {amount_total:1}, {currency:'usd'},
+  {client_reference_id:'other'}, {metadata:{}}, {expires_at:saved.expires_at+1},
+  {payment_status:undefined}, {payment_method_types:['card','sepa_debit']},
+  {url:'https://other.test/pay'},
+])('relecture incohérente refusée sans recréer de session : %j',async extra=>{
+  const {send,retrieve}=setup();
+  send.mockResolvedValueOnce(Response.json({id:FURRIX_STRIPE_SANDBOX})).mockResolvedValueOnce(currentSession(extra));
+  await expect(retrieve(saved,'cs_test_example',now)).rejects.toThrow('invalid_checkout');
+  expect(send.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
+});
+
+it('refuse la production, les identifiants invalides et les tentatives expirées avant une relecture',async()=>{
+  const {send,retrieve}=setup();
+  await expect(sittingCheckout({enabled:true,secret:'sk_live_fake',transport:send}).retrieve(saved,'cs_test_example',now)).rejects.toThrow('test_key_required');
+  await expect(retrieve(saved,'cs_live_example',now)).rejects.toThrow('invalid_session');
+  await expect(retrieve(saved,'cs_test_example',saved.expires_at)).rejects.toThrow('attempt_expired');
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('une autre plateforme ou une relecture Stripe en erreur ne crée jamais de session de remplacement',async()=>{
+  const {send,retrieve}=setup();
+  send.mockResolvedValueOnce(Response.json({id:'acct_other'}));
+  await expect(retrieve(saved,'cs_test_example',now)).rejects.toThrow('wrong_sandbox');
+  send.mockResolvedValueOnce(Response.json({id:FURRIX_STRIPE_SANDBOX})).mockResolvedValueOnce(Response.json({error:{code:'resource_missing'}},{status:404}));
+  await expect(retrieve(saved,'cs_test_example',now)).rejects.toThrow('stripe_unavailable');
+  expect(send.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
 });

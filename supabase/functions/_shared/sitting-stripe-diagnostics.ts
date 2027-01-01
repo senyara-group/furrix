@@ -2,7 +2,8 @@ export type PaymentStripeOperation =
   | "platform"
   | "create_session"
   | "read_session"
-  | "expire_session";
+  | "expire_session"
+  | "read_post_payment";
 export type PaymentStripeDiagnostic = {
   event: "sitting_stripe_error";
   operation: PaymentStripeOperation;

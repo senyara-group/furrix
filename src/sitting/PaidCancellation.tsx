@@ -2,6 +2,9 @@ import { Alert, Button, ButtonRow, Card, DetailLayout, Note, PageHeader, Recap, 
 import { gardeHref } from './links';
 import { money, period, units } from './format';
 import type { MySitting } from './types';
+import type { FurrixClient } from '../services/supabaseClient';
+import { PaidCancellationSandboxView } from './PaidCancellationSandboxView';
+import { paidSandboxUiEnabled } from './paidCancellationSandbox';
 
 const go = (href: string) => { window.location.hash = href; };
 
@@ -11,7 +14,8 @@ const go = (href: string) => { window.location.hash = href; };
  * cet écran l'explique au lieu de proposer une action qui échouerait. Aucun remboursement n'est lancé.
  * Les règles (qui demande, qui valide, montant, frais, commission) restent à décider : voir docs/Paiements_Annulation_Remboursement.md.
  */
-export function PaidCancellationView({ s }: { s: MySitting }) {
+export function PaidCancellationView({ s, client }: { s: MySitting; client?: FurrixClient }) {
+  if(client && paidSandboxUiEnabled())return <PaidCancellationSandboxView key={s.id+':'+s.role} client={client} s={s}/>;
   const owner = s.role === 'owner';
   const name = s.other_name?.trim() || (owner ? 'Le gardien' : 'Le propriétaire');
   const paid = s.units * s.unit_price_cents;
@@ -29,7 +33,7 @@ export function PaidCancellationView({ s }: { s: MySitting }) {
         </Recap></Stack></Card>}
       actions={<ButtonRow>
         <Button as="a" href={follow} variant="out">Garder la réservation</Button>
-        <Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id })} variant="ink">Contacter l’équipe Furrix</Button>
+        <Button as="a" href={gardeHref({ vue: 'probleme', demande: s.id, motif: 'paiement' })} variant="ink">Contacter l’équipe Furrix</Button>
       </ButtonRow>}>
       <Alert tone="info" title="L’annulation d’une garde payée n’est pas encore ouverte">
         Pendant la phase de test, Furrix ne lance aucun remboursement depuis l’application. Ta réservation reste valable. Si tu ne peux pas assurer ou utiliser cette garde, préviens {name} dans la conversation et contacte l’équipe Furrix.
