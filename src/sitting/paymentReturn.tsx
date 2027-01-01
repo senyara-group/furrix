@@ -77,6 +77,12 @@ export function useCheckoutSettle(client: FurrixClient, id: string | null, onSit
     setSitting(null);
     return stop;
   }, [client, id]);
+  useEffect(() => {
+    if (!id) return;
+    const resume = () => { if (!document.hidden && readCheckoutStart() === id) start(); };
+    document.addEventListener('visibilitychange', resume);
+    return () => document.removeEventListener('visibilitychange', resume);
+  }, [id, start]);
   return { phase, sitting, start };
 }
 

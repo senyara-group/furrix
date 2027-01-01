@@ -159,6 +159,34 @@ it('application fermée puis rouverte sur le paiement : la vérification reprend
   expect(screen.queryByRole('button', { name: 'Ouvrir Stripe en mode test' })).toBeNull();
 });
 
+it('application remise au premier plan sans événement de fermeture : une relecture confirme uniquement depuis la base', async () => {
+  markCheckoutStart(id);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  vi.spyOn(service, 'listMySittings')
+    .mockResolvedValueOnce([row()])
+    .mockResolvedValue([row({ status: 'confirmed', paid_at: new Date().toISOString() })]);
+  render(<CheckoutPanel client={client} s={row()} onChange={vi.fn()} />);
+  await flush();
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await flush();
+  expect(screen.getByText('Paiement confirmé')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Ouvrir Stripe|Rouvrir/ })).toBeNull();
+  hidden.mockRestore();
+});
+
+it('retour au premier plan sans repère Stripe : aucune relecture et le paiement reste disponible', async () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  const read = vi.spyOn(service, 'listMySittings');
+  render(<CheckoutPanel client={client} s={row()} onChange={vi.fn()} />);
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await flush();
+  expect(read).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Ouvrir Stripe en mode test' })).toBeTruthy();
+  hidden.mockRestore();
+});
+
 it('téléphone : le repère survit à la fermeture de l’application (localStorage), même contenu minimal', async () => {
   const { Capacitor } = await import('@capacitor/core');
   const native = vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
