@@ -66,10 +66,13 @@ it('erreur et réponse incohérente ne dévoilent aucun détail',async()=>{
  expect(await (await handler(req({action:'read',sitting_id:sitting}))).json()).toEqual({status:'unavailable'});
 });
 const fixture=JSON.stringify({version:'test',owner:{'7_days_to_48h':{refund_basis_points:5000,refund_application_fee:false}},sitter:{}});
-const ready={requested:'true',project:'https://jemikzqgbpaivlujnfgl.supabase.co',key:'sk_test_fixture',recipe:'true',policy:fixture,execution:'true',postEvents:'true',postSecret:'whsec_fixture'};
+const ready={requested:'true',project:'https://jemikzqgbpaivlujnfgl.supabase.co',key:'sk_test_fixture',recipe:'true',policy:fixture,execution:'true',postEvents:'true',postSecret:'whsec_fixture',checkoutEvents:'true',checkoutSecret:'whsec_checkoutfixture'};
 it('politique explicite, recette DEV et réception post-paiement nécessaires à l’exécution',()=>{
  expect(cancellationSandboxReadiness(ready)).toMatchObject({enabled:true,executionEnabled:true});
  for(const over of [{requested:undefined},{recipe:undefined},{policy:undefined},{project:'https://prod.supabase.co'},{key:'sk_live_fixture'}])expect(cancellationSandboxReadiness({...ready,...over})).toMatchObject({enabled:false,executionEnabled:false});
  for(const over of [{execution:undefined},{postEvents:undefined},{postSecret:''}])expect(cancellationSandboxReadiness({...ready,...over})).toMatchObject({enabled:true,executionEnabled:false});
+});
+it.each([{checkoutEvents:undefined},{checkoutSecret:''},{checkoutSecret:'invalid'},{checkoutSecret:'whsec_fixture'}])('bloque le remboursement si la destination Checkout est indisponible ou partage le secret : %j',over=>{
+ expect(cancellationSandboxReadiness({...ready,...over})).toMatchObject({enabled:true,executionEnabled:false});
 });
 it.each([{}, {version:'test',owner:{'7_days_to_48h':{refund_basis_points:5000}},sitter:{}},{version:'test',owner:{during:{refund_basis_points:5000,refund_application_fee:false}},sitter:{}},{version:'test',owner:{'7_days_to_48h':{refund_basis_points:0,refund_application_fee:true}},sitter:{}},{version:'test',owner:{},sitter:{}}])('politique incomplète ou hors périmètre : %j',p=>expect(parseCancellationPolicy(JSON.stringify(p))).toBeNull());

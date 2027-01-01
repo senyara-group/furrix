@@ -22,9 +22,13 @@ export function parseCancellationPolicy(raw:string|undefined):CancellationPolicy
   return Object.keys(policy.owner).length+Object.keys(policy.sitter).length>0?policy:null;
  }catch{return null;}
 }
-export function cancellationSandboxReadiness(input:{requested:string|undefined;project:string;key:string;recipe:string|undefined;policy:string|undefined;execution:string|undefined;postEvents:string|undefined;postSecret:string}){
+export function cancellationSandboxReadiness(input:{requested:string|undefined;project:string;key:string;recipe:string|undefined;policy:string|undefined;execution:string|undefined;postEvents:string|undefined;postSecret:string;checkoutEvents:string|undefined;checkoutSecret:string}){
  const policy=parseCancellationPolicy(input.policy);
  const enabled=checkoutEnabled(input.requested,input.project,input.key,input.recipe)&&policy!==null;
- const executionEnabled=enabled&&input.execution==="true"&&paymentEventsConfigured(input.postEvents,input.postSecret);
+ // Les destinations Connect doivent être configurées séparément. Ceci contrôle
+ // seulement la configuration, pas la réception effective des événements hébergés.
+ const executionEnabled=enabled&&input.execution==="true"&&
+  paymentEventsConfigured(input.checkoutEvents,input.checkoutSecret)&&
+  paymentEventsConfigured(input.postEvents,input.postSecret)&&input.postSecret!==input.checkoutSecret;
  return {enabled,executionEnabled,policy};
 }
