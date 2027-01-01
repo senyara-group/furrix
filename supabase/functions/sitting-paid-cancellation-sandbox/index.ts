@@ -10,6 +10,8 @@ const settings=cancellationSandboxReadiness({
  project,key,recipe:Deno.env.get("FURRIX_STRIPE_PAYMENT_RECIPE_ENABLED"),
  policy:Deno.env.get("FURRIX_STRIPE_PAID_CANCELLATION_POLICY"),
  execution:Deno.env.get("FURRIX_STRIPE_PAID_REFUND_EXECUTION_ENABLED"),
+ checkoutEvents:Deno.env.get("FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED"),
+ checkoutSecret:Deno.env.get("STRIPE_FURRIX_PAYMENT_EVENTS_SECRET")??"",
  postEvents:Deno.env.get("FURRIX_STRIPE_POST_PAYMENT_EVENTS_ENABLED"),
  postSecret:Deno.env.get("STRIPE_FURRIX_POST_PAYMENT_EVENTS_SECRET")??"",
 });

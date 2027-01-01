@@ -105,3 +105,7 @@ annulée lors de la recette ; aucun montant réel.
   restent exclus tant que le PSP n'a pas confirmé la solution retenue.
 
 Aucune modification distante, clé, dépense ou mise en production dans ce lot.
+
+### Verrou supplémentaire avant remboursement de test
+
+Le serveur exige les deux drapeaux de réception actifs (`FURRIX_STRIPE_PAYMENT_EVENTS_ENABLED` et `FURRIX_STRIPE_POST_PAYMENT_EVENTS_ENABLED`) et deux secrets de signature valides et distincts. Un secret manquant, invalide ou partagé laisse la simulation et la revue disponibles mais interdit le POST de remboursement. La recette locale vérifie le rejet des signatures croisées et l'absence de POST si le verrou est fermé. Ce contrôle de configuration ne prouve pas une livraison Stripe hébergée ; la checklist ci-dessus demeure obligatoire.
