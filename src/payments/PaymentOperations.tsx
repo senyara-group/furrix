@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PostPaymentHistory } from './PostPaymentHistory';
 import { Alert, Button, ButtonRow, Card, EmptyState, Facts, FurrixScope, Loading, Log, LogItem, Note, PageHeader, Stack, StatusBadge, Text } from '../design-system';
 import type { FurrixClient } from '../services/supabaseClient';
+import { PayoutHoldQueue } from './PayoutHoldQueue';
 import { PaidCancellationOperator } from './PaidCancellationOperator';
 import { paidSandboxUiEnabled } from '../sitting/paidCancellationSandbox';
 import { money, serviceLabel, stamp } from '../sitting/format';
@@ -52,7 +53,7 @@ export function PaymentOperations({ client, dossier }: { client: FurrixClient; d
     {allowed === null ? <Loading label="Vérification de tes droits…" />
       : !allowed ? <Stack gap={4}><PageHeader title="Suivi des paiements" back={{ label: 'Mon compte', onClick: () => { window.location.hash = '#/compte'; } }} />
         <Alert tone="err" title="Accès réservé">Cet espace est réservé aux comptes de l’équipe autorisés à suivre les paiements.</Alert></Stack>
-      : dossier ? <Dossier key={dossier} client={client} attempt={dossier} /> : <Stack gap={4}><ReviewList client={client} />{paidSandboxUiEnabled()&&<PaidCancellationOperator client={client} dossierHref={dossierHref}/>}</Stack>}
+      : dossier ? <Dossier key={dossier} client={client} attempt={dossier} /> : <Stack gap={4}><ReviewList client={client} />{paidSandboxUiEnabled()&&<><PaidCancellationOperator client={client} dossierHref={dossierHref}/><PayoutHoldQueue client={client} dossierHref={dossierHref}/></>}</Stack>}
   </section></FurrixScope>;
 }
 
@@ -167,6 +168,7 @@ function Dossier({ client, attempt }: { client: FurrixClient; attempt: string })
       </Log>
     </Stack></Card>
     <PostPaymentHistory client={client} attempt={attempt}/>
+    {paidSandboxUiEnabled()&&<PayoutHoldQueue client={client} attempt={attempt}/>}
     <Card><Stack gap={3}>
       <Text variant="h2">Traiter le dossier</Text>
       {refreshing && <Loading label="Actualisation du dossier…" />}

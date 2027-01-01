@@ -31,7 +31,8 @@ export type SandboxStore={
  execute(request:string,actor:VerifiedIdentity):Promise<RefundWorkflowState>;
 };
 export class SandboxError extends Error{
- constructor(public readonly code:"forbidden"|"busy"|"request_unavailable"|"unavailable"){super(code);}
+ readonly code:"forbidden"|"busy"|"request_unavailable"|"unavailable";
+ constructor(code:SandboxError["code"]){super(code);this.code=code;}
 }
 const headers={"Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST,OPTIONS"};
 const reply=(http:number,status:string,extra:Record<string,unknown>={})=>Response.json({status,...extra},{status:http,headers});
