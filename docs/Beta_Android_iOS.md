@@ -25,6 +25,8 @@ Android Studio 2025.2.1 minimum, SDK platform Android 36, Build Tools 36.0.0 et 
 
 npm run platform:doctor affiche les outils detectes. Une presence d'un autre SDK ou d'un autre Java ne suffit pas. Un JDK 21 portable sous .mobile-tools/java21 est reconnu localement ; ce cache n'est pas versionne ni necessaire sur les autres machines.
 
+Pour une mission autonome, `node scripts/android-apk.mjs --preflight` contrôle en une fois Java 21, SDK 36, Build Tools 36.0.0, Firebase Furrix Android et la configuration mobile DEV. Le rapport JSON ne contient ni clé ni valeur locale ; code de sortie 0 = prérequis réunis (pas de compilation), 2 = bloqué (liste `blockers`). Aucun téléchargement ou synchronisation. Ne pas relancer tant que les prérequis signalés restent absents. Aucune licence ou configuration distante ne doit être modifiée par ce diagnostic.
+
 npm run android:apk prepare les ressources puis lance assembleDebug. APK attendu : android/app/build/outputs/apk/debug/app-debug.apk. Utiliser Android Studio pour installer sur un telephone ou un emulateur. La premiere installation ou le debogage USB demandent des confirmations sur le telephone. Ne pas accepter une licence SDK au nom d'un autre utilisateur ; passer par le SDK Manager si la compilation reclame un accord absent.
 
 L'APK debug sert uniquement a la recette privee. Ce n'est pas une publication Google Play ; il ne configure ni signature de production ni compte de magasin. Les icones et ecrans de lancement issus du squelette restent a finaliser avant distribution externe.

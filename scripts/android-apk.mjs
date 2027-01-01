@@ -1,26 +1,25 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { loadEnv } from "vite";
 import { androidEnvironment } from "./android-environment.mjs";
-let firebase;
+import { androidPreflight } from "./android-preflight.mjs";
+
+// Le diagnostic est identique au début de la compilation et en mode recette.
+// Aucun téléchargement, secret affiché, synchronisation ou build si un prérequis manque.
+let firebase = null;
 try {
-  firebase = JSON.parse(
-    readFileSync("android/app/google-services.json", "utf8"),
-  );
-} catch {
-  throw Error("Ajoute le fichier Firebase Android local avant de compiler.");
-}
-if (
-  firebase.project_info?.project_id !== "furrix-8dd6e" ||
-  !firebase.client?.some(
-    (c) => c.client_info?.android_client_info?.package_name === "fr.furrix.app",
-  )
-)
-  throw Error("Le fichier Firebase doit cibler Furrix Android.");
+  firebase = JSON.parse(readFileSync("android/app/google-services.json", "utf8"));
+} catch { /* Fichier manquant ou invalide : signaler le contrôle bloqué. */ }
+let mobileEnv = {};
+try {
+  mobileEnv = { ...loadEnv('mobile', process.cwd(), 'VITE_'),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith('VITE_'))) };
+} catch { /* Configuration illisible : ne pas exposer les détails. */ }
 const tools = androidEnvironment();
-if (!tools.ready)
-  throw Error(
-    "Installe Android Studio, son JDK 21 et le SDK 36, puis relance npm run android:apk.",
-  );
+const report = androidPreflight({ tools, firebase, mobileEnv });
+console.log(JSON.stringify(report, null, 2));
+if (report.status !== 'ready') process.exit(2);
+if (process.argv.includes('--preflight')) process.exit(0);
 const prepare = spawnSync(process.execPath, ["scripts/mobile.mjs", "android"], {
   stdio: "inherit",
   env: tools.env,

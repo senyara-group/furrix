@@ -18,7 +18,7 @@ const report = {
   systeme: os,
   capacitor: JSON.parse(readFileSync('node_modules/@capacitor/core/package.json', 'utf8')).version,
   projetsGeneres: { android: existsSync('android/app/build.gradle'), ios: existsSync('ios/App/App.xcodeproj') },
-  android: { java, javaMajor: toolchain.javaMajor, java21: toolchain.javaMajor === 21, sdk: existsSync(toolchain.sdk), sdk36: toolchain.sdk36, plateformes: existsSync(join(toolchain.sdk, 'platforms')), compilationExecutee: false },
+  android: { java, javaMajor: toolchain.javaMajor, java21: toolchain.javaMajor === 21, sdk: existsSync(toolchain.sdk), sdk36: toolchain.sdk36, buildTools36: toolchain.buildTools36, plateformes: existsSync(join(toolchain.sdk, 'platforms')), compilationExecutee: false },
   ios: { macOS: os === 'darwin', xcode: os === 'darwin' && command('xcodebuild', ['-version']), compilationExecutee: false },
 };
 console.log(JSON.stringify(report, null, 2));
