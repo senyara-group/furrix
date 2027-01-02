@@ -33,6 +33,7 @@ import type {
   LostSighting,
 } from "./types";
 import { lostHref, lostShareUrl, readLostRoute, type LostTab } from "./links";
+import { FoundAnimalAssist } from "./FoundAnimalAssist";
 import "./lost-pets.css";
 /** Libellés des champs de la déclaration, repris dans le résumé des erreurs. */
 const lostLabels: Record<api.LostField, string> = {
@@ -1021,6 +1022,7 @@ export default function LostPetsArea({
     listingKey = useRef(""),
     clientRevision = useRef({ client, revision: 0 });
   const mine = route.tab === "mine";
+  const found = route.tab === "found";
   if (clientRevision.current.client !== client)
     clientRevision.current = {
       client,
@@ -1030,6 +1032,7 @@ export default function LostPetsArea({
     clientRevision.current.revision,
     owner,
     mine,
+    found,
     filter,
     attempt,
   ]);
@@ -1046,6 +1049,7 @@ export default function LostPetsArea({
     return () => window.removeEventListener("hashchange", read);
   }, []);
   useEffect(() => {
+    if (found) return; // Recherche volontaire gérée par le parcours trouvé.
     let active = true;
     const key = listingKey.current;
     const current = () => active && listingKey.current === key;
@@ -1086,7 +1090,7 @@ export default function LostPetsArea({
     return () => {
       active = false;
     };
-  }, [client, owner, mine, filter, attempt]);
+  }, [client, owner, mine, found, filter, attempt]);
   useEffect(() => {
     if (route.tab !== "notifications") return;
     let active = true;
@@ -1221,11 +1225,12 @@ export default function LostPetsArea({
     setActionError("");
     navigate(tab);
     if (tab === "notifications") setNotificationAttempt((v) => v + 1);
-    else setAttempt((v) => v + 1);
+    else if (tab !== "found") setAttempt((v) => v + 1);
   };
   const tabs: Array<[LostTab, string]> = [
     ["list", "Les alertes"],
     ["mine", "Mes alertes"],
+    ["found", "Animal trouvé"],
     ["new", "Déclarer une disparition"],
     ["notifications", "Mes notifications"],
     ["sector", "Mon secteur"],
@@ -1240,12 +1245,12 @@ export default function LostPetsArea({
           aria-label="Parcours animaux perdus"
           className="app-lost-tabs"
           value={route.tab === "new" ? null : route.tab}
-          options={tabs.filter(([tab]) => tab !== "new").map(([tab, label]) => ({ value: tab, label, disabled: unavailable && tab !== "list" }))}
+          options={tabs.filter(([tab]) => tab !== "new").map(([tab, label]) => ({ value: tab, label, disabled: unavailable && tab !== "list" && tab !== "found" }))}
           onChange={(tab) => open(tab)}
         />
         <Button
           icon="flag"
-          variant={route.tab === "new" ? "ink" : "main"}
+          variant={route.tab === "new" ? "ink" : found ? "out" : "main"}
           aria-pressed={route.tab === "new"}
           disabled={unavailable}
           onClick={() => open("new")}
@@ -1254,6 +1259,11 @@ export default function LostPetsArea({
         </Button>
       </div>
       {actionError && <Alert tone="err" title={actionError} />}
+      {found && (
+        <div hidden={!!route.alertId || route.invalid}>
+          <FoundAnimalAssist key={`${owner}:${clientRevision.current.revision}`} client={client} openAlert={(id) => navigate("found", id)} />
+        </div>
+      )}
       {route.invalid ? (
         <Alert tone="err" title="Ce lien d’alerte est invalide." />
       ) : route.alertId ? (
@@ -1297,7 +1307,7 @@ export default function LostPetsArea({
             }
           />
         )
-      ) : unavailable ? (
+      ) : found ? null : unavailable ? (
         <Alert
           tone="info"
           title="Les alertes locales se préparent"
