@@ -1,11 +1,12 @@
 import { furrixLink } from "../platform/links";
-export type LostTab = "list" | "mine" | "new" | "notifications" | "sector";
+export type LostTab = "list" | "mine" | "new" | "notifications" | "sector" | "found";
 const tabs: readonly string[] = [
   "list",
   "mine",
   "new",
   "notifications",
   "sector",
+  "found",
 ];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Les adresses ne contiennent qu’un onglet et l’identifiant de l’alerte, jamais de données de compte. */
